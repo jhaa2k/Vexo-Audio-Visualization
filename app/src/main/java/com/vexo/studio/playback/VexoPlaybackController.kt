@@ -109,15 +109,17 @@ class VexoPlaybackController(
                 _sleepRemaining.value=left
                 if(left==0L){sleepDeadline=0L;player.pause()}
             }
+            // Keep metadata and the PCM clock current even without a StudioViewModel.
+            pollPosition()
             if(now-lastQueueSave>=5000L){lastQueueSave=now;saveQueue()}
             val st=_state.value
             val duration=player.duration
             val remaining=if(duration>0)duration-player.currentPosition else Long.MAX_VALUE
             val since=android.os.SystemClock.elapsedRealtime()-fadeInStartedMs
-            val gain=PlaybackTransition.gain(st.transitionFadeMs,remaining,since,player.hasNextMediaItem(),player.isPlaying)
+            val gain=PlaybackTransition.gain(st.transitionFadeMs,remaining,since,PlaybackTransition.fadeToNext(player.hasNextMediaItem(),st.repeatMode==RepeatModeState.ONE),player.isPlaying)
             val target=st.volume*gain
             if(kotlin.math.abs(player.volume-target)>.002f)player.volume=target
-            transitionHandler.postDelayed(this,40)
+            transitionHandler.postDelayed(this,32)
         }
     }
     // ExoPlayer access is confined to its application looper. The audio sink reads this snapshot.
@@ -174,13 +176,31 @@ class VexoPlaybackController(
                     }
 
                     override fun onPlaybackStateChanged(playbackState: Int) {
-                        val dur = duration.coerceAtLeast(0L)
-                        _state.value = _state.value.copy(durationMs = dur)
+                        // Retain metadata duration during buffering when Media3 reports TIME_UNSET.
+                        val dur=duration.takeIf{it>=0L}?:_state.value.queue.getOrNull(currentMediaItemIndex)?.durationMs?:0L
+                        _state.value=_state.value.copy(durationMs=dur,trackMeta=_state.value.trackMeta.copy(durationMs=dur))
+                        if(playbackState==Player.STATE_ENDED)saveQueue()
+                    }
+
+                    override fun onShuffleModeEnabledChanged(shuffleModeEnabled:Boolean){
+                        _state.value=_state.value.copy(shuffleEnabled=shuffleModeEnabled)
+                        playbackPrefs.edit().putBoolean("shuffle",shuffleModeEnabled).apply()
+                    }
+
+                    override fun onRepeatModeChanged(repeatMode:Int){
+                        val next=when(repeatMode){
+                            Player.REPEAT_MODE_ONE->RepeatModeState.ONE
+                            Player.REPEAT_MODE_ALL->RepeatModeState.ALL
+                            else->RepeatModeState.OFF
+                        }
+                        _state.value=_state.value.copy(repeatMode=next)
+                        playbackPrefs.edit().putString("repeat",next.name).apply()
                     }
 
                     override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
                         val idx = currentMediaItemIndex
                         ringBuffer.resetGeneration()
+                        playbackPositionUs=currentPosition.coerceAtLeast(0L)*1000L
                         fadeInStartedMs=if(reason==Player.MEDIA_ITEM_TRANSITION_REASON_AUTO)android.os.SystemClock.elapsedRealtime() else 0L
                         updateCurrentTrackMetadata(idx)
                         saveQueue()
@@ -196,7 +216,8 @@ class VexoPlaybackController(
                             fadeInStartedMs=0L
                         }
                         playbackPositionUs = newPosition.positionMs.coerceAtLeast(0L) * 1000L
-                        _state.value = _state.value.copy(positionMs = newPosition.positionMs.coerceAtLeast(0L))
+                        val pos=newPosition.positionMs.coerceAtLeast(0L)
+                        _state.value=_state.value.copy(positionMs=pos,trackMeta=_state.value.trackMeta.copy(positionMs=pos))
                     }
 
                     override fun onPlayerError(error: PlaybackException) {
@@ -349,6 +370,7 @@ class VexoPlaybackController(
     }
     fun clearQueue(){
         cancelAudioImport();restoringQueue=true
+        artworkJob?.cancel();artworkJob=null;playbackPositionUs=0L
         try{player.pause();player.clearMediaItems();ringBuffer.resetGeneration();_state.value=_state.value.copy(queue=emptyList(),currentIndex=-1,positionMs=0,durationMs=0,trackMeta=TrackMetadataSnapshot(artworkVersion=++artworkCounter))}finally{restoringQueue=false}
         saveQueue()
     }
@@ -390,7 +412,7 @@ class VexoPlaybackController(
         val target = if (duration > 0L) positionMs.coerceIn(0L, duration) else positionMs.coerceAtLeast(0L)
         playbackPositionUs = target * 1000L
         player.seekTo(target)
-        _state.value = _state.value.copy(positionMs = target)
+        _state.value = _state.value.copy(positionMs=target,trackMeta=_state.value.trackMeta.copy(positionMs=target))
         saveQueue()
     }
 
@@ -417,8 +439,7 @@ class VexoPlaybackController(
     fun toggleShuffle() {
         val next = !player.shuffleModeEnabled
         player.shuffleModeEnabled = next
-        _state.value = _state.value.copy(shuffleEnabled = next)
-        playbackPrefs.edit().putBoolean("shuffle",next).apply()
+
     }
 
     fun cycleRepeatMode() {
@@ -432,8 +453,7 @@ class VexoPlaybackController(
             RepeatModeState.ONE -> Player.REPEAT_MODE_ONE
             RepeatModeState.ALL -> Player.REPEAT_MODE_ALL
         }
-        _state.value = _state.value.copy(repeatMode = next)
-        playbackPrefs.edit().putString("repeat",next.name).apply()
+
     }
 
     fun setTransitionFade(ms:Int){
@@ -470,9 +490,9 @@ class VexoPlaybackController(
     fun pollPosition(): Long {
         val pos = player.currentPosition.coerceAtLeast(0L)
         playbackPositionUs = pos * 1000L
-        val dur = player.duration.coerceAtLeast(0L)
         val cur = _state.value
-        if (cur.positionMs != pos || cur.durationMs != dur) {
+        val dur=player.duration.takeIf{it>=0L}?:cur.queue.getOrNull(cur.currentIndex)?.durationMs?:0L
+        if (cur.positionMs != pos || cur.durationMs != dur || cur.trackMeta.positionMs!=pos || cur.trackMeta.durationMs!=dur) {
             _state.value = cur.copy(
                 positionMs = pos,
                 durationMs = dur,
@@ -502,10 +522,12 @@ class VexoPlaybackController(
         artworkJob?.cancel()
         val generation=++artworkCounter
         if(item==null){
+            playbackPositionUs=0L
             _state.value=_state.value.copy(currentIndex=-1,positionMs=0L,durationMs=0L,trackMeta=TrackMetadataSnapshot(artworkVersion=generation))
             return
         }
         val pos=player.currentPosition.coerceAtLeast(0L)
+        playbackPositionUs=pos*1000L
         val dur=player.duration.takeIf{it>0}?:item.durationMs
         _state.value=_state.value.copy(currentIndex=index,positionMs=pos,durationMs=dur,errorMessage=null,
             trackMeta=TrackMetadataSnapshot(title=item.title,artist=item.artist,album=item.album,positionMs=pos,durationMs=dur,artworkVersion=generation))

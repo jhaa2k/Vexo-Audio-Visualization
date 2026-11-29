@@ -149,13 +149,7 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     private fun startAnalysisLoop() {
-        viewModelScope.launch(Dispatchers.Main) {
-            while (isActive) {
-                playbackController.pollPosition()
-                delay(32L)
-            }
-        }
-
+        // The application-scoped playback controller owns the transport clock.
         realtimeFftEngine.start(
             providersProvider = {
                 val ui = _uiState.value

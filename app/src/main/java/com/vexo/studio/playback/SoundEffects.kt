@@ -30,7 +30,7 @@ class SoundEffects(context: Context): Closeable {
     val state=_state.asStateFlow()
     fun attach(id: Int) {
         close()
-        if(id<=0) return
+        if(id<=0){_state.value=SoundState(enabled=prefs.getBoolean("enabled",false),message="No active audio session");return}
         eq=runCatching{Equalizer(0,id)}.getOrNull()
         bass=runCatching{BassBoost(0,id)}.getOrNull()
         virtual=runCatching{Virtualizer(0,id)}.getOrNull()
@@ -54,17 +54,23 @@ class SoundEffects(context: Context): Closeable {
         val s=_state.value
         val results=listOf(
             runCatching{eq?.setEnabled(s.enabled)},
-            runCatching{bass?.setStrength(s.bass.toShort());bass?.setEnabled(s.enabled&&s.bass>0)},
-            runCatching{virtual?.setStrength(s.virtual.toShort());virtual?.setEnabled(s.enabled&&s.virtual>0)},
-            runCatching{reverb?.setPreset(s.reverb.toShort());reverb?.setEnabled(s.enabled&&s.reverb>0)}
+            runCatching{if(s.bassSupported)bass?.setStrength(s.bass.toShort());bass?.setEnabled(s.enabled&&s.bassSupported&&s.bass>0)},
+            runCatching{if(s.virtualSupported)virtual?.setStrength(s.virtual.toShort());virtual?.setEnabled(s.enabled&&s.virtualSupported&&s.virtual>0)},
+            runCatching{if(s.reverbSupported)reverb?.setPreset(s.reverb.toShort());reverb?.setEnabled(s.enabled&&s.reverbSupported&&s.reverb>0)}
         )
-        if(results.any{it.isFailure || (it.getOrNull()?:0)!=0}) _state.value=s.copy(message="One or more audio effects are unsupported or unavailable")
+        val message=when{
+            results.any{it.isFailure||(it.getOrNull()?:0)!=0}->"One or more audio effects are unavailable"
+            eq==null->"Device equalizer unavailable"
+            else->null
+        }
+        _state.value=s.copy(message=message)
     }
     fun enable(value: Boolean){_state.value=_state.value.copy(enabled=value,message=null);prefs.edit().putBoolean("enabled",value).apply();apply()}
     fun band(index:Int,level:Int){
         val s=_state.value;val v=level.coerceIn(s.minLevel,s.maxLevel)
         if(s.bands.none{it.index==index})return
-        runCatching{eq?.setBandLevel(index.toShort(),v.toShort())}.onSuccess{
+        val q=eq?:return
+        runCatching{q.setBandLevel(index.toShort(),v.toShort())}.onSuccess{
             _state.value=s.copy(bands=s.bands.map{if(it.index==index)it.copy(level=v) else it},preset=-1,message=null)
             prefs.edit().putInt("band_$index",v).apply()
         }.onFailure{_state.value=s.copy(message=it.message)}
