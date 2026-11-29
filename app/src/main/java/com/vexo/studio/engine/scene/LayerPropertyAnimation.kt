@@ -140,8 +140,8 @@ object LayerPropertyAnimation{
             "text.shadowY"->-48f..48f
             "text.gradientAngle"->-180f..180f
             "particles.angle"->-180f..180f
-            "particles.reactiveSize"->0f..2f
-            "particles.reactiveOpacity"->0f..1f
+            "particles.reactiveSize"->-1f..3f
+            "particles.reactiveOpacity"->-1f..1f
             else->return safe
         }
         return safe.coerceIn(range.start,range.endInclusive)
