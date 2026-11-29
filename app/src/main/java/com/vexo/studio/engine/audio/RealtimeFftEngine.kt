@@ -50,11 +50,13 @@ class RealtimeFftEngine(
     ) {
         if (job?.isActive == true) return
         job = scope.launch {
-            var lastTickNs = System.nanoTime()
+            val intervalNs=frameIntervalMs.coerceIn(4L,100L)*1_000_000L
+            var lastTickNs=System.nanoTime()-intervalNs
+            var nextTickNs=lastTickNs+intervalNs
             while (isActive) {
-                val nowNs = System.nanoTime()
-                val deltaSec = ((nowNs - lastTickNs) / 1_000_000_000f).coerceIn(0.004f, 0.05f)
-                lastTickNs = nowNs
+                val nowNs=System.nanoTime()
+                val deltaSec=((nowNs-lastTickNs)/1_000_000_000.0).toFloat().coerceIn(.001f,.25f)
+                lastTickNs=nowNs
 
                 val snapshots = processStep(
                     providers = providersProvider(),
@@ -63,7 +65,10 @@ class RealtimeFftEngine(
                     freezeOnPause = freezeOnPauseProvider()
                 )
                 onFrameProcessed?.invoke(snapshots, deltaSec)
-                delay(frameIntervalMs)
+                nextTickNs+=intervalNs
+                val finished=System.nanoTime()
+                if(nextTickNs<=finished)nextTickNs=finished+intervalNs
+                delay(((nextTickNs-finished+999_999L)/1_000_000L).coerceAtLeast(1L))
             }
         }
     }
@@ -72,22 +77,22 @@ class RealtimeFftEngine(
      * Evaluates a single FFT analysis frame across all configured [AudioProviderConfig]s
      * without allocating per-frame PCM scratch arrays.
      */
+    @Synchronized
     fun processStep(
         providers: List<AudioProviderConfig>,
         deltaMs: Float,
         isPlaying: Boolean,
         freezeOnPause: Boolean
     ): Map<Int, AudioProviderSnapshot> {
-        val gen = ringBuffer.currentGeneration()
         val maxFftSize = providers.maxOfOrNull {
             AudioProviderEngine.sanitizeFftSize(it.fftSize)
         } ?: 1024
         val windowLen = maxFftSize.coerceIn(256, reusableSampleWindow.size)
-        val sampleEnd=ringBuffer.readStereoWindowEnd(
+        val stamp=ringBuffer.captureStereoWindow(
             reusableSampleWindow.takeIf{providers.any{it.channelMode==ChannelMode.MIX}},
             leftWindow.takeIf{providers.any{it.channelMode==ChannelMode.LEFT}},
-            rightWindow.takeIf{providers.any{it.channelMode==ChannelMode.RIGHT}},
-            gen,windowLen)
+            rightWindow.takeIf{providers.any{it.channelMode==ChannelMode.RIGHT}},windowLen)
+        val sampleEnd=stamp.endFrame
         val hasFreshSamples=sampleEnd>=0L
 
         val out = HashMap<Int, AudioProviderSnapshot>(providers.size)
@@ -96,9 +101,9 @@ class RealtimeFftEngine(
             engine.updateConfig(prov)
             out[prov.index] = engine.process(
                 samples = if (hasFreshSamples) when(prov.channelMode){ChannelMode.LEFT->leftWindow;ChannelMode.RIGHT->rightWindow;ChannelMode.MIX->reusableSampleWindow} else null,
-                sampleRate = ringBuffer.sampleRate,
+                sampleRate = stamp.sampleRate,
                 deltaMs = deltaMs,
-                streamGeneration = gen,
+                streamGeneration = stamp.generation,
                 isPlaying = isPlaying,
                 freezeOnPause = freezeOnPause,
                 sampleLength = if (hasFreshSamples) windowLen else 0,

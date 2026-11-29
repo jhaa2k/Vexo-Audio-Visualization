@@ -7,6 +7,7 @@ on:
       - "app/src/androidTest/**"
       - "app/src/main/java/com/vexo/studio/engine/gl/**"
       - ".github/workflows/device-smoke.yml"
+      - ".github/scripts/device-smoke.sh"
   workflow_dispatch:
 
 permissions:
@@ -42,13 +43,7 @@ jobs:
           profile: pixel_2
           disable-animations: true
           emulator-options: -no-window -no-snapshot -noaudio -no-boot-anim -gpu swiftshader_indirect
-          script: |
-            set +e
-            timeout --kill-after=30s 18m ./gradlew connectedDebugAndroidTest --stacktrace > instrumentation-output.txt 2>&1
-            result=$?
-            tail -n 250 instrumentation-output.txt
-            timeout --kill-after=5s 30s adb logcat -d -t 5000 > emulator-logcat.txt 2>&1 || true
-            exit "$result"
+          script: bash .github/scripts/device-smoke.sh
       - name: Upload device test reports
         if: always()
         uses: actions/upload-artifact@v4
