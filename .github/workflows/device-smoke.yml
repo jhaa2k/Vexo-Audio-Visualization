@@ -5,6 +5,7 @@ on:
     branches: ["engine/**", "fix/**"]
     paths:
       - "app/src/androidTest/**"
+      - "app/src/main/java/com/vexo/studio/engine/gl/**"
       - ".github/workflows/device-smoke.yml"
   workflow_dispatch:
 
@@ -41,10 +42,13 @@ jobs:
           profile: pixel_2
           disable-animations: true
           emulator-options: -no-window -no-snapshot -noaudio -no-boot-anim -gpu swiftshader_indirect
-          script: ./gradlew connectedDebugAndroidTest --stacktrace
-      - name: Collect emulator logs
-        if: always()
-        run: adb logcat -d > emulator-logcat.txt || true
+          script: |
+            set +e
+            timeout --kill-after=30s 18m ./gradlew connectedDebugAndroidTest --stacktrace > instrumentation-output.txt 2>&1
+            result=$?
+            tail -n 250 instrumentation-output.txt
+            timeout --kill-after=5s 30s adb logcat -d -t 5000 > emulator-logcat.txt 2>&1 || true
+            exit "$result"
       - name: Upload device test reports
         if: always()
         uses: actions/upload-artifact@v4
@@ -54,4 +58,5 @@ jobs:
             app/build/reports/androidTests/
             app/build/outputs/androidTest-results/
             emulator-logcat.txt
+            instrumentation-output.txt
           if-no-files-found: ignore

@@ -100,7 +100,10 @@ class VexoGlRenderer(
 
     private var viewportW = 1280
     private var viewportH = 720
-    private var lastFrameNs = System.nanoTime()
+    private val previewClock = PreviewFrameClock()
+    @Volatile var previewTargetFps=60
+    private val resetPreviewClock=java.util.concurrent.atomic.AtomicBoolean(true)
+    fun resetPreviewTiming(){resetPreviewClock.set(true)}
 
     @Volatile
     var lastFrameDurationMs: Float = 0f
@@ -167,6 +170,7 @@ class VexoGlRenderer(
     private var previewInitFailed=false
     override fun onSurfaceCreated(gl: GL10?, config: EGLConfig?) {
         previewInitFailed=false
+        resetPreviewTiming()
         try{initGlResources()}catch(e:IllegalStateException){
             previewInitFailed=true
             previewError=e.message?.take(240)?:"GPU shader initialization failed"
@@ -190,8 +194,8 @@ class VexoGlRenderer(
 
     override fun onDrawFrame(gl: GL10?) {
         val nowNs = System.nanoTime()
-        val deltaSec = ((nowNs - lastFrameNs) / 1_000_000_000f).coerceIn(0.001f, 0.05f)
-        lastFrameNs = nowNs
+        if(resetPreviewClock.getAndSet(false))previewClock.reset()
+        val deltaSec=previewClock.frame(nowNs,previewTargetFps)
 
         val snap = pendingScene.get()
         if(previewInitFailed){

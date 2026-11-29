@@ -68,7 +68,6 @@ fun VexoPreviewSurface(
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val gestureCallback = rememberUpdatedState(onTransformGesture)
-    val lastRequest = remember { longArrayOf(0L) }
     var resumed by remember(lifecycleOwner){mutableStateOf(lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED))}
 
     val renderer = remember { VexoGlRenderer(context, isExportRenderer = false) }
@@ -142,7 +141,8 @@ fun VexoPreviewSurface(
     }
     LaunchedEffect(continuousRendering, targetFps) {
         glView.renderMode = GLSurfaceView.RENDERMODE_WHEN_DIRTY
-        lastRequest[0] = 0L
+        renderer.previewTargetFps=targetFps
+        renderer.resetPreviewTiming()
         glView.requestRender()
     }
 
@@ -151,14 +151,18 @@ fun VexoPreviewSurface(
     val currentSnapshot by rememberUpdatedState(sceneSnapshot)
     LaunchedEffect(targetFps,continuousRendering,glView,resumed){
         if(!resumed)return@LaunchedEffect
-        val interval=(1000L/targetFps.coerceIn(15,60)).coerceAtLeast(1)
+        val intervalNs=1_000_000_000L/targetFps.coerceIn(15,60)
+        var nextRequest=System.nanoTime()
         var last:RenderSceneSnapshot?=null
         while(true){
             val snap=currentSnapshot
             if(snap!=null&&(continuousRendering||snap!==last)){
                 renderer.submitSnapshot(snap);glView.requestRender();last=snap
             }
-            delay(interval)
+            val now=System.nanoTime()
+            nextRequest+=intervalNs
+            if(nextRequest<=now)nextRequest=now+intervalNs
+            delay(((nextRequest-now+999_999L)/1_000_000L).coerceAtLeast(1L))
         }
     }
 
@@ -168,7 +172,7 @@ fun VexoPreviewSurface(
         }
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
-                Lifecycle.Event.ON_RESUME -> {glView.onResume();resumed=true;glView.requestRender()}
+                Lifecycle.Event.ON_RESUME -> {renderer.resetPreviewTiming();glView.onResume();resumed=true;glView.requestRender()}
                 Lifecycle.Event.ON_PAUSE -> {resumed=false;glView.onPause()}
                 else -> Unit
             }
