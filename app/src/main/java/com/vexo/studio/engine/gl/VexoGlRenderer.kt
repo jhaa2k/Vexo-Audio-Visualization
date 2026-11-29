@@ -154,6 +154,8 @@ class VexoGlRenderer(
     private var cachedDisplay = -1
     private var cachedLayerIds: Set<String> = emptySet()
     private var cachedTrails: Set<String> = emptySet()
+    private var activeStaticTextures:Set<String> = emptySet()
+    private val compTextureScratch=mutableMapOf<Int,Int>()
     private var lastPositionMs = -1L
     private var lastArtworkVersion = -1
     private var artworkTexId = 0
@@ -231,7 +233,7 @@ class VexoGlRenderer(
         videoFrames.close()
         animatedImages.close()
         diagnosticCounter.reset();diagnostics=PreviewDiagnostics()
-        graphProject=null;animationTracks=com.vexo.studio.engine.scene.PreparedAnimationIndex.EMPTY;cachedGraph=null;cachedSlots=null;previewError=null;cachedReachable=emptySet();cachedDisplay=-1;cachedLayerIds=emptySet();cachedTrails=emptySet()
+        graphProject=null;animationTracks=com.vexo.studio.engine.scene.PreparedAnimationIndex.EMPTY;cachedGraph=null;cachedSlots=null;previewError=null;cachedReachable=emptySet();cachedDisplay=-1;cachedLayerIds=emptySet();cachedTrails=emptySet();activeStaticTextures=emptySet();compTextureScratch.clear()
         particleSims.clear();barDelayHistory.clear()
         lastProjectId=null;lastPositionMs=-1L;lastArtworkVersion=-1
         particleShader?.release(); particleShader=null
@@ -297,7 +299,8 @@ class VexoGlRenderer(
             uploadArtworkTexture(scene.trackMeta.artwork)
         }
 
-        val compTextures = mutableMapOf<Int, Int>()
+        val compTextures = compTextureScratch
+        compTextures.clear()
         val displayIndex=if(isExportRenderer)0 else scene.previewCompositionIndex.takeIf{idx->scene.project.compositions.any{it.index==idx}}
             ?:scene.project.compositions.firstOrNull{it.index==0}?.index?:scene.project.compositions.firstOrNull()?.index?:0
         if(graphProject!==scene.project || cachedDisplay!=displayIndex){
@@ -308,6 +311,7 @@ class VexoGlRenderer(
             cachedSlots=com.vexo.studio.engine.scene.CompositionSlotPlan.create(checkNotNull(cachedGraph).order,cachedReachable,displayIndex)
             val activeLayers=scene.project.compositions.filter{it.index in cachedReachable}.flatMap{it.layers}.filter{it.common.visible}
             val activeMedia=ActiveMediaKeys.from(activeLayers)
+            activeStaticTextures=activeMedia.staticKeys
             videoFrames.retain(activeMedia.videoKeys,activeMedia.videoUris)
             animatedImages.retain(activeMedia.imageUris)
             cachedLayerIds=activeLayers.map{it.common.id}.toSet()
@@ -1581,13 +1585,14 @@ class VexoGlRenderer(
         TextureCacheBudget.Entry(key,if(size==null)0L else size.first.toLong()*size.second*4L)
     }
     private fun trimTextTextures(){
+        if(textureCache.size<=(if(lowRamDevice)4 else 8))return
         // Time labels change continuously. Evict old text immediately, not image sources.
         val remove=TextureCacheBudget.textEvictions(cacheEntries(),if(lowRamDevice)4 else 8)
         if(remove.isNotEmpty())removeCachedTextures{it in remove}
     }
     private fun trimTextureCache(){
         val budget=if(isExportRenderer&&highResolutionTextures&&!lowRamDevice)128L*1024*1024 else if(lowRamDevice)32L*1024*1024 else 48L*1024*1024
-        val remove=TextureCacheBudget.evictions(cacheEntries(),budget,48)
+        val remove=TextureCacheBudget.evictions(cacheEntries(),budget,48,activeStaticTextures)
         if(remove.isNotEmpty())removeCachedTextures{it in remove}
     }
 

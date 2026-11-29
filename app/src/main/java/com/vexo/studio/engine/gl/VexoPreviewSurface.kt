@@ -75,6 +75,7 @@ fun VexoPreviewSurface(
     var diagnostics by remember{mutableStateOf(PreviewDiagnostics())}
     var renderError by remember{mutableStateOf<String?>(null)}
     val controller=remember(renderScale,targetFps,adaptiveQuality){AdaptivePreviewController(renderScale,targetFps)}
+    val lowRamPreview=remember(context){(context.getSystemService(android.content.Context.ACTIVITY_SERVICE) as? android.app.ActivityManager)?.isLowRamDevice==true}
     var effectiveScale by remember(controller){mutableStateOf(controller.scale)}
     val currentPlaying by rememberUpdatedState(sceneSnapshot?.isPlaying==true)
     LaunchedEffect(showDiagnostics,controller,resumed,continuousRendering){
@@ -84,8 +85,11 @@ fun VexoPreviewSurface(
             val d=renderer.diagnostics
             if(showDiagnostics)diagnostics=d
             renderError=renderer.previewError
-            if(adaptiveQuality&&resumed&&continuousRendering&&currentPlaying&&d!==last){
-                effectiveScale=controller.observe(d.fps,d.cpuFrameMs,renderError!=null)
+            if(adaptiveQuality&&resumed){
+                val failure=renderError!=null
+                if(failure||(continuousRendering&&currentPlaying&&d!==last)){
+                    effectiveScale=controller.observe(d.fps,d.cpuFrameMs,failure,controller.framebufferPressure(d.framebufferBytes,lowRamPreview))
+                }
             }
             last=d
             delay(500)

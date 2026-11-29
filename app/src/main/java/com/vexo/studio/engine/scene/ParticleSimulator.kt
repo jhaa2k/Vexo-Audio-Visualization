@@ -38,6 +38,7 @@ class ParticleSimulator(maxPool: Int = 3000) {
     private var stepAccumulator=0.0
     private var rng = Random(42)
     private var lastSeed = 42
+    private var previousLimit=0
 
     // Output snapshot arrays (normalized screen coords & size/alpha)
     var activeCount = 0
@@ -58,6 +59,7 @@ class ParticleSimulator(maxPool: Int = 3000) {
         burstGate.reset()
         stepAccumulator=0.0
         activeCount = 0
+        previousLimit=0
         lastSeed = seed
         rng = Random(seed)
     }
@@ -104,7 +106,9 @@ class ParticleSimulator(maxPool: Int = 3000) {
         val spawnInterval = (cfg.spawnTimeSec.coerceIn(0.004f, 0.25f)/rate).coerceAtLeast(.001f)
         var spawnsRemaining = emission.advance(cappedDt,spawnInterval)
         var burstRemaining=if(burstGate.update(energy,cfg.burstThreshold,cfg.burstCooldownMs,cappedDt,isPlaying))cfg.burstCount.coerceIn(0,256)else 0
-        for(i in limit until capacity)active[i]=false
+        // Inactive tail is already cleared; only visit slots when the limit shrinks.
+        if(limit<previousLimit)active.fill(false,limit,previousLimit)
+        previousLimit=limit
 
         val angleRad = Math.toRadians(cfg.vectorAngleDeg.toDouble()).toFloat()
         val fovScale = 1f / tan(Math.toRadians((cfg.perspectiveFov.coerceIn(20f, 150f) * 0.5).toDouble())).toFloat()
@@ -113,6 +117,10 @@ class ParticleSimulator(maxPool: Int = 3000) {
         val damping=kotlin.math.exp(-cfg.drag.coerceIn(0f,10f)*cappedDt)
         val centerForce=cfg.centerForce.coerceIn(-3f,3f)
         val turbulence=cfg.turbulence.coerceIn(0f,3f)
+        val near=cfg.nearCameraFadeOutDistance.coerceAtLeast(0f)
+        val fadeTime = cfg.fadeInAndOutTime.coerceIn(0.02f, 0.49f)
+        val sizeGain=ParticleCreativeTools.sizeGain(cfg.reactiveSize,energy)
+        val opacityGain=ParticleCreativeTools.opacityGain(cfg.reactiveOpacity,energy)
         var currentCount = 0
         for (i in 0 until limit) {
             if (!active[i] && (burstRemaining>0||spawnsRemaining>0)) {
@@ -161,7 +169,6 @@ class ParticleSimulator(maxPool: Int = 3000) {
 
             val p = (age[i] / life[i]).coerceIn(0f, 1f)
             val zCoord = (depth + z[i]).coerceAtLeast(10f)
-            val near=cfg.nearCameraFadeOutDistance.coerceAtLeast(0f)
             val nearAlpha=if(depth>0f&&near>0f)((zCoord-near*.5f)/(near*.5f)).coerceIn(0f,1f)else 1f
             if(nearAlpha<=0f)continue
 
@@ -169,7 +176,6 @@ class ParticleSimulator(maxPool: Int = 3000) {
             val sx = 0.5f + (x[i] - 0.5f) * persp
             val sy = 0.5f + (y[i] - 0.5f) * persp
 
-            val fadeTime = cfg.fadeInAndOutTime.coerceIn(0.02f, 0.49f)
             val alphaEnv = when {
                 p < fadeTime -> p / fadeTime
                 p > 1f - fadeTime -> (1f - p) / fadeTime
@@ -177,13 +183,13 @@ class ParticleSimulator(maxPool: Int = 3000) {
             }.coerceIn(0f, 1f)
 
             val size = if(p<fadeTime) cfg.startSize+(cfg.fadeInSize-cfg.startSize)*(p/fadeTime) else cfg.fadeInSize+(cfg.endSize+sizeRand[i]-cfg.fadeInSize)*((p-fadeTime)/(1f-fadeTime))
-            val sz = size * cfg.particleScale * persp * 0.012f * ParticleCreativeTools.sizeGain(cfg.reactiveSize,energy)
+            val sz = size * cfg.particleScale * persp * 0.012f * sizeGain
 
             if(!sx.isFinite()||!sy.isFinite()||!sz.isFinite()||!alphaEnv.isFinite()||!nearAlpha.isFinite()){active[i]=false;continue}
             outX[currentCount] = sx
             outY[currentCount] = sy
             outSize[currentCount] = sz.coerceIn(0f, 0.25f)
-            outAlpha[currentCount] = alphaEnv*nearAlpha*ParticleCreativeTools.opacityGain(cfg.reactiveOpacity,energy)
+            outAlpha[currentCount] = alphaEnv*nearAlpha*opacityGain
             outProgress[currentCount] = p
             outPhase[currentCount] = phase[i]
             outAge[currentCount] = age[i]
