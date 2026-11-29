@@ -57,7 +57,8 @@ private fun AudioProviderConfig.finiteInputs(): AudioProviderConfig {
         beatSensitivity=clean(beatSensitivity,1.2f),
         bandResponseGain=clean(bandResponseGain,1f),
         onsetBassBias=clean(onsetBassBias,.65f),onsetNoiseFloor=clean(onsetNoiseFloor,.015f),
-        spectrumNoiseFloor=clean(spectrumNoiseFloor,0f),spectrumCompression=clean(spectrumCompression,1f),bassBoost=clean(bassBoost,1f)
+        spectrumNoiseFloor=clean(spectrumNoiseFloor,0f),spectrumCompression=clean(spectrumCompression,1f),bassBoost=clean(bassBoost,1f),
+        midBoost=clean(midBoost,1f),trebleBoost=clean(trebleBoost,1f),onsetBaselineMs=clean(onsetBaselineMs,320f),onsetThresholdRatio=clean(onsetThresholdRatio,2.1f),bandAttackMs=clean(bandAttackMs,0f),bandReleaseMs=clean(bandReleaseMs,0f)
     )
 }
 
@@ -217,7 +218,7 @@ class AudioProviderEngine(initialConfig: AudioProviderConfig) {
         fft.computeLinearMagnitudes(rawSampleWindow, linearSpectrum)
         if (config.sampleProvider == SampleProviderType.WAVEFORM) {
             for (i in 0 until nOut) {
-                mappedBars[i] = abs(outputWaveform[i]) * config.outputMultiplier
+                mappedBars[i] = abs(outputWaveform[i]) * config.outputMultiplier.coerceIn(0f,100f)
             }
             expandWaveform()
         } else {
@@ -466,10 +467,9 @@ class AudioProviderEngine(initialConfig: AudioProviderConfig) {
             bandTargets[1]=bandAvg(250f,4000f)
             bandTargets[2]=bandAvg(4000f,16000f)
         }
-        val retention=.4f.pow(dtMs/16.6667f)
-        bassEnergy = bassEnergy*retention+bandTargets[0]*(1f-retention)
-        midEnergy = midEnergy*retention+bandTargets[1]*(1f-retention)
-        trebleEnergy = trebleEnergy*retention+bandTargets[2]*(1f-retention)
+        bassEnergy=AudioResponseTools.followBand(bassEnergy,bandTargets[0],dtMs,config)
+        midEnergy=AudioResponseTools.followBand(midEnergy,bandTargets[1],dtMs,config)
+        trebleEnergy=AudioResponseTools.followBand(trebleEnergy,bandTargets[2],dtMs,config)
     }
 
     private fun snapshot(): AudioProviderSnapshot = AudioProviderSnapshot(

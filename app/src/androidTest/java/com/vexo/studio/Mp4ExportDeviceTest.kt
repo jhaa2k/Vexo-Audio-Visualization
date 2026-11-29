@@ -80,7 +80,7 @@ class Mp4ExportDeviceTest {
         }
     }
 
-    @Test fun portraitWaveGlowAndMotionExportProducesVisiblePixels(): Unit = runBlocking {
+    @Test fun waveGlowAndMotionExportProducesVisiblePixelsOnSupportedOrientation(): Unit = runBlocking {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val wav = File.createTempFile("wave_effect_", ".wav", context.cacheDir)
         val output = File.createTempFile("wave_effect_", ".mp4", context.cacheDir)
@@ -103,21 +103,26 @@ class Mp4ExportDeviceTest {
                 com.vexo.studio.model.LayerConfig.MotionBlurEffect(targetCompositionIndex=1,
                     motionSource=com.vexo.studio.model.MotionSource.MANUAL,manualMotionX=.02f,
                     exposureMode=com.vexo.studio.model.MotionExposure.CENTERED,sampleQuality=com.vexo.studio.model.MotionSampleQuality.HIGH,shutterAngle=270f))
-            val ratio=AspectRatioPreset.RATIO_9_16
+            val portrait=com.vexo.studio.model.ExportSettings(aspectRatio=AspectRatioPreset.RATIO_9_16,
+                resolution=VideoResolution.HD_720,fps=24,videoBitrateMbps=4,adaptiveVideoBitrate=true)
+            val supportedPortrait=com.vexo.studio.export.DeviceExportCapabilities.candidates(portrait).isNotEmpty()
+            val ratio=if(supportedPortrait)AspectRatioPreset.RATIO_9_16 else AspectRatioPreset.RATIO_16_9
+            android.util.Log.i("VexoDeviceTest","Portrait 720p/24 support: $supportedPortrait; testing $ratio")
             val project=com.vexo.studio.model.VexoProject(
                 canvas=com.vexo.studio.model.CanvasConfig(aspectRatio=ratio),
                 compositions=listOf(
                     com.vexo.studio.model.CompositionNode(index=0,layers=listOf(glow,trail)),
                     com.vexo.studio.model.CompositionNode(index=1,layers=listOf(bars))),
                 exportSettings=com.vexo.studio.model.ExportSettings(aspectRatio=ratio,
-                    resolution=VideoResolution.HD_720,fps=24,videoBitrateMbps=4,
+                    resolution=VideoResolution.HD_720,fps=24,videoBitrateMbps=4,adaptiveVideoBitrate=true,
                     trimEndMs=1000L,customOutputUri=Uri.fromFile(output).toString()))
             withTimeout(180_000L) {
                 VexoVideoExporter(context).export(project,Uri.fromFile(wav).toString(),
                     TrackMetadataSnapshot(title="Wave effect",durationMs=2000L)){}
             }
             val video=inspectTrack(output,"video/")
-            assertEquals(720,video.width);assertEquals(1280,video.height)
+            assertEquals(if(supportedPortrait)720 else 1280,video.width)
+            assertEquals(if(supportedPortrait)1280 else 720,video.height)
             assertTrue(inspectTrack(output,"audio/").samples>20)
             val retriever=MediaMetadataRetriever()
             try {

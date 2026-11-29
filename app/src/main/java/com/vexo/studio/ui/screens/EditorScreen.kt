@@ -1842,6 +1842,8 @@ private fun AudioProviderEditorSection(
             }
         }
         StudioSlider("Bass Boost",provider.bassBoost,.5f,3f,1f,"x",.05f,onValueChange={v->onBeginDrag();vm.updateAudioProvider(provider.index,false){it.copy(bassBoost=v)}},onCommit=onEndDrag)
+        StudioSlider("Mid Boost",provider.midBoost,.5f,3f,1f,"x",.05f,onValueChange={v->onBeginDrag();vm.updateAudioProvider(provider.index,false){it.copy(midBoost=v)}},onCommit=onEndDrag)
+        StudioSlider("Treble Boost",provider.trebleBoost,.5f,3f,1f,"x",.05f,onValueChange={v->onBeginDrag();vm.updateAudioProvider(provider.index,false){it.copy(trebleBoost=v)}},onCommit=onEndDrag)
         StudioSlider("Spectrum Noise Floor",provider.spectrumNoiseFloor,0f,.2f,0f,"",.002f,onValueChange={v->onBeginDrag();vm.updateAudioProvider(provider.index,false){it.copy(spectrumNoiseFloor=v)}},onCommit=onEndDrag)
         StudioSlider("Spectrum Compression",provider.spectrumCompression,.5f,2f,1f,"",.05f,onValueChange={v->onBeginDrag();vm.updateAudioProvider(provider.index,false){it.copy(spectrumCompression=v)}},onCommit=onEndDrag)
         StudioChipSelector("FFT hop (samples)",listOf(64,128,256,512,1024,2048,4096).filter{it<=provider.fftSize},provider.hopSize,{"$it"}){v->vm.updateAudioProvider(provider.index){it.copy(hopSize=v)}}
@@ -1852,6 +1854,8 @@ private fun AudioProviderEditorSection(
                 StudioChipSelector("Onset Mode",com.vexo.studio.model.AudioOnsetMode.entries,provider.onsetMode,{it.name.replace('_',' ')}){v->vm.updateAudioProvider(provider.index){it.copy(onsetMode=v)}}
                 if(provider.onsetMode==com.vexo.studio.model.AudioOnsetMode.SPECTRAL_FLUX){
                     StudioSlider("Onset Bass Bias",provider.onsetBassBias,0f,1f,.65f,"",.05f,onValueChange={v->onBeginDrag();vm.updateAudioProvider(provider.index,false){it.copy(onsetBassBias=v)}},onCommit=onEndDrag)
+                    StudioSlider("Onset Baseline",provider.onsetBaselineMs,80f,1500f,320f,"ms",10f,onValueChange={v->onBeginDrag();vm.updateAudioProvider(provider.index,false){it.copy(onsetBaselineMs=v)}},onCommit=onEndDrag)
+                    StudioSlider("Onset Threshold Ratio",provider.onsetThresholdRatio,1f,5f,2.1f,"x",.05f,onValueChange={v->onBeginDrag();vm.updateAudioProvider(provider.index,false){it.copy(onsetThresholdRatio=v)}},onCommit=onEndDrag)
                     StudioSlider("Onset Noise Floor",provider.onsetNoiseFloor,0f,.2f,.015f,"",.005f,onValueChange={v->onBeginDrag();vm.updateAudioProvider(provider.index,false){it.copy(onsetNoiseFloor=v)}},onCommit=onEndDrag)
                 }
             }
@@ -1860,6 +1864,8 @@ private fun AudioProviderEditorSection(
         StudioSlider("Beat Pulse Duration",provider.beatPulseDurationMs.toFloat(),40f,600f,180f,"ms",5f,onValueChange={v->onBeginDrag();vm.updateAudioProvider(provider.index,false){it.copy(beatPulseDurationMs=v.toInt())}},onCommit=onEndDrag)
         StudioToggleRow("Enhanced Frequency Response",provider.enhancedBands){v->vm.updateAudioProvider(provider.index){it.copy(enhancedBands=v)}}
         if(provider.enhancedBands)StudioSlider("Band Response Gain",provider.bandResponseGain,.25f,3f,1f,"x",.05f,onValueChange={v->onBeginDrag();vm.updateAudioProvider(provider.index,false){it.copy(bandResponseGain=v)}},onCommit=onEndDrag)
+        StudioSlider("Band Attack",provider.bandAttackMs,0f,600f,0f,"ms",5f,onValueChange={v->onBeginDrag();vm.updateAudioProvider(provider.index,false){it.copy(bandAttackMs=v)}},onCommit=onEndDrag)
+        StudioSlider("Band Release",provider.bandReleaseMs,0f,600f,0f,"ms",5f,onValueChange={v->onBeginDrag();vm.updateAudioProvider(provider.index,false){it.copy(bandReleaseMs=v)}},onCommit=onEndDrag)
         StudioSlider("Beat Smooth", provider.beatSmooth, 0.1f, 1f, 0.4f, "", 0.01f, onValueChange = { v ->
             onBeginDrag(); vm.updateAudioProvider(provider.index, false) { it.copy(beatSmooth = v) }
         }, onCommit = onEndDrag)

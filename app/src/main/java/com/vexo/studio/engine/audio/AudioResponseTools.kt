@@ -33,21 +33,33 @@ class SpectralOnsetDetector{
         val score=(flux/weights.coerceAtLeast(1.0)).toFloat()
         if(!initialized){initialized=true;baseline=0f;return false}
         cooldown=(cooldown-dt).coerceAtLeast(0f)
-        val threshold=maxOf(.0015f,baseline*2.1f)/sens
+        val threshold=maxOf(.0015f,baseline*AudioResponseTools.safe(c.onsetThresholdRatio,2.1f,1f,5f))/sens
         val fire=cooldown<=0f&&peak>=floor&&score>threshold
         if(fire)cooldown=c.beatCooldownMs.coerceIn(40,300).toFloat()
-        baseline+=(score-baseline)*(1f-exp(-dt/320f))
+        baseline+=(score-baseline)*(1f-exp(-dt/AudioResponseTools.safe(c.onsetBaselineMs,320f,80f,1500f)))
         return fire
     }
 }
 object AudioResponseTools{
     fun safe(v:Float,d:Float,lo:Float,hi:Float)=(v.takeIf{it.isFinite()}?:d).coerceIn(lo,hi)
+    fun frequencyGain(hz:Float,c:AudioProviderConfig):Float{
+        val f=safe(hz,250f,0f,100000f)
+        val bass=(1f-(f-80f)/420f).coerceIn(0f,1f)
+        val treble=((f-2500f)/3500f).coerceIn(0f,1f)
+        val mid=1f-bass-treble
+        return 1f+(safe(c.bassBoost,1f,.5f,3f)-1f)*bass+
+            (safe(c.midBoost,1f,.5f,3f)-1f)*mid+(safe(c.trebleBoost,1f,.5f,3f)-1f)*treble
+    }
+    fun followBand(previous:Float,target:Float,dtMs:Float,c:AudioProviderConfig):Float{
+        val dt=safe(dtMs,16.6667f,1f,250f)
+        val time=safe(if(target>=previous)c.bandAttackMs else c.bandReleaseMs,0f,0f,600f)
+        val retention=if(time<=0f).4f.pow(dt/16.6667f)else exp(-dt/time)
+        return previous*retention+target*(1f-retention)
+    }
     fun mapAmplitude(amplitude:Float,hz:Float,c:AudioProviderConfig):Float{
         val a=safe(amplitude,0f,0f,4f)
         val floor=safe(c.spectrumNoiseFloor,0f,0f,.2f)
-        val bass=safe(c.bassBoost,1f,.5f,3f)
-        val blend=(1f-(safe(hz,250f,0f,100000f)-80f)/420f).coerceIn(0f,1f)
-        val v=maxOf(0f,a-floor)*(1f+(bass-1f)*blend)
+        val v=maxOf(0f,a-floor)*frequencyGain(hz,c)
         val curve=safe(c.spectrumCompression,1f,.5f,2f)
         return ln(1.0+v*12.0).toFloat().pow(curve)*safe(c.outputMultiplier,4f,0f,100f)
     }
@@ -56,13 +68,13 @@ enum class AudioResponseStyle(val label:String){
     BALANCED("Balanced"), PUNCH("Bass punch"), SMOOTH("Smooth flow"), DETAIL("Treble detail"), QUIET("Quiet tracks");
     fun apply(c:AudioProviderConfig):AudioProviderConfig{
         val base=c.copy(adaptiveBeat=true,transientBeat=true,onsetMode=AudioOnsetMode.SPECTRAL_FLUX,enhancedBands=true,
-            onsetBassBias=.65f,onsetNoiseFloor=.015f,spectrumNoiseFloor=0f,spectrumCompression=1f,bassBoost=1f,
+            onsetBassBias=.65f,onsetNoiseFloor=.015f,spectrumNoiseFloor=0f,spectrumCompression=1f,bassBoost=1f,midBoost=1f,trebleBoost=1f,onsetBaselineMs=320f,onsetThresholdRatio=2.1f,bandAttackMs=0f,bandReleaseMs=0f,
             attackMs=8f,releaseMs=75f,preSmooth=.2f,smooth=.8f,beatSensitivity=1.2f,bandResponseGain=1f)
         return when(this){
             BALANCED->base
-            PUNCH->base.copy(bassBoost=1.8f,onsetBassBias=.9f,attackMs=4f,releaseMs=48f,beatSensitivity=1.5f)
-            SMOOTH->base.copy(attackMs=20f,releaseMs=180f,preSmooth=.55f,smooth=.65f,spectrumCompression=.85f)
-            DETAIL->base.copy(bassBoost=.8f,onsetBassBias=.15f,attackMs=5f,releaseMs=55f,spectrumCompression=.85f)
+            PUNCH->base.copy(bassBoost=1.8f,onsetBassBias=.9f,attackMs=4f,releaseMs=48f,beatSensitivity=1.5f,bandAttackMs=5f,bandReleaseMs=65f)
+            SMOOTH->base.copy(attackMs=20f,releaseMs=180f,preSmooth=.55f,smooth=.65f,spectrumCompression=.85f,bandAttackMs=40f,bandReleaseMs=180f)
+            DETAIL->base.copy(bassBoost=.8f,trebleBoost=1.5f,onsetBassBias=.15f,attackMs=5f,releaseMs=55f,spectrumCompression=.85f)
             QUIET->base.copy(onsetNoiseFloor=.005f,beatSensitivity=1.8f,bandResponseGain=1.5f,spectrumCompression=.65f)
         }
     }

@@ -327,7 +327,13 @@ data class AudioProviderConfig(
     val onsetNoiseFloor: Float = .015f,
     val spectrumNoiseFloor: Float = 0f,
     val spectrumCompression: Float = 1f,
-    val bassBoost: Float = 1f
+    val bassBoost: Float = 1f,
+    val midBoost: Float = 1f,
+    val trebleBoost: Float = 1f,
+    val onsetBaselineMs: Float = 320f,
+    val onsetThresholdRatio: Float = 2.1f,
+    val bandAttackMs: Float = 0f,
+    val bandReleaseMs: Float = 0f
 )
 
 @Serializable enum class AudioOnsetMode { BAR_ENERGY, SPECTRAL_FLUX }
