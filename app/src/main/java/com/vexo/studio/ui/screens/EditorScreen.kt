@@ -1498,6 +1498,15 @@ private fun PropertiesTab(
                 ExpandableSectionHeader("Blur parameters", expandedSections["BlurEffect_Blurparameters"] == true, { toggleAccordion(expandedSections, "BlurEffect_Blurparameters") }) {
                     MediaAssetButton("IMPORT BLUR MASK"){uri->vm.attachLayerAsset(layer.common.id,uri,"mask")}
                     TextButton(onClick={vm.updateLayer(layer.common.id){it.copy(config=(it.config as LayerConfig.BlurEffect).copy(maskImage=""))}}){Text("CLEAR MASK")}
+                    StudioChipSelector("Mask Composition",listOf(-1)+uiState.project.compositions.map{it.index}.filter{it!=uiState.selectedCompositionIndex},cfg.maskImage.removePrefix("composition:").toIntOrNull()?:-1,{if(it<0)"NONE / FILE" else "COMPOSITION $it"}){v->vm.updateLayer(layer.common.id){l->l.copy(config=(l.config as LayerConfig.BlurEffect).copy(maskImage=if(v<0)"" else "composition:$v"))}}
+                    if(cfg.maskImage.isNotBlank()&&cfg.maskImage!="internalres:transparent"){
+                        StudioChipSelector("Blur Mask Mode",com.vexo.studio.model.MaskMode.entries,cfg.maskMode,{it.label}){v->vm.updateLayer(layer.common.id){it.copy(config=(it.config as LayerConfig.BlurEffect).copy(maskMode=v))}}
+                        StudioSlider("Mask Strength",cfg.maskStrength,0f,1f,1f,"",.01f,onValueChange={v->beginDrag();vm.updateLayer(layer.common.id,false){it.copy(config=(it.config as LayerConfig.BlurEffect).copy(maskStrength=v))}},onCommit=::endDrag)
+                        StudioSlider("Mask Contrast",cfg.maskContrast,.25f,8f,1f,"x",.05f,onValueChange={v->beginDrag();vm.updateLayer(layer.common.id,false){it.copy(config=(it.config as LayerConfig.BlurEffect).copy(maskContrast=v))}},onCommit=::endDrag)
+                        StudioToggleRow("Mask Original Content",cfg.maskOriginalContent){v->vm.updateLayer(layer.common.id){it.copy(config=(it.config as LayerConfig.BlurEffect).copy(maskOriginalContent=v))}}
+                        StudioToggleRow("Screen-space Mask",cfg.maskScreenSpace){v->vm.updateLayer(layer.common.id){it.copy(config=(it.config as LayerConfig.BlurEffect).copy(maskScreenSpace=v))}}
+                        TextButton(onClick={vm.updateLayer(layer.common.id){it.copy(config=com.vexo.studio.engine.scene.EffectPropertyTools.resetMask(it.config as LayerConfig.BlurEffect))}}){Text("RESET MASK CONTROLS")}
+                    }
                     Text("QUICK BLUR STYLES",style=MaterialTheme.typography.labelSmall)
                     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())){
                     TextButton(onClick={vm.updateLayer(layer.common.id){it.copy(config=com.vexo.studio.engine.scene.EffectPropertyTools.resetBlur(it.config as LayerConfig.BlurEffect))}}){Text("RESET BLUR")}
@@ -1516,6 +1525,7 @@ private fun PropertiesTab(
                     StudioSlider("Radial Center X",cfg.radialCenterX,0f,1f,0.5f,"",0.01f,onValueChange={v->beginDrag();vm.updateLayer(layer.common.id,false){it.copy(config=(it.config as LayerConfig.BlurEffect).copy(radialCenterX=v))}},onCommit=::endDrag)
                     StudioSlider("Radial Center Y",cfg.radialCenterY,0f,1f,0.5f,"",0.01f,onValueChange={v->beginDrag();vm.updateLayer(layer.common.id,false){it.copy(config=(it.config as LayerConfig.BlurEffect).copy(radialCenterY=v))}},onCommit=::endDrag)
                     }
+                    StudioChipSelector("Bloom Extraction",com.vexo.studio.model.BloomExtraction.entries,cfg.bloomExtraction,{it.name.replace('_',' ')}){v->vm.updateLayer(layer.common.id){it.copy(config=(it.config as LayerConfig.BlurEffect).copy(bloomExtraction=v))}}
                     StudioSlider("Bloom Threshold",cfg.bloomThreshold,0f,1f,0f,"",0.01f,onValueChange={v->beginDrag();vm.updateLayer(layer.common.id,false){it.copy(config=(it.config as LayerConfig.BlurEffect).copy(bloomThreshold=v))}},onCommit=::endDrag)
                     StudioSlider("Bloom Soft Knee",cfg.bloomKnee,0f,0.5f,0.1f,"",0.01f,onValueChange={v->beginDrag();vm.updateLayer(layer.common.id,false){it.copy(config=(it.config as LayerConfig.BlurEffect).copy(bloomKnee=v))}},onCommit=::endDrag)
                     StudioSlider("Bloom Intensity",cfg.bloomIntensity,0f,4f,1f,"",0.05f,onValueChange={v->beginDrag();vm.updateLayer(layer.common.id,false){it.copy(config=(it.config as LayerConfig.BlurEffect).copy(bloomIntensity=v))}},onCommit=::endDrag)

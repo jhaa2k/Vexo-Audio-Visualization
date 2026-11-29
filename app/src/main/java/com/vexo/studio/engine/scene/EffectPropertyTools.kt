@@ -12,7 +12,8 @@ object EffectPropertyTools {
         blurRadius=2f,blurMultiplier=3.5f,blurQuality=BlurQuality.BALANCED,
         filterMode=BlurFilterMode.GAUSSIAN,blurAngleDeg=0f,blurCrossAxis=1f,
         radialStrength=.12f,radialCenterX=.5f,radialCenterY=.5f)
-    fun resetBloom(c:LayerConfig.BlurEffect)=c.copy(bloomThreshold=0f,bloomKnee=.1f,bloomIntensity=1f)
+    fun resetBloom(c:LayerConfig.BlurEffect)=c.copy(bloomThreshold=0f,bloomKnee=.1f,bloomIntensity=1f,bloomExtraction=BloomExtraction.LUMINANCE)
+    fun resetMask(c:LayerConfig.BlurEffect)=c.copy(maskMode=MaskMode.TRANSPARENCY,maskStrength=1f,maskContrast=1f,maskOriginalContent=false,maskScreenSpace=false)
     fun resetMotion(c:LayerConfig.MotionBlurEffect)=c.copy(
         blurAmountMultiplier=.85f,motionSource=MotionSource.EFFECT_TRANSFORM,relativeMotionMode=true,
         manualMotionX=.025f,manualMotionY=0f,manualRotationDeg=0f,manualZoom=0f,

@@ -1044,7 +1044,7 @@ class VexoGlRenderer(
     private fun filterTexture(source:Int,sourceW:Int,sourceH:Int,sourceIsFbo:Boolean,targetW:Int,targetH:Int,
         sigma:Float,angleDeg:Float,cross:Float,quality:com.vexo.studio.model.BlurQuality,
         mode:Int=0,radialStrength:Float=0f,centerX:Float=.5f,centerY:Float=.5f,
-        threshold:Float=0f,knee:Float=.1f,prefix:String):Int{
+        threshold:Float=0f,knee:Float=.1f,prefix:String,bloomExtraction:Int=0):Int{
         val shader=checkNotNull(blurShader){"Blur shader unavailable"}
         val plan=com.vexo.studio.engine.scene.SmoothBlurPlan.create(sourceW,sourceH,targetW,targetH,sigma,cross,quality,mode!=0)
         // Release only unused targets, including obsolete second-axis buffers.
@@ -1079,6 +1079,7 @@ class VexoGlRenderer(
             GLES20.glUniform1f(shader.uniform("uRadialStrength"),radialStrength.coerceIn(0f,1f))
             GLES20.glUniform1f(shader.uniform("uAspect"),fbo.width.toFloat()/fbo.height)
             GLES20.glUniform2f(shader.uniform("uBloom"),if(first)threshold.coerceIn(0f,1f)else 0f,knee.coerceIn(0f,.5f))
+            GLES20.glUniform1i(shader.uniform("uBloomExtraction"),bloomExtraction)
             drawTexturedQuad(shader,0f,0f,fbo.width.toFloat(),fbo.height.toFloat(),flipV=flip)
             tex=fbo.textureId;iw=fbo.width;ih=fbo.height;flip=true;first=false
         }
@@ -1127,7 +1128,7 @@ class VexoGlRenderer(
         val sigma=radius*1.65f*minOf(w,h)/720f
         val filteredTex=if(hasGlow&&intensity>0f&&((if(radial)radialStrength else sigma)>.001f||threshold>0f)){
             filterTexture(srcTex,w,h,true,w,h,sigma,finite(cfg.blurAngleDeg,0f,-360f,360f),finite(cfg.blurCrossAxis,1f,0f,2f),cfg.blurQuality,
-                cfg.filterMode.ordinal,radialStrength,finite(cfg.radialCenterX,.5f,0f,1f),finite(cfg.radialCenterY,.5f,0f,1f),threshold,finite(cfg.bloomKnee,.1f,0f,.5f),"blur_scene")
+                cfg.filterMode.ordinal,radialStrength,finite(cfg.radialCenterX,.5f,0f,1f),finite(cfg.radialCenterY,.5f,0f,1f),threshold,finite(cfg.bloomKnee,.1f,0f,.5f),"blur_scene",cfg.bloomExtraction.ordinal)
         }else {
             fboPool.releaseByPrefix("blur_scene_")
             srcTex
@@ -1141,14 +1142,6 @@ class VexoGlRenderer(
         GLES20.glUniform1f(img.uniform("uSaturation"), 1f)
         GLES20.glUniform4f(img.uniform("uTint"), 1f, 1f, 1f, 1f)
 
-        if (cfg.showUnblurredContentUnder) {
-            applyBlendMode(cfg.unblurredBlendMode ?: cfg.blendModeContent)
-            GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, srcTex)
-            GLES20.glUniform1f(img.uniform("uOpacity"), opacity)
-            drawTexturedQuad(img, 0f, 0f, w.toFloat(), h.toFloat(), flipV = true)
-        }
-
-        applyBlendMode(cfg.glowBlendMode ?: cfg.blendModeContent)
         val maskIsComp=cfg.maskImage.startsWith("composition:")
         val mask=when {
             maskIsComp -> cfg.maskImage.substringAfter(':').toIntOrNull()?.let{compTextures[it]} ?: 0
@@ -1156,15 +1149,29 @@ class VexoGlRenderer(
             cfg.maskImage.startsWith("internalres:") -> ensureInternalTex(cfg.maskImage)
             else -> ensureUriTex(cfg.maskImage)
         }
-        GLES20.glUniform1i(img.uniform("uMaskEnabled"),if(mask!=0)1 else 0)
-        GLES20.glUniform1i(img.uniform("uMaskMode"),0)
-        GLES20.glUniform1i(img.uniform("uMaskFlipV"),if(maskIsComp)0 else 1)
-        if(mask!=0){
-            GLES20.glActiveTexture(GLES20.GL_TEXTURE1)
-            GLES20.glBindTexture(GLES20.GL_TEXTURE_2D,mask)
-            GLES20.glUniform1i(img.uniform("uMaskTex"),1)
+        fun bindMask(enabled:Boolean){
+            GLES20.glUniform1i(img.uniform("uMaskEnabled"),if(enabled&&mask!=0)1 else 0)
+            GLES20.glUniform1i(img.uniform("uMaskMode"),cfg.maskMode.ordinal)
+            GLES20.glUniform1i(img.uniform("uMaskFlipV"),if(maskIsComp)0 else 1)
+            GLES20.glUniform4f(img.uniform("uMaskControls"),finite(cfg.maskStrength,1f,0f,1f),finite(cfg.maskContrast,1f,.25f,8f),if(cfg.maskScreenSpace)1f else 0f,0f)
+            GLES20.glUniform2f(img.uniform("uMaskViewport"),w.toFloat(),h.toFloat())
+            if(enabled&&mask!=0){
+                GLES20.glActiveTexture(GLES20.GL_TEXTURE1)
+                GLES20.glBindTexture(GLES20.GL_TEXTURE_2D,mask)
+                GLES20.glUniform1i(img.uniform("uMaskTex"),1)
+            }
+            GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
         }
-        GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
+        if (cfg.showUnblurredContentUnder) {
+            bindMask(cfg.maskOriginalContent)
+            applyBlendMode(cfg.unblurredBlendMode ?: cfg.blendModeContent)
+            GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, srcTex)
+            GLES20.glUniform1f(img.uniform("uOpacity"), opacity)
+            drawTexturedQuad(img, 0f, 0f, w.toFloat(), h.toFloat(), flipV = true)
+        }
+
+        applyBlendMode(cfg.glowBlendMode ?: cfg.blendModeContent)
+        bindMask(true)
         GLES20.glBindTexture(GLES20.GL_TEXTURE_2D,filteredTex)
         GLES20.glUniform1f(img.uniform("uOpacity"),opacity)
         GLES20.glUniform1f(img.uniform("uGlowGain"),intensity)
@@ -1184,11 +1191,13 @@ class VexoGlRenderer(
         GLES20.glUniform4f(img.uniform("uTint"),1f,1f,1f,1f)
 
         if (cfg.showUnblurredContent) {
+            bindMask(cfg.maskOriginalContent)
             applyBlendMode(cfg.unblurredBlendMode ?: cfg.blendModeContent)
             GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, srcTex)
             GLES20.glUniform1f(img.uniform("uOpacity"), opacity)
             drawTexturedQuad(img, 0f, 0f, w.toFloat(), h.toFloat(), flipV = true)
         }
+        GLES20.glUniform1i(img.uniform("uMaskEnabled"),0)
     }
 
     private fun drawRgbSplitEffect(
@@ -1695,6 +1704,8 @@ class VexoGlRenderer(
         GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
         GLES20.glUniform1i(shader.uniform("uTex"),0)
         GLES20.glUniform1i(shader.uniform("uMaskEnabled"),0)
+        GLES20.glUniform4f(shader.uniform("uMaskControls"),1f,1f,0f,0f)
+        GLES20.glUniform2f(shader.uniform("uMaskViewport"),1f,1f)
         GLES20.glUniform1i(shader.uniform("uImageFxEnabled"),0)
         GLES20.glUniform1i(shader.uniform("uShape"),0)
         GLES20.glUniform1i(shader.uniform("uColorKeyEnabled"),0)

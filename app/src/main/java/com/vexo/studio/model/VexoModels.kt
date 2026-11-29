@@ -665,7 +665,13 @@ sealed interface LayerConfig {
         val blurQuality: BlurQuality = BlurQuality.BALANCED,
         val layer1AxisRatio: Float = 1f,
         val layer2AxisRatio: Float = 1f,
-        val layer3AxisRatio: Float = 1f
+        val layer3AxisRatio: Float = 1f,
+        val bloomExtraction: BloomExtraction = BloomExtraction.LUMINANCE,
+        val maskMode: MaskMode = MaskMode.TRANSPARENCY,
+        val maskStrength: Float = 1f,
+        val maskContrast: Float = 1f,
+        val maskOriginalContent: Boolean = false,
+        val maskScreenSpace: Boolean = false
     ) : LayerConfig
 
     @Serializable
@@ -1215,6 +1221,7 @@ data class CreativeImageConfig(
 @Serializable enum class CreativeSpectrumPath { LEGACY, ARC, SPIRAL, HEART, SINE, CIRCLE, OVAL, TRIANGLE, SQUARE, HEXAGON, STAR, FLOWER, FIGURE_EIGHT, BUTTERFLY, LISSAJOUS, DIAGONAL, ZIGZAG }
 @Serializable enum class BlurQuality { FAST, BALANCED, HIGH }
 @Serializable enum class BlurFilterMode { GAUSSIAN, RADIAL_ZOOM, RADIAL_SPIN }
+@Serializable enum class BloomExtraction { LUMINANCE, MAX_CHANNEL, ALPHA }
 @Serializable enum class AberrationMode { LEGACY, CHANNEL_SPLIT, RADIAL }
 @Serializable enum class SpectrumReactiveSource { BEAT, BASS, MID, TREBLE, RMS, PEAK }
 @Serializable enum class SpectrumPeakStyle { LINE, DOT, DIAMOND }

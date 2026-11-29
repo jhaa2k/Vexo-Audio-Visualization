@@ -143,6 +143,8 @@ object VexoShaders {
         uniform int uMaskEnabled;
         uniform int uMaskMode;
         uniform int uMaskFlipV;
+        uniform vec4 uMaskControls;
+        uniform vec2 uMaskViewport;
         uniform int uImageFxEnabled;
         uniform vec2 uUvScale;
         uniform vec2 uImageBlurStep;
@@ -261,13 +263,17 @@ object VexoShaders {
                 coverageTotal *= mix(1.0, smoothstep(0.12, 0.32, dist), uImageFxEnabled == 1 ? clamp(uKeyStrength, 0.0, 1.0) : 1.0);
             }
             if (uMaskEnabled == 1) {
-                vec2 maskUv = vec2(uv.x, uMaskFlipV == 1 ? 1.0 - uv.y : uv.y);
+                vec2 maskBase = uv;
+                if(uMaskControls.z>0.5)maskBase=gl_FragCoord.xy/max(uMaskViewport,vec2(1.0));
+                vec2 maskUv = vec2(maskBase.x, uMaskFlipV == 1 ? 1.0 - maskBase.y : maskBase.y);
                 vec4 mask = texture2D(uMaskTex, maskUv);
                 float light = dot(mask.rgb, vec3(0.299, 0.587, 0.114));
                 float coverage = mask.a;
                 if (uMaskMode == 1) coverage = min(mask.a, light);
                 else if (uMaskMode == 2) coverage = max(0.0, mask.a - light);
                 else if (uMaskMode == 3) coverage = 1.0 - mask.a;
+                coverage=clamp((coverage-0.5)*uMaskControls.y+0.5,0.0,1.0);
+                coverage=mix(1.0,coverage,uMaskControls.x);
                 coverageTotal *= clamp(coverage,0.0,1.0);
             }
             if(uAperture.x>0.5){
@@ -334,11 +340,14 @@ object VexoShaders {
         uniform float uRadialStrength;
         uniform float uAspect;
         uniform vec2 uBloom;
+        uniform int uBloomExtraction;
         uniform vec2 uBoxStep;
         vec4 brightSample(vec2 uv){
             vec4 v=texture2D(uTex,clamp(uv,0.0,1.0));
             if(uBloom.x>0.0){
                 float lum=dot(v.rgb,vec3(0.2126,0.7152,0.0722));
+                if(uBloomExtraction==1)lum=max(v.r,max(v.g,v.b));
+                else if(uBloomExtraction==2)lum=v.a;
                 float knee=max(0.001,uBloom.y);
                 v*=smoothstep(max(0.0,uBloom.x-knee),uBloom.x+knee,lum);
             }
