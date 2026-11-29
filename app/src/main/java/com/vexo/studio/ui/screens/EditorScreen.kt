@@ -1179,14 +1179,18 @@ private fun PropertiesTab(
             is LayerConfig.Text -> {
                 ExpandableSectionHeader("Text animation",expandedSections["text_motion"]==true,{toggleAccordion(expandedSections,"text_motion")}){
                     StudioChipSelector("Motion",com.vexo.studio.model.TextMotion.entries,cfg.animation,{it.name}){v->vm.updateLayer(layer.common.id){l->l.copy(config=(l.config as LayerConfig.Text).copy(animation=v))}}
+                    StudioChipSelector("Easing",com.vexo.studio.model.TextEasing.entries,cfg.animationEasing,{it.name.replace('_',' ')}){v->vm.updateLayer(layer.common.id){it.copy(config=(it.config as LayerConfig.Text).copy(animationEasing=v))}}
+                    TextButton(onClick={vm.updateLayer(layer.common.id){it.copy(config=com.vexo.studio.engine.scene.TextCreativeTools.resetMotion(it.config as LayerConfig.Text))}}){Text("RESET MOTION")}
                     StudioToggleRow("Loop",cfg.animationLoop){v->vm.updateLayer(layer.common.id){l->l.copy(config=(l.config as LayerConfig.Text).copy(animationLoop=v))}}
                     StudioSlider("Duration (s)",cfg.animationDuration,0.1f,20.0f,2.0f,"",0.1f,onValueChange={v->beginDrag();vm.updateLayer(layer.common.id,false){l->l.copy(config=(l.config as LayerConfig.Text).copy(animationDuration=v))}},onCommit=::endDrag)
                     StudioSlider("Delay (s)",cfg.animationDelay,0.0f,60.0f,0.0f,"",0.1f,onValueChange={v->beginDrag();vm.updateLayer(layer.common.id,false){l->l.copy(config=(l.config as LayerConfig.Text).copy(animationDelay=v))}},onCommit=::endDrag)
                     StudioSlider("Amount",cfg.animationAmount,0.0f,1.0f,0.2f,"",0.01f,onValueChange={v->beginDrag();vm.updateLayer(layer.common.id,false){l->l.copy(config=(l.config as LayerConfig.Text).copy(animationAmount=v))}},onCommit=::endDrag)
-                    MeasureBindingControls("Text beat scale",cfg.animationAudio,uiState.project.audioProviders.map{it.index},::beginDrag,::endDrag){v,undo->vm.updateLayer(layer.common.id,undo){l->l.copy(config=(l.config as LayerConfig.Text).copy(animationAudio=v))}}
+                    MeasureBindingControls("Text audio response",cfg.animationAudio,uiState.project.audioProviders.map{it.index},::beginDrag,::endDrag){v,undo->vm.updateLayer(layer.common.id,undo){l->l.copy(config=(l.config as LayerConfig.Text).copy(animationAudio=v))}}
                     StudioColorPickerRow("Shadow color",cfg.shadowColorArgb){v->vm.updateLayer(layer.common.id){l->l.copy(config=(l.config as LayerConfig.Text).copy(shadowColorArgb=v))}}
                 }
                 ExpandableSectionHeader("Content & typography", expandedSections["Text_Contenttypography"] == true, { toggleAccordion(expandedSections, "Text_Contenttypography") }) {
+                    StudioChipSelector("Text Case",com.vexo.studio.model.TextCase.entries,cfg.textCase,{it.name}){v->vm.updateLayer(layer.common.id){it.copy(config=(it.config as LayerConfig.Text).copy(textCase=v))}}
+                    StudioToggleRow("Auto Fit Text",cfg.autoFit){v->vm.updateLayer(layer.common.id){it.copy(config=(it.config as LayerConfig.Text).copy(autoFit=v))}}
                     OutlinedTextField(
                         value = cfg.text,
                         onValueChange = { text -> vm.updateLayer(layer.common.id) { l -> l.copy(config = (l.config as LayerConfig.Text).copy(text = text)) } },
@@ -1222,6 +1226,18 @@ private fun PropertiesTab(
                     }, onCommit = ::endDrag)
                 }
                 ExpandableSectionHeader("Color & effects", expandedSections["Text_Coloreffects"] == true, { toggleAccordion(expandedSections, "Text_Coloreffects") }) {
+                    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())){
+                        com.vexo.studio.engine.scene.TextPaintStyle.entries.forEach{style->TextButton(onClick={vm.updateLayer(layer.common.id){it.copy(config=style.apply(it.config as LayerConfig.Text))}}){Text(style.label)}}
+                    }
+                    TextButton(onClick={vm.updateLayer(layer.common.id){it.copy(config=com.vexo.studio.engine.scene.TextCreativeTools.resetPaint(it.config as LayerConfig.Text))}}){Text("RESET TEXT EFFECTS")}
+                    StudioSlider("Text Fill Opacity",cfg.fillOpacity,0f,1f,1f,"",.01f,onValueChange={v->beginDrag();vm.updateLayer(layer.common.id,false){it.copy(config=(it.config as LayerConfig.Text).copy(fillOpacity=v))}},onCommit=::endDrag)
+                    StudioToggleRow("Text Gradient",cfg.gradientEnabled){v->vm.updateLayer(layer.common.id){it.copy(config=(it.config as LayerConfig.Text).copy(gradientEnabled=v))}}
+                    if(cfg.gradientEnabled){
+                        StudioColorPickerRow("Gradient End",cfg.gradientEndArgb){v->vm.updateLayer(layer.common.id){it.copy(config=(it.config as LayerConfig.Text).copy(gradientEndArgb=v))}}
+                    StudioSlider("Gradient Angle",cfg.gradientAngle,-180f,180f,90f,"°",1f,onValueChange={v->beginDrag();vm.updateLayer(layer.common.id,false){it.copy(config=(it.config as LayerConfig.Text).copy(gradientAngle=v))}},onCommit=::endDrag)
+                    }
+                    StudioSlider("Shadow Offset X",cfg.shadowOffsetX,-48f,48f,0f,"px",.5f,onValueChange={v->beginDrag();vm.updateLayer(layer.common.id,false){it.copy(config=(it.config as LayerConfig.Text).copy(shadowOffsetX=v))}},onCommit=::endDrag)
+                    StudioSlider("Shadow Offset Y",cfg.shadowOffsetY,-48f,48f,2f,"px",.5f,onValueChange={v->beginDrag();vm.updateLayer(layer.common.id,false){it.copy(config=(it.config as LayerConfig.Text).copy(shadowOffsetY=v))}},onCommit=::endDrag)
                     StudioSlider("Stroke Width", cfg.strokeWidth, 0f, 12f, 0f, "px", 0.5f, onValueChange = { v ->
                         beginDrag(); vm.updateLayer(layer.common.id, false) { it.copy(config = (it.config as LayerConfig.Text).copy(strokeWidth = v)) }
                     }, onCommit = ::endDrag)

@@ -890,10 +890,10 @@ class VexoGlRenderer(
         h: Int
     ) {
         val meta=scene.trackMeta
-        val resolved = com.vexo.studio.engine.scene.LegacyImageMath.resolveTrackText(
-            cfg.text,meta.title,meta.artist,meta.album,meta.positionMs,meta.durationMs)
+        val resolved = com.vexo.studio.engine.scene.TextCreativeTools.display(com.vexo.studio.engine.scene.LegacyImageMath.resolveTrackText(
+            cfg.text,meta.title,meta.artist,meta.album,meta.positionMs,meta.durationMs),cfg.textCase)
 
-        val key = "txt_${resolved}_${cfg.fontSize}_${cfg.bold}_${cfg.italic}_${cfg.colorArgb}_${cfg.alignment}_${cfg.letterSpacing}_${cfg.lineSpacing}_${cfg.strokeWidth}_${cfg.strokeColorArgb}_${cfg.shadowRadius}_${cfg.shadowColorArgb}_${cfg.fontAssetUri}_${cfg.fontFamily}_${cfg.fontWeight}"
+        val key = "txt_${resolved}_${cfg.fontSize}_${cfg.bold}_${cfg.italic}_${cfg.colorArgb}_${cfg.alignment}_${cfg.letterSpacing}_${cfg.lineSpacing}_${cfg.strokeWidth}_${cfg.strokeColorArgb}_${cfg.shadowRadius}_${cfg.shadowColorArgb}_${cfg.fontAssetUri}_${cfg.fontFamily}_${cfg.fontWeight}_${cfg.autoFit}_${cfg.fillOpacity}_${cfg.gradientEnabled}_${cfg.gradientEndArgb}_${cfg.gradientAngle}_${cfg.shadowOffsetX}_${cfg.shadowOffsetY}"
         val texId = textureCache[key] ?: run {
             val bmp = renderTextBitmap(resolved, cfg)
             val id = try{uploadBitmapToGl(bmp)}finally{bmp.recycle()}
@@ -917,21 +917,13 @@ class VexoGlRenderer(
 
         val size = bitmapSizes[texId] ?: (1024 to 256)
         val ratio = size.first.toFloat()/size.second.coerceAtLeast(1)
-        val progress=com.vexo.studio.engine.scene.CreativeGeometry.animationProgress(meta.positionMs,cfg.animationDelay,cfg.animationDuration,cfg.animationLoop)
-        val amount=cfg.animationAmount.coerceIn(0f,1f)
-        var scale=1f;var dx=0f;var alpha=opacity
-        when(cfg.animation){
-            com.vexo.studio.model.TextMotion.NONE->Unit
-            com.vexo.studio.model.TextMotion.FADE->alpha*=progress
-            com.vexo.studio.model.TextMotion.SLIDE->dx=-(1f-progress)*w*amount
-            com.vexo.studio.model.TextMotion.PULSE->scale=1f+sin(progress*2f*PI.toFloat())*amount
-            com.vexo.studio.model.TextMotion.REVEAL->GLES20.glUniform1f(shader.uniform("uReveal"),progress)
-            com.vexo.studio.model.TextMotion.BEAT_SCALE->scale=1f+(reactive*amount).coerceIn(-.75f,2f)
-        }
-        GLES20.glUniform1f(shader.uniform("uOpacity"),alpha)
-        val boxW = minOf(w*.8f,h*.24f*ratio)*scale.coerceAtLeast(.1f)
-        val boxH = boxW/ratio
-        drawTexturedQuad(shader, (w - boxW) * 0.5f+dx, (h - boxH) * 0.5f, (w + boxW) * 0.5f+dx, (h + boxH) * 0.5f, flipV = false)
+        val frame=com.vexo.studio.engine.scene.TextCreativeTools.motion(cfg,meta.positionMs,reactive)
+        GLES20.glUniform1f(shader.uniform("uReveal"),frame.reveal)
+        GLES20.glUniform1f(shader.uniform("uOpacity"),opacity*frame.alpha)
+        val boxW=minOf(w*.8f,h*.24f*ratio)*frame.scale.coerceAtLeast(.1f)
+        val boxH=boxW/ratio
+        val dx=frame.x*w;val dy=frame.y*h
+        drawTexturedQuad(shader,(w-boxW)*.5f+dx,(h-boxH)*.5f+dy,(w+boxW)*.5f+dx,(h+boxH)*.5f+dy,flipV=false)
         GLES20.glUniform1f(shader.uniform("uReveal"),1f)
     }
 
@@ -1790,6 +1782,12 @@ class VexoGlRenderer(
         val h = 256
         val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bmp)
+        fun safe(v:Float,d:Float,lo:Float,hi:Float)=com.vexo.studio.engine.scene.TextCreativeTools.finite(v,d,lo,hi)
+        val stroke=safe(cfg.strokeWidth,0f,0f,24f)
+        val shadow=safe(cfg.shadowRadius,4f,0f,48f)
+        val shadowX=safe(cfg.shadowOffsetX,0f,-48f,48f)
+        val shadowY=safe(cfg.shadowOffsetY,2f,-48f,48f)
+        val fill=safe(cfg.fillOpacity,1f,0f,1f)
         val style = when {
             cfg.bold && cfg.italic -> Typeface.BOLD_ITALIC
             cfg.bold -> Typeface.BOLD
@@ -1811,30 +1809,43 @@ class VexoGlRenderer(
                 1 -> Paint.Align.RIGHT
                 else -> Paint.Align.CENTER
             }
-            letterSpacing = cfg.letterSpacing
-            if (cfg.shadowRadius > 0f) {
-                setShadowLayer(cfg.shadowRadius, 0f, 2f, cfg.shadowColorArgb)
-            }
+            letterSpacing = safe(cfg.letterSpacing,.04f,0f,.5f)
         }
-        val lines = text.split('\n')
-        val lineHeight = paint.fontSpacing * cfg.lineSpacing
-        val startY = h * 0.5f - ((lines.size - 1) * lineHeight) * 0.5f + paint.textSize * 0.35f
-        val xPos = when (cfg.alignment) {
-            -1 -> 32f
-            1 -> w - 32f
-            else -> w * 0.5f
+        val lines=text.split('\n')
+        val spacing=safe(cfg.lineSpacing,1.2f,.8f,2.5f)
+        val padding=maxOf(32f,stroke+shadow+maxOf(kotlin.math.abs(shadowX),kotlin.math.abs(shadowY))+4f)
+        if(cfg.autoFit){
+            val maxWidth=lines.maxOfOrNull{paint.measureText(it)}?:0f
+            val blockHeight=(lines.size-1)*paint.fontSpacing*spacing+paint.descent()-paint.ascent()
+            paint.textSize*=com.vexo.studio.engine.scene.TextCreativeTools.fitScale(maxWidth,blockHeight,(w-2*padding).coerceAtLeast(1f),(h-2*padding).coerceAtLeast(1f))
         }
-        lines.forEachIndexed { idx, line ->
-            val yPos = startY + idx * lineHeight
-            if (cfg.strokeWidth > 0f) {
-                val strokePaint = Paint(paint).apply {
-                    this.style = Paint.Style.STROKE
-                    strokeWidth = cfg.strokeWidth
-                    color = cfg.strokeColorArgb
-                }
-                canvas.drawText(line, xPos, yPos, strokePaint)
-            }
-            canvas.drawText(line, xPos, yPos, paint)
+        val lineHeight=paint.fontSpacing*spacing
+        val startY=if(cfg.autoFit)h*.5f-(lines.size-1)*lineHeight*.5f-(paint.ascent()+paint.descent())*.5f else h*.5f-(lines.size-1)*lineHeight*.5f+paint.textSize*.35f
+        val xPos=when(cfg.alignment){-1->if(cfg.autoFit)padding else 32f;1->w-(if(cfg.autoFit)padding else 32f);else->w*.5f}
+        // Shadow is rendered only once, not again by the outline and fill passes.
+        val shadowPaint=Paint(paint).apply{
+            color=cfg.colorArgb
+            if(shadow>0f)setShadowLayer(shadow,shadowX,shadowY,cfg.shadowColorArgb)
+        }
+        val strokePaint=Paint(paint).apply{style=Paint.Style.STROKE;strokeWidth=stroke;strokeJoin=Paint.Join.ROUND;color=cfg.strokeColorArgb}
+        if(cfg.gradientEnabled){
+            val angle=safe(cfg.gradientAngle,90f,-180f,180f)*PI.toFloat()/180f
+            val dx=cos(angle)*w*.5f;val dy=sin(angle)*h*.5f
+            paint.shader=android.graphics.LinearGradient(w*.5f-dx,h*.5f-dy,w*.5f+dx,h*.5f+dy,cfg.colorArgb,cfg.gradientEndArgb,Shader.TileMode.CLAMP)
+            paint.alpha=(255f*fill).toInt()
+        }else paint.alpha=((cfg.colorArgb ushr 24)*fill).toInt()
+        // Draw shadow with a transparent foreground so gradient or outline-only
+        // text does not receive a second opaque fill.
+        if(shadow>0f&&fill>0f){
+            shadowPaint.color=android.graphics.Color.TRANSPARENT
+            // A separate filled path is not needed; Android's software canvas
+            // draws the shadow from glyph coverage and the configured shadow color.
+            lines.forEachIndexed{idx,line->canvas.drawText(line,xPos,startY+idx*lineHeight,shadowPaint)}
+        }
+        lines.forEachIndexed{idx,line->
+            val y=startY+idx*lineHeight
+            if(stroke>0f)canvas.drawText(line,xPos,y,strokePaint)
+            if(fill>0f)canvas.drawText(line,xPos,y,paint)
         }
         return bmp
     }

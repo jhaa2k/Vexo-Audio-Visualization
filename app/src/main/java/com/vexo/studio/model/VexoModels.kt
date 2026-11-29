@@ -516,7 +516,16 @@ sealed interface LayerConfig {
         val shadowColorArgb: Int = 0xCC000000.toInt(),
         val fontFamily:String="Poppins",
         val fontWeight:Int=0,
-        val legacyTypeface:String?=null
+        val legacyTypeface:String?=null,
+        val textCase:TextCase=TextCase.ORIGINAL,
+        val autoFit:Boolean=false,
+        val fillOpacity:Float=1f,
+        val gradientEnabled:Boolean=false,
+        val gradientEndArgb:Int=0xFFC6F36A.toInt(),
+        val gradientAngle:Float=90f,
+        val shadowOffsetX:Float=0f,
+        val shadowOffsetY:Float=2f,
+        val animationEasing:TextEasing=TextEasing.LINEAR
     ) : LayerConfig
 
     @Serializable
@@ -1206,7 +1215,9 @@ data class CreativeImageConfig(
 }
 @Serializable enum class ParticleEmitter { LEGACY, POINT, LINE, BOX, RING, DISC, BOX_EDGE, SPIRAL, STAR, HEART, FIGURE_EIGHT }
 @Serializable enum class ParticleColorMode { LIFETIME, RANDOM_GRADIENT, RAINBOW }
-@Serializable enum class TextMotion { NONE, FADE, SLIDE, PULSE, REVEAL, BEAT_SCALE }
+@Serializable enum class TextMotion { NONE, FADE, SLIDE, PULSE, REVEAL, BEAT_SCALE, RISE, DROP, POP, BOUNCE, BEAT_FADE, BEAT_SLIDE }
+@Serializable enum class TextCase { ORIGINAL, UPPERCASE, LOWERCASE }
+@Serializable enum class TextEasing { LINEAR, EASE_IN, EASE_OUT, EASE_IN_OUT }
 
 @Serializable enum class ProceduralPattern { NONE, GRID, CHECKER, RINGS, PLASMA, STARFIELD }
 @Serializable enum class Aperture { NONE, CIRCLE, RECTANGLE, DIAMOND, LINEAR }
