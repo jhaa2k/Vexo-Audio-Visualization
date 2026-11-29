@@ -140,6 +140,35 @@ class Mp4ExportDeviceTest {
         } finally { wav.delete();output.delete() }
     }
 
+    @Test fun supportedHighFrameRateExportsExactFrames():Unit=runBlocking{
+        val context=InstrumentationRegistry.getInstrumentation().targetContext
+        val base=VexoTemplates.monochromeStudio()
+        val settings=base.exportSettings.copy(aspectRatio=AspectRatioPreset.RATIO_16_9,
+            resolution=VideoResolution.HD_720,adaptiveVideoBitrate=true,trimStartMs=250L,trimEndMs=750L,
+            smoothEdges=false)
+        val choice=listOf(60,50).map{settings.copy(fps=it)}.firstOrNull{
+            com.vexo.studio.export.DeviceExportCapabilities.candidates(it).isNotEmpty()
+        }
+        org.junit.Assume.assumeTrue("Device has no 720p 50/60 FPS encoder",choice!=null)
+        val selected=checkNotNull(choice)
+        val wav=File.createTempFile("high_fps_",".wav",context.cacheDir)
+        val output=File.createTempFile("high_fps_",".mp4",context.cacheDir)
+        try{
+            writeTone(wav,44100,2)
+            val project=base.copy(canvas=base.canvas.copy(aspectRatio=selected.aspectRatio),
+                exportSettings=selected.copy(customOutputUri=Uri.fromFile(output).toString()))
+            withTimeout(180_000L){
+                VexoVideoExporter(context).export(project,Uri.fromFile(wav).toString(),TrackMetadataSnapshot(title="High FPS",durationMs=2000L)){}
+            }
+            val video=inspectTrack(output,"video/")
+            val audio=inspectTrack(output,"audio/")
+            assertEquals(selected.fps/2,video.samples)
+            assertEquals(1280,video.width);assertEquals(720,video.height)
+            assertTrue(audio.samples>10)
+            assertTrue(abs(video.lastUs-audio.lastUs)<150_000L)
+        }finally{wav.delete();output.delete()}
+    }
+
     private data class Track(val samples: Int, val lastUs: Long, val width: Int, val height: Int)
 
     private fun inspectTrack(file: File, prefix: String): Track {

@@ -100,20 +100,11 @@ class VexoVideoExporter(private val context: Context) {
             val srcAudioFormat = extractor.getTrackFormat(audioTrackIndex)
             val sampleRate = srcAudioFormat.getInteger(MediaFormat.KEY_SAMPLE_RATE)
             val channels = srcAudioFormat.getInteger(MediaFormat.KEY_CHANNEL_COUNT)
-            val durationUsRaw = if (srcAudioFormat.containsKey(MediaFormat.KEY_DURATION)) {
-                srcAudioFormat.getLong(MediaFormat.KEY_DURATION)
-            } else {
-                trackMeta.durationMs.coerceAtLeast(5000L) * 1000L
-            }
-
-            require(settings.trimStartMs in 0L..86_400_000L && settings.trimEndMs in 0L..86_400_000L){"Trim timestamps must be within 24 hours"}
-            val startUs = settings.trimStartMs * 1000L
-            val endUs = if (settings.trimEndMs > settings.trimStartMs) {
-                minOf(durationUsRaw, settings.trimEndMs * 1000L)
-            } else {
-                durationUsRaw
-            }
-            require(startUs < endUs && endUs <= durationUsRaw) { "Invalid audio trim range" }
+            val declaredDuration=if(srcAudioFormat.containsKey(MediaFormat.KEY_DURATION))srcAudioFormat.getLong(MediaFormat.KEY_DURATION)else 0L
+            val metadataDuration=trackMeta.durationMs.takeIf{it in 1L..86_400_000L}?.times(1000L)?:0L
+            val durationUsRaw=declaredDuration.takeIf{it>0L}?:metadataDuration.takeIf{it>0L}
+                ?:error("Audio duration unavailable. Choose a seekable audio file with a known duration.")
+            val (startUs,endUs)=ExportClock.trimRange(durationUsRaw,settings.trimStartMs,settings.trimEndMs)
             require(channels in 1..2) { "Export currently supports mono or stereo audio" }
             require(sampleRate in 8000..192000) {"Unsupported audio sample rate: $sampleRate"}
             val requestedDurationUs = endUs - startUs
@@ -469,7 +460,7 @@ class VexoVideoExporter(private val context: Context) {
 
             onProgress(ExportProgress(isRunning = true, progress = 0.98f, statusText = "Verifying & publishing MP4"))
 
-            verifyMp4File(tempFile,width,height,totalDurationUs,videoMime,fps,totalFrames)
+            verifyMp4File(tempFile,width,height,totalDurationUs,videoMime,fps,totalFrames,sampleRate,channels)
             currentCoroutineContext().ensureActive()
             val publishedUri = publishVideo(tempFile, settings.outputFileName, settings.customOutputUri)
             tempFile.delete()
@@ -600,7 +591,7 @@ class VexoVideoExporter(private val context: Context) {
         return bytesWritten
     }
 
-    private suspend fun verifyMp4File(file: File,width:Int,height:Int,expectedDurationUs:Long,videoMime:String,fps:Int,expectedFrames:Int) {
+    private suspend fun verifyMp4File(file: File,width:Int,height:Int,expectedDurationUs:Long,videoMime:String,fps:Int,expectedFrames:Int,sampleRate:Int,channels:Int) {
         if (!file.exists() || file.length() <= 0L) {
             error("Exported MP4 file is empty")
         }
@@ -634,6 +625,18 @@ class VexoVideoExporter(private val context: Context) {
             }
             extractor.unselectTrack(videoIndex)
             check(audit.complete()){"MP4 frame verification failed: "+audit.report()}
+            check(audio.getInteger(MediaFormat.KEY_SAMPLE_RATE)==sampleRate&&audio.getInteger(MediaFormat.KEY_CHANNEL_COUNT)==channels){"MP4 audio format differs from decoded source"}
+            val audioAudit=ExportAudioAudit(expectedDurationUs,sampleRate)
+            extractor.selectTrack(audioIndex)
+            extractor.seekTo(0L,MediaExtractor.SEEK_TO_PREVIOUS_SYNC)
+            var audioScanned=0
+            while(extractor.sampleTrackIndex==audioIndex&&extractor.sampleTime>=0L){
+                if(audioScanned++%256==0)currentCoroutineContext().ensureActive()
+                audioAudit.record(extractor.sampleTime)
+                if(!extractor.advance())break
+            }
+            extractor.unselectTrack(audioIndex)
+            check(audioAudit.complete()){"MP4 audio timestamp verification failed: "+audioAudit.report()}
             if(video.containsKey(MediaFormat.KEY_DURATION)&&audio.containsKey(MediaFormat.KEY_DURATION)){
                 val vd=video.getLong(MediaFormat.KEY_DURATION)
                 val ad=audio.getLong(MediaFormat.KEY_DURATION)
