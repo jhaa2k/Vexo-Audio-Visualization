@@ -44,6 +44,7 @@ enum class ParticleMotionStyle(val label:String){
         val b=c.copy(emitter=ParticleEmitter.POINT,emitterX=.5f,emitterY=.5f,emitterWidth=.7f,emitterHeight=.7f,emitterAngle=0f,
             vectorAngleDeg=270f,directionSpread=30f,useRandomVectorInstead=false,vectorRelativeToCenter=false,
             gravityX=0f,gravityY=0f,drag=0f,centerForce=0f,turbulence=0f,forceField=ForceFieldType.NONE,
+            boundaryMode=ParticleBoundaryMode.FREE,boundaryRestitution=.8f,vortexCenterX=.5f,vortexCenterY=.5f,vortexStrength=1f,
             speed=100f,speedRandom=30f,sideSineWaveFreq=0f,sideSineWaveMag=0f,sideSineWaveFreqRandom=0f,sideSineWaveMagRandom=0f)
         return when(this){
             FOUNTAIN->b.copy(emitterY=.8f,directionSpread=55f,speed=185f,gravityY=170f)

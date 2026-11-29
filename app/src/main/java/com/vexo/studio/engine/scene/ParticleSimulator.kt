@@ -39,6 +39,8 @@ class ParticleSimulator(maxPool: Int = 3000) {
     private var rng = Random(42)
     private var lastSeed = 42
     private var previousLimit=0
+    private var lastRawConfig:LayerConfig.Particles?=null
+    private var safeConfig:LayerConfig.Particles?=null
 
     // Output snapshot arrays (normalized screen coords & size/alpha)
     var activeCount = 0
@@ -76,12 +78,14 @@ class ParticleSimulator(maxPool: Int = 3000) {
         speedOverride:Float?=null
     ) {
         if (cfg.seed != lastSeed) reset(cfg.seed)
+        if(lastRawConfig!=cfg){lastRawConfig=cfg;safeConfig=ParticlePhysics.safe(cfg)}
+        val safe=checkNotNull(safeConfig)
         val dt=deltaSec.takeIf{it.isFinite()}?.coerceIn(0f,.1f)?:0f
         stepAccumulator+=dt.toDouble()
         val fixed=1.0/120.0
         val steps=((stepAccumulator+1e-8)/fixed).toInt().coerceAtMost(12)
         for(i in 0 until steps){
-            integrate(cfg,snapshot,fixed.toFloat(),totalTimeSec-(steps-1-i)*fixed.toFloat(),playingTimeSec,isPlaying,burstSnapshot,trackPositionNorm,speedOverride)
+            integrate(safe,snapshot,fixed.toFloat(),totalTimeSec-(steps-1-i)*fixed.toFloat(),playingTimeSec,isPlaying,burstSnapshot,trackPositionNorm,speedOverride)
         }
         stepAccumulator=(stepAccumulator-steps*fixed).coerceIn(0.0,fixed)
     }
@@ -99,7 +103,7 @@ class ParticleSimulator(maxPool: Int = 3000) {
             playingTimeSec = playingTimeSec,
             trackPositionNorm = trackPositionNorm,
             isPlaying = isPlaying
-        )) * 2.5f).coerceIn(-20f,20f)
+        )) * 2.5f).takeIf{it.isFinite()}?.coerceIn(-20f,20f)?:1f
 
         val energy=ParticleBurstGate.signal(cfg.burstSource,burstSnapshot)
         val rate=1f+cfg.reactiveEmission.coerceIn(0f,5f)*energy
@@ -140,11 +144,11 @@ class ParticleSimulator(maxPool: Int = 3000) {
             var ax = cfg.gravityX * 0.0015f
             var ay = cfg.gravityY * 0.0015f
             if (cfg.forceField == ForceFieldType.VORTEX) {
-                val dx = x[i] - 0.5f
-                val dy = y[i] - 0.5f
+                val dx = x[i] - cfg.vortexCenterX
+                val dy = y[i] - cfg.vortexCenterY
                 val dist = hypot(dx, dy).coerceAtLeast(0.04f)
-                ax += (-dy / dist) * 0.45f - dx * 0.12f
-                ay += (dx / dist) * 0.45f - dy * 0.12f
+                ax += (-dy / dist) * 0.45f * cfg.vortexStrength - dx * 0.12f * kotlin.math.abs(cfg.vortexStrength)
+                ay += (dx / dist) * 0.45f * cfg.vortexStrength - dy * 0.12f * kotlin.math.abs(cfg.vortexStrength)
             }
 
             ax+=(cfg.emitterX-x[i])*centerForce
@@ -166,6 +170,20 @@ class ParticleSimulator(maxPool: Int = 3000) {
             x[i] += vx[i] * cappedDt * speedFactor + sineOffset
             y[i] += vy[i] * cappedDt * speedFactor
             z[i] += vz[i] * cappedDt * speedFactor
+            if(!x[i].isFinite()||!y[i].isFinite()||!z[i].isFinite()){active[i]=false;continue}
+            var crossedBoundary=false
+            if(cfg.boundaryMode!=com.vexo.studio.model.ParticleBoundaryMode.FREE){
+                if(x[i]<0f||x[i]>1f||y[i]<0f||y[i]>1f){
+                    crossedBoundary=true
+                    if(cfg.boundaryMode==com.vexo.studio.model.ParticleBoundaryMode.KILL){active[i]=false;continue}
+                    if(cfg.boundaryMode==com.vexo.studio.model.ParticleBoundaryMode.WRAP){
+                        x[i]=ParticlePhysics.wrap(x[i]);y[i]=ParticlePhysics.wrap(y[i])
+                    }else{
+                        if(x[i]<0f||x[i]>1f){vx[i]=ParticlePhysics.bounceVelocity(x[i],vx[i],cfg.boundaryRestitution);x[i]=ParticlePhysics.reflect(x[i])}
+                        if(y[i]<0f||y[i]>1f){vy[i]=ParticlePhysics.bounceVelocity(y[i],vy[i],cfg.boundaryRestitution);y[i]=ParticlePhysics.reflect(y[i])}
+                    }
+                }
+            }
 
             val p = (age[i] / life[i]).coerceIn(0f, 1f)
             val zCoord = (depth + z[i]).coerceAtLeast(10f)
@@ -195,8 +213,8 @@ class ParticleSimulator(maxPool: Int = 3000) {
             outAge[currentCount] = age[i]
             // Actual screen-space velocity includes audio speed, depth and side-wave motion.
             val oldPersp=if(depth<=0f)1f else (depth/(depth+oldZ).coerceAtLeast(10f))*fovScale*.55f
-            outVx[currentCount]=(sx-(.5f+(oldX-.5f)*oldPersp))/cappedDt
-            outVy[currentCount]=(sy-(.5f+(oldY-.5f)*oldPersp))/cappedDt
+            outVx[currentCount]=if(crossedBoundary)vx[i]*speedFactor*persp else (sx-(.5f+(oldX-.5f)*oldPersp))/cappedDt
+            outVy[currentCount]=if(crossedBoundary)vy[i]*speedFactor*persp else (sy-(.5f+(oldY-.5f)*oldPersp))/cappedDt
             currentCount++
         }
         activeCount = currentCount
@@ -205,7 +223,7 @@ class ParticleSimulator(maxPool: Int = 3000) {
     private fun spawnParticle(i: Int, cfg: LayerConfig.Particles, angleRad: Float, speedMultiplier:Float) {
         active[i] = true
         age[i] = 0f
-        life[i] = (cfg.lifetimeSec * (0.7f + rng.nextFloat() * 0.6f)).coerceIn(0.2f, 15f)
+        life[i] = ParticlePhysics.lifetime(cfg.lifetimeSec,cfg.lifetimeVariation,rng.nextFloat())
         sizeRand[i] = rng.nextFloat() * cfg.endSizeRandom
         phase[i] = rng.nextFloat() * (2f * PI.toFloat())
         sineFreqOffset[i]=if(cfg.sideSineWaveFreqRandom.isFinite()&&cfg.sideSineWaveFreqRandom!=0f)(rng.nextFloat()-.5f)*cfg.sideSineWaveFreqRandom else 0f

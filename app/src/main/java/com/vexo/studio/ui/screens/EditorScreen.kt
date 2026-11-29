@@ -1377,12 +1377,22 @@ private fun PropertiesTab(
                         }
                     }
                     StudioSlider("Turbulence",cfg.turbulence,0f,3f,0f,"",.05f,onValueChange={v->beginDrag();vm.updateLayer(layer.common.id,false){l->l.copy(config=(l.config as LayerConfig.Particles).copy(turbulence=v))}},onCommit=::endDrag)
+                    StudioChipSelector("Boundary Mode",com.vexo.studio.model.ParticleBoundaryMode.entries,cfg.boundaryMode,{it.name}){v->vm.updateLayer(layer.common.id){it.copy(config=(it.config as LayerConfig.Particles).copy(boundaryMode=v))}}
+                    if(cfg.boundaryMode==com.vexo.studio.model.ParticleBoundaryMode.BOUNCE){
+                        StudioSlider("Boundary Restitution",cfg.boundaryRestitution,0f,1f,.8f,"x",.05f,onValueChange={v->beginDrag();vm.updateLayer(layer.common.id,false){it.copy(config=(it.config as LayerConfig.Particles).copy(boundaryRestitution=v))}},onCommit=::endDrag)
+                    }
+                    if(cfg.forceField==com.vexo.studio.model.ForceFieldType.VORTEX){
+                        StudioSlider("Vortex Center X",cfg.vortexCenterX,0f,1f,.5f,"",.01f,onValueChange={v->beginDrag();vm.updateLayer(layer.common.id,false){it.copy(config=(it.config as LayerConfig.Particles).copy(vortexCenterX=v))}},onCommit=::endDrag)
+                        StudioSlider("Vortex Center Y",cfg.vortexCenterY,0f,1f,.5f,"",.01f,onValueChange={v->beginDrag();vm.updateLayer(layer.common.id,false){it.copy(config=(it.config as LayerConfig.Particles).copy(vortexCenterY=v))}},onCommit=::endDrag)
+                        StudioSlider("Vortex Strength",cfg.vortexStrength,-3f,3f,1f,"x",.05f,onValueChange={v->beginDrag();vm.updateLayer(layer.common.id,false){it.copy(config=(it.config as LayerConfig.Particles).copy(vortexStrength=v))}},onCommit=::endDrag)
+                    }
                     StudioSlider("Attract / repel",cfg.centerForce,-3f,3f,0f,"",.05f,onValueChange={v->beginDrag();vm.updateLayer(layer.common.id,false){l->l.copy(config=(l.config as LayerConfig.Particles).copy(centerForce=v))}},onCommit=::endDrag)
                 }
                 ExpandableSectionHeader("Emission", expandedSections["Particles_Emission"] == true, { toggleAccordion(expandedSections, "Particles_Emission") }) {
                     StudioSlider("Spawn Interval", cfg.spawnTimeSec, 0.005f, 0.25f, 0.015f, "s", 0.005f, onValueChange = { v ->
                         beginDrag(); vm.updateLayer(layer.common.id, false) { it.copy(config = (it.config as LayerConfig.Particles).copy(spawnTimeSec = v)) }
                     }, onCommit = ::endDrag)
+                    StudioSlider("Lifetime Variation",cfg.lifetimeVariation,0f,1f,.3f,"x",.05f,onValueChange={v->beginDrag();vm.updateLayer(layer.common.id,false){it.copy(config=(it.config as LayerConfig.Particles).copy(lifetimeVariation=v))}},onCommit=::endDrag)
                     StudioSlider("Lifetime", cfg.lifetimeSec, 0.1f, 10f, 6f, "s", 0.1f, onValueChange = { v ->
                         beginDrag(); vm.updateLayer(layer.common.id, false) { it.copy(config = (it.config as LayerConfig.Particles).copy(lifetimeSec = v)) }
                     }, onCommit = ::endDrag)

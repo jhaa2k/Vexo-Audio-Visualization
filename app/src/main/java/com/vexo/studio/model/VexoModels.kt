@@ -640,7 +640,13 @@ sealed interface LayerConfig {
         val colorMode: ParticleColorMode = ParticleColorMode.LIFETIME,
         val reactiveSize: Float = 0f,
         val reactiveOpacity: Float = 0f,
-        val emitterAngle: Float = 0f
+        val emitterAngle: Float = 0f,
+        val lifetimeVariation:Float=.3f,
+        val boundaryMode:ParticleBoundaryMode=ParticleBoundaryMode.FREE,
+        val boundaryRestitution:Float=.8f,
+        val vortexCenterX:Float=.5f,
+        val vortexCenterY:Float=.5f,
+        val vortexStrength:Float=1f
     ) : LayerConfig
 
     @Serializable
@@ -1271,6 +1277,7 @@ data class CreativeImageConfig(
     SNOWFLAKE("Snowflake")
 }
 @Serializable enum class ParticleEmitter { LEGACY, POINT, LINE, BOX, RING, DISC, BOX_EDGE, SPIRAL, STAR, HEART, FIGURE_EIGHT }
+@Serializable enum class ParticleBoundaryMode { FREE, WRAP, BOUNCE, KILL }
 @Serializable enum class ParticleColorMode { LIFETIME, RANDOM_GRADIENT, RAINBOW }
 @Serializable enum class TextMotion { NONE, FADE, SLIDE, PULSE, REVEAL, BEAT_SCALE, RISE, DROP, POP, BOUNCE, BEAT_FADE, BEAT_SLIDE }
 @Serializable enum class TextCase { ORIGINAL, UPPERCASE, LOWERCASE }

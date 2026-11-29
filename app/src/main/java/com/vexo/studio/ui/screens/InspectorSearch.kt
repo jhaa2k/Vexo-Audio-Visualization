@@ -53,7 +53,7 @@ internal object InspectorSearch {
         "Dynamic spectrum" to "Gradient Speed Cycle Gradient Gradient Audio Binding Reactive Source Reactive Stroke Reactive Color Mix Reactive Color reset dynamic response spectrum sampling peak rms linear reactive height limit wave overshoot",
         "Peak marker detail" to "Peak Hold Markers Peak Shape Peak Width Peak Thickness Peak Offset Peak Color",
         "Wave detail" to "Smooth Wave Joins Curve Tension Double Wave Gap Ribbon Thickness Wave Dash Coverage Wave Dash Count preserve wave peaks dash phase dash speed reset wave detail",
-        "Particle forces" to "Turbulence Attract / repel motion presets fountain snow firework orbit confetti inward"
+        "Particle forces" to "Turbulence Attract / repel motion presets fountain snow firework orbit confetti inward boundary mode free wrap bounce kill boundary restitution vortex center x vortex center y vortex strength lifetime variation"
     )
     private fun normalize(s:String)=s.lowercase().replace(Regex("[^a-z0-9]+")," ").trim()
     fun matches(title:String,query:String):Boolean{
