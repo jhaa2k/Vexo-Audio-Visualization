@@ -38,7 +38,9 @@ internal fun ColumnScope.LayerTimelinePanel(vm:StudioViewModel,ui:StudioUiState,
     var scrollFraction by remember(comp.index){mutableFloatStateOf(0f)}
     var snap by remember(comp.index){mutableStateOf(true)}
     val duration=playback.durationMs
-    val total=maxOf(if(duration>0)1000L else 10000L,duration,comp.layers.maxOfOrNull{maxOf(it.common.timing.startMs+100L,it.common.timing.endMs)}?:0L)
+    val layerIds=remember(comp.layers){comp.layers.map{it.common.id}.toSet()}
+    val lastKey=remember(ui.project.keyframes,layerIds){ui.project.keyframes.filter{it.targetLayerId in layerIds}.flatMap{it.keyframes}.maxOfOrNull{it.timeMs.coerceIn(0L,86400000L)}?:0L}
+    val total=maxOf(if(duration>0)1000L else 10000L,duration,comp.layers.maxOfOrNull{maxOf(it.common.timing.startMs+100L,it.common.timing.endMs)}?:0L,lastKey)
     val window=TimelineWindow.create(total,zoom,scrollFraction)
     val fps=ui.project.exportSettings.fps
     fun snapTime(t:Long)=if(snap)LayerPropertyAnimation.snap(t,fps)else t

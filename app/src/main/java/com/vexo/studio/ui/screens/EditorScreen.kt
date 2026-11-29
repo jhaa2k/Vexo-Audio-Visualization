@@ -2106,6 +2106,15 @@ private fun TransformKeyframePanel(vm:StudioViewModel,ui:StudioUiState,layer:Lay
         TextButton(onClick={draft=com.vexo.studio.engine.scene.KeyframeEvaluator.evaluate(track,selectedFrame?:playback.positionMs,com.vexo.studio.engine.scene.LayerPropertyAnimation.value(layer,key)).toString()}){Text("READ VALUE")}
     }
     val editingTime=selectedFrame?.takeIf{t->frames.any{it.timeMs==t}}
+    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())){
+        TextButton(enabled=editingTime!=null,onClick={vm.copyKeyframes(layer.common.id,key,editingTime)}){Text("COPY KEY")}
+        TextButton(enabled=frames.isNotEmpty(),onClick={vm.copyKeyframes(layer.common.id,key,null)}){Text("COPY TRACK")}
+        TextButton(enabled=!layer.common.locked,onClick={vm.editKeyframeTrack(layer.common.id,key,"paste",snapTime(playback.positionMs))}){Text("PASTE AT PLAYHEAD")}
+        TextButton(enabled=editingTime!=null&&!layer.common.locked,onClick={vm.copyKeyframes(layer.common.id,key,editingTime);vm.editKeyframeTrack(layer.common.id,key,"paste",snapTime(playback.positionMs))}){Text("DUPLICATE AT PLAYHEAD")}
+        TextButton(enabled=frames.size>1&&!layer.common.locked,onClick={vm.editKeyframeTrack(layer.common.id,key,"reverse");selectedFrame=null}){Text("REVERSE")}
+        TextButton(enabled=frames.size>1&&!layer.common.locked,onClick={vm.editKeyframeTrack(layer.common.id,key,"retime",factor=.5f);selectedFrame=null}){Text("2X SPEED")}
+        TextButton(enabled=frames.size>1&&!layer.common.locked,onClick={vm.editKeyframeTrack(layer.common.id,key,"retime",factor=2f);selectedFrame=null}){Text("0.5X SPEED")}
+    }
     if(editingTime!=null){
         Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
             Text("EDITING KEY: "+formatDuration(editingTime),color=palette.accent,style=MaterialTheme.typography.labelSmall,modifier=Modifier.weight(1f))

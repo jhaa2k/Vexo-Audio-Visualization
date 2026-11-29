@@ -352,6 +352,31 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
         return true
     }
 
+    private var keyframeClipboard:Pair<String,List<com.vexo.studio.model.Keyframe>>?=null
+    fun copyKeyframes(layerId:String,key:String,time:Long?){
+        val track=_uiState.value.project.keyframes.firstOrNull{it.targetLayerId==layerId&&it.propertyKey==com.vexo.studio.engine.scene.LayerPropertyAnimation.trackKey(key)}?:return
+        val frames=com.vexo.studio.engine.scene.KeyframeTrackEdits.clean(track.keyframes.filter{time==null||it.timeMs==time})
+        if(frames.isEmpty())return
+        keyframeClipboard=key to frames
+        _uiState.value=_uiState.value.copy(statusBanner="Copied ${frames.size} keyframes")
+    }
+    fun editKeyframeTrack(layerId:String,key:String,action:String,anchor:Long=0L,factor:Float=1f){
+        val p=_uiState.value.project
+        val layer=p.compositions.flatMap{it.layers}.firstOrNull{it.common.id==layerId&&!it.common.locked}?:return
+        if(key !in com.vexo.studio.engine.scene.LayerPropertyAnimation.keys(layer))return
+        val property=com.vexo.studio.engine.scene.LayerPropertyAnimation.trackKey(key)
+        val existing=p.keyframes.firstOrNull{it.targetLayerId==layerId&&it.propertyKey==property}?.keyframes.orEmpty()
+        val next=when(action){
+            "paste"->keyframeClipboard?.takeIf{it.first==key}?.let{com.vexo.studio.engine.scene.KeyframeTrackEdits.paste(existing,it.second,anchor,key)}
+            "reverse"->com.vexo.studio.engine.scene.KeyframeTrackEdits.reverse(existing)
+            "retime"->com.vexo.studio.engine.scene.KeyframeTrackEdits.retime(existing,factor)
+            else->null
+        }
+        if(next.isNullOrEmpty()){_uiState.value=_uiState.value.copy(statusBanner="Keyframe edit unavailable: incompatible property, time collision or limit");return}
+        commitProjectChange(p.copy(keyframes=p.keyframes.filterNot{it.targetLayerId==layerId&&it.propertyKey==property}+com.vexo.studio.model.KeyframeTrack(layerId,property,next)))
+        _uiState.value=_uiState.value.copy(statusBanner="Keyframes updated")
+    }
+
     fun removeTransformKeyframe(layerId:String,key:String,time:Long?){
         val p=_uiState.value.project
         if(p.compositions.none{c->c.layers.any{it.common.id==layerId&&!it.common.locked}})return

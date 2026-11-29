@@ -34,7 +34,30 @@ object LayerPropertyAnimation{
         "rgb.mix" to "Aberration mix",
         "rgb.x" to "Split X",
         "rgb.y" to "Split Y",
-        "rgb.multiplier" to "Split multiplier"
+        "rgb.multiplier" to "Split multiplier",
+        "bars.dashPhase" to "Wave dash phase",
+        "bars.dashSpeed" to "Wave dash speed",
+        "bars.gradientSpeed" to "Gradient speed",
+        "bars.tipWidth" to "Bar tip width",
+        "shape.aspect" to "Shape aspect",
+        "shape.inner" to "Inner radius",
+        "shape.sweep" to "Arc sweep",
+        "shape.fill" to "Shape fill opacity",
+        "shape.angle" to "Shape gradient angle",
+        "shape.dash" to "Border dash coverage",
+        "shape.dashPhase" to "Border dash phase",
+        "image.apertureAspect" to "Aperture aspect",
+        "image.apertureRotation" to "Aperture rotation",
+        "image.apertureFeather" to "Aperture feather",
+        "text.fill" to "Text fill opacity",
+        "text.stroke" to "Text stroke width",
+        "text.shadow" to "Text shadow radius",
+        "text.shadowX" to "Text shadow X",
+        "text.shadowY" to "Text shadow Y",
+        "text.gradientAngle" to "Text gradient angle",
+        "particles.angle" to "Emitter rotation",
+        "particles.reactiveSize" to "Particle reactive size",
+        "particles.reactiveOpacity" to "Particle reactive opacity"
     )
     fun keys(layer:LayerNode):List<String> = TransformAnimation.keys.filter{it!="scaleY"||!layer.common.scaleIsUniform} + when(layer.config){
         is LayerConfig.Bars->labels.keys.filter{it.startsWith("bars.")}
@@ -44,6 +67,7 @@ object LayerPropertyAnimation{
         is LayerConfig.Image->labels.keys.filter{it.startsWith("image.")}
         is LayerConfig.Text->labels.keys.filter{it.startsWith("text.")}
         is LayerConfig.RgbSplitEffect->labels.keys.filter{it.startsWith("rgb.")}
+        is LayerConfig.Particles->labels.keys.filter{it.startsWith("particles.")}
         else->emptyList()
     }
     fun label(key:String)=labels[key]?:when(key){
@@ -95,6 +119,29 @@ object LayerPropertyAnimation{
             "rgb.x"->-.1f.. .1f
             "rgb.y"->-.1f.. .1f
             "rgb.multiplier"->0f..8f
+            "bars.dashPhase"->0f..1f
+            "bars.dashSpeed"->-4f..4f
+            "bars.gradientSpeed"->-2f..2f
+            "bars.tipWidth"->.05f..2f
+            "shape.aspect"->.1f..4f
+            "shape.inner"->.05f.. .95f
+            "shape.sweep"->5f..359f
+            "shape.fill"->0f..1f
+            "shape.angle"->-180f..180f
+            "shape.dash"->.05f..1f
+            "shape.dashPhase"->0f..1f
+            "image.apertureAspect"->.1f..4f
+            "image.apertureRotation"->-180f..180f
+            "image.apertureFeather"->.001f.. .5f
+            "text.fill"->0f..1f
+            "text.stroke"->0f..12f
+            "text.shadow"->0f..24f
+            "text.shadowX"->-48f..48f
+            "text.shadowY"->-48f..48f
+            "text.gradientAngle"->-180f..180f
+            "particles.angle"->-180f..180f
+            "particles.reactiveSize"->0f..2f
+            "particles.reactiveOpacity"->0f..1f
             else->return safe
         }
         return safe.coerceIn(range.start,range.endInclusive)
@@ -105,13 +152,14 @@ object LayerPropertyAnimation{
             is LayerConfig.Bars->when(key){
                 "bars.height"->c.heightScale;"bars.width"->c.barWidth;"bars.radius"->c.circleRadius;"bars.angle"->c.pathAngleDeg
                 "bars.stroke"->c.barStrokeWidth;"bars.fill"->c.barFillOpacity;"bars.gradient"->c.colorBlendOffset
-                "bars.waveWidth"->c.creativeStrokeWidth;"bars.baseline"->c.baselineOffset;else->0f
+                "bars.waveWidth"->c.creativeStrokeWidth;"bars.baseline"->c.baselineOffset;"bars.dashPhase"->c.waveDashPhase;"bars.dashSpeed"->c.waveDashSpeed;"bars.gradientSpeed"->c.gradientSpeed;"bars.tipWidth"->c.barTipWidth;else->0f
             }
-            is LayerConfig.Shape->when(key){"shape.radius"->c.radius;"shape.stroke"->c.strokeWidth;"shape.corner"->c.cornerRadius;else->0f}
+            is LayerConfig.Shape->when(key){"shape.radius"->c.radius;"shape.stroke"->c.strokeWidth;"shape.corner"->c.cornerRadius;"shape.aspect"->c.aspect;"shape.inner"->c.innerRadius;"shape.sweep"->c.arcSweep;"shape.fill"->c.fillOpacity;"shape.angle"->c.gradientAngle;"shape.dash"->c.borderDashCoverage;"shape.dashPhase"->c.borderDashPhase;else->0f}
             is LayerConfig.BlurEffect->when(key){"blur.radius"->c.blurRadius;"blur.multiplier"->c.blurMultiplier;"blur.radial"->c.radialStrength;"blur.intensity"->c.bloomIntensity;"blur.threshold"->c.bloomThreshold;"blur.glow1"->c.layer1Scale;"blur.glow2"->c.layer2Scale;"blur.glow3"->c.layer3Scale;else->0f}
             is LayerConfig.MotionBlurEffect->when(key){"motion.amount"->c.blurAmountMultiplier;"motion.trail"->c.trailPersistence;"motion.x"->c.manualMotionX;"motion.y"->c.manualMotionY;else->0f}
-            is LayerConfig.Image->when(key){"image.saturation"->c.saturation;"image.brightness"->c.creative.brightness;"image.contrast"->c.creative.contrast;"image.temperature"->c.creative.temperature;"image.hue"->c.creative.hue;"image.gradientMix"->c.creative.gradientMix;"image.distortion"->c.creative.amount;"image.aperture"->c.creative.apertureSize;"image.apertureX"->c.creative.apertureX;"image.apertureY"->c.creative.apertureY;"image.vignette"->c.creative.vignette;"image.blur"->c.blurRadius.toFloat();else->0f}
-            is LayerConfig.Text->when(key){"text.size"->c.fontSize.toFloat();"text.amount"->c.animationAmount;"text.spacing"->c.letterSpacing;else->0f}
+            is LayerConfig.Image->when(key){"image.saturation"->c.saturation;"image.brightness"->c.creative.brightness;"image.contrast"->c.creative.contrast;"image.temperature"->c.creative.temperature;"image.hue"->c.creative.hue;"image.gradientMix"->c.creative.gradientMix;"image.distortion"->c.creative.amount;"image.aperture"->c.creative.apertureSize;"image.apertureX"->c.creative.apertureX;"image.apertureY"->c.creative.apertureY;"image.vignette"->c.creative.vignette;"image.blur"->c.blurRadius.toFloat();"image.apertureAspect"->c.creative.apertureAspect;"image.apertureRotation"->c.creative.apertureRotation;"image.apertureFeather"->c.creative.apertureFeather;else->0f}
+            is LayerConfig.Text->when(key){"text.size"->c.fontSize.toFloat();"text.amount"->c.animationAmount;"text.spacing"->c.letterSpacing;"text.fill"->c.fillOpacity;"text.stroke"->c.strokeWidth;"text.shadow"->c.shadowRadius;"text.shadowX"->c.shadowOffsetX;"text.shadowY"->c.shadowOffsetY;"text.gradientAngle"->c.gradientAngle;else->0f}
+            is LayerConfig.Particles->when(key){"particles.angle"->c.emitterAngle;"particles.reactiveSize"->c.reactiveSize;"particles.reactiveOpacity"->c.reactiveOpacity;else->0f}
             is LayerConfig.RgbSplitEffect->when(key){"rgb.mix"->c.aberrationMix;"rgb.x"->c.splitAmountX;"rgb.y"->c.splitAmountY;"rgb.multiplier"->c.splitMultiplier;else->0f}
             else->0f
         }
@@ -129,12 +177,13 @@ object LayerPropertyAnimation{
         return when(val c=layer.config){
             is LayerConfig.Bars->c.copy(heightScale=at("bars.height",c.heightScale),barWidth=at("bars.width",c.barWidth),circleRadius=at("bars.radius",c.circleRadius),
                 pathAngleDeg=at("bars.angle",c.pathAngleDeg),barStrokeWidth=at("bars.stroke",c.barStrokeWidth),barFillOpacity=at("bars.fill",c.barFillOpacity),
-                colorBlendOffset=at("bars.gradient",c.colorBlendOffset),creativeStrokeWidth=at("bars.waveWidth",c.creativeStrokeWidth),baselineOffset=at("bars.baseline",c.baselineOffset))
-            is LayerConfig.Shape->c.copy(radius=at("shape.radius",c.radius),strokeWidth=at("shape.stroke",c.strokeWidth),cornerRadius=at("shape.corner",c.cornerRadius))
+                colorBlendOffset=at("bars.gradient",c.colorBlendOffset),creativeStrokeWidth=at("bars.waveWidth",c.creativeStrokeWidth),baselineOffset=at("bars.baseline",c.baselineOffset),waveDashPhase=at("bars.dashPhase",c.waveDashPhase),waveDashSpeed=at("bars.dashSpeed",c.waveDashSpeed),gradientSpeed=at("bars.gradientSpeed",c.gradientSpeed),barTipWidth=at("bars.tipWidth",c.barTipWidth))
+            is LayerConfig.Shape->c.copy(radius=at("shape.radius",c.radius),strokeWidth=at("shape.stroke",c.strokeWidth),cornerRadius=at("shape.corner",c.cornerRadius),aspect=at("shape.aspect",c.aspect),innerRadius=at("shape.inner",c.innerRadius),arcSweep=at("shape.sweep",c.arcSweep),fillOpacity=at("shape.fill",c.fillOpacity),gradientAngle=at("shape.angle",c.gradientAngle),borderDashCoverage=at("shape.dash",c.borderDashCoverage),borderDashPhase=at("shape.dashPhase",c.borderDashPhase))
             is LayerConfig.BlurEffect->c.copy(blurRadius=at("blur.radius",c.blurRadius),blurMultiplier=at("blur.multiplier",c.blurMultiplier),radialStrength=at("blur.radial",c.radialStrength),bloomIntensity=at("blur.intensity",c.bloomIntensity),bloomThreshold=at("blur.threshold",c.bloomThreshold),layer1Scale=at("blur.glow1",c.layer1Scale),layer2Scale=at("blur.glow2",c.layer2Scale),layer3Scale=at("blur.glow3",c.layer3Scale))
             is LayerConfig.MotionBlurEffect->c.copy(blurAmountMultiplier=at("motion.amount",c.blurAmountMultiplier),trailPersistence=at("motion.trail",c.trailPersistence),manualMotionX=at("motion.x",c.manualMotionX),manualMotionY=at("motion.y",c.manualMotionY))
-            is LayerConfig.Image->c.copy(saturation=at("image.saturation",c.saturation),blurRadius=at("image.blur",c.blurRadius.toFloat()).roundToInt(),creative=c.creative.copy(brightness=at("image.brightness",c.creative.brightness),contrast=at("image.contrast",c.creative.contrast),temperature=at("image.temperature",c.creative.temperature),hue=at("image.hue",c.creative.hue),gradientMix=at("image.gradientMix",c.creative.gradientMix),amount=at("image.distortion",c.creative.amount),apertureSize=at("image.aperture",c.creative.apertureSize),apertureX=at("image.apertureX",c.creative.apertureX),apertureY=at("image.apertureY",c.creative.apertureY),vignette=at("image.vignette",c.creative.vignette)))
-            is LayerConfig.Text->c.copy(fontSize=at("text.size",c.fontSize.toFloat()).roundToInt(),animationAmount=at("text.amount",c.animationAmount),letterSpacing=at("text.spacing",c.letterSpacing))
+            is LayerConfig.Image->c.copy(saturation=at("image.saturation",c.saturation),blurRadius=at("image.blur",c.blurRadius.toFloat()).roundToInt(),creative=c.creative.copy(brightness=at("image.brightness",c.creative.brightness),contrast=at("image.contrast",c.creative.contrast),temperature=at("image.temperature",c.creative.temperature),hue=at("image.hue",c.creative.hue),gradientMix=at("image.gradientMix",c.creative.gradientMix),amount=at("image.distortion",c.creative.amount),apertureSize=at("image.aperture",c.creative.apertureSize),apertureX=at("image.apertureX",c.creative.apertureX),apertureY=at("image.apertureY",c.creative.apertureY),vignette=at("image.vignette",c.creative.vignette),apertureAspect=at("image.apertureAspect",c.creative.apertureAspect),apertureRotation=at("image.apertureRotation",c.creative.apertureRotation),apertureFeather=at("image.apertureFeather",c.creative.apertureFeather)))
+            is LayerConfig.Text->c.copy(fontSize=at("text.size",c.fontSize.toFloat()).roundToInt(),animationAmount=at("text.amount",c.animationAmount),letterSpacing=at("text.spacing",c.letterSpacing),fillOpacity=at("text.fill",c.fillOpacity),strokeWidth=at("text.stroke",c.strokeWidth),shadowRadius=at("text.shadow",c.shadowRadius),shadowOffsetX=at("text.shadowX",c.shadowOffsetX),shadowOffsetY=at("text.shadowY",c.shadowOffsetY),gradientAngle=at("text.gradientAngle",c.gradientAngle))
+            is LayerConfig.Particles->c.copy(emitterAngle=at("particles.angle",c.emitterAngle),reactiveSize=at("particles.reactiveSize",c.reactiveSize),reactiveOpacity=at("particles.reactiveOpacity",c.reactiveOpacity))
             is LayerConfig.RgbSplitEffect->c.copy(aberrationMix=at("rgb.mix",c.aberrationMix),splitAmountX=at("rgb.x",c.splitAmountX),splitAmountY=at("rgb.y",c.splitAmountY),splitMultiplier=at("rgb.multiplier",c.splitMultiplier))
             else->layer.config
         }
