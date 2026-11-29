@@ -1758,7 +1758,7 @@ class VexoGlRenderer(
         val fill=safe(cfg.fillOpacity,1f,0f,1f)
         val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = cfg.colorArgb
-            textSize = cfg.fontSize.toFloat().coerceIn(14f, 120f)
+            textSize = cfg.fontSize.toFloat().coerceIn(10f, 120f)
             val weight=if(cfg.fontWeight in 100..900)cfg.fontWeight else if(cfg.bold)700 else 400
             typeface = if(cfg.fontAssetUri.isNullOrBlank())com.vexo.studio.engine.scene.StudioFonts.resolve(context,cfg.fontFamily,weight,cfg.italic) else if(android.os.Build.VERSION.SDK_INT>=28)Typeface.create(resolveTypeface(cfg.fontAssetUri),weight,cfg.italic) else Typeface.create(resolveTypeface(cfg.fontAssetUri), when {
                 cfg.italic && weight >= 700 -> Typeface.BOLD_ITALIC
