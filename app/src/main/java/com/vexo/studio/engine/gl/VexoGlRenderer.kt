@@ -1176,14 +1176,19 @@ class VexoGlRenderer(
         compTextures: Map<Int, Int>
     ) {
         val srcTex = compTextures[cfg.sourceCompositionIndex] ?: return
-        val radius=(cfg.blurRadius+reactive).coerceIn(0f,24f)*cfg.blurMultiplier.coerceIn(0f,8f)*.75f
-        val hasGlow=listOf(cfg.layer1Scale to cfg.layer1ColorArgb,cfg.layer2Scale to cfg.layer2ColorArgb,cfg.layer3Scale to cfg.layer3ColorArgb).any{(scale,col)->scale>0f&&(col ushr 24)>0}
+        fun finite(v:Float,default:Float,min:Float,max:Float)=com.vexo.studio.engine.scene.EffectPropertyTools.finite(v,default,min,max)
+        val radius=finite(cfg.blurRadius+reactive,0f,0f,24f)*finite(cfg.blurMultiplier,3.5f,0f,8f)*.75f
+        val intensity=finite(cfg.bloomIntensity,1f,0f,4f)
+        val threshold=finite(cfg.bloomThreshold,0f,0f,1f)
+        val hasGlow=com.vexo.studio.engine.scene.EffectPropertyTools.visibleGlow(cfg.layer1Scale,cfg.layer1AxisRatio,cfg.layer1ColorArgb)||
+            com.vexo.studio.engine.scene.EffectPropertyTools.visibleGlow(cfg.layer2Scale,cfg.layer2AxisRatio,cfg.layer2ColorArgb)||
+            com.vexo.studio.engine.scene.EffectPropertyTools.visibleGlow(cfg.layer3Scale,cfg.layer3AxisRatio,cfg.layer3ColorArgb)
         val radial=cfg.filterMode!=com.vexo.studio.model.BlurFilterMode.GAUSSIAN
-        val radialStrength=(cfg.radialStrength*(1f+reactive/12f)).coerceIn(0f,1f)
+        val radialStrength=finite(cfg.radialStrength*(1f+reactive/12f),0f,0f,1f)
         val sigma=radius*1.65f*minOf(w,h)/720f
-        val filteredTex=if(hasGlow&&cfg.bloomIntensity>0f&&((if(radial)radialStrength else sigma)>.001f||cfg.bloomThreshold>0f)){
-            filterTexture(srcTex,w,h,true,w,h,sigma,cfg.blurAngleDeg,cfg.blurCrossAxis,cfg.blurQuality,
-                cfg.filterMode.ordinal,radialStrength,cfg.radialCenterX,cfg.radialCenterY,cfg.bloomThreshold,cfg.bloomKnee,"blur_scene")
+        val filteredTex=if(hasGlow&&intensity>0f&&((if(radial)radialStrength else sigma)>.001f||threshold>0f)){
+            filterTexture(srcTex,w,h,true,w,h,sigma,finite(cfg.blurAngleDeg,0f,-360f,360f),finite(cfg.blurCrossAxis,1f,0f,2f),cfg.blurQuality,
+                cfg.filterMode.ordinal,radialStrength,finite(cfg.radialCenterX,.5f,0f,1f),finite(cfg.radialCenterY,.5f,0f,1f),threshold,finite(cfg.bloomKnee,.1f,0f,.5f),"blur_scene")
         }else {
             fboPool.releaseByPrefix("blur_scene_")
             srcTex
@@ -1223,9 +1228,9 @@ class VexoGlRenderer(
         GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
         GLES20.glBindTexture(GLES20.GL_TEXTURE_2D,filteredTex)
         GLES20.glUniform1f(img.uniform("uOpacity"),opacity)
-        GLES20.glUniform1f(img.uniform("uGlowGain"),cfg.bloomIntensity.coerceIn(0f,4f))
+        GLES20.glUniform1f(img.uniform("uGlowGain"),intensity)
         fun glow(scale:Float,ratio:Float,argb:Int) {
-            if(scale<=0f||(argb ushr 24)==0||cfg.bloomIntensity<=0f)return
+            if(scale<=0f||(argb ushr 24)==0||intensity<=0f)return
             val (sx,sy)=com.vexo.studio.engine.scene.LegacyGlowMath.axes(scale,ratio)
             if(sx<=0f||sy<=0f)return
             val dx=w*(1f-sx.coerceAtMost(4f))*.5f;val dy=h*(1f-sy.coerceAtMost(4f))*.5f
@@ -1258,8 +1263,9 @@ class VexoGlRenderer(
     ) {
         val srcTex = compTextures[cfg.targetCompositionIndex] ?: return
         val multiplier=(cfg.splitMultiplier+multiplierDelta).takeIf{it.isFinite()}?.coerceIn(-100f,100f)?:0f
-        val offX=((cfg.splitAmountX+delta.x*.015f)*multiplier*.4f).coerceIn(-.25f,.25f)
-        val offY=((cfg.splitAmountY+delta.y*.015f)*multiplier*.4f).coerceIn(-.25f,.25f)
+        fun finite(v:Float,default:Float,min:Float,max:Float)=com.vexo.studio.engine.scene.EffectPropertyTools.finite(v,default,min,max)
+        val offX=finite((cfg.splitAmountX+delta.x*.015f)*multiplier*.4f,0f,-.25f,.25f)
+        val offY=finite((cfg.splitAmountY+delta.y*.015f)*multiplier*.4f,0f,-.25f,.25f)
 
         val cleanBlend=if(cfg.effectBlendMode==null)BlendMode.ALPHA else cfg.blendModeContent
         if(cfg.showUnblurredContentUnder) drawEffectSource(srcTex,opacity,w,h,cleanBlend)
@@ -1272,8 +1278,8 @@ class VexoGlRenderer(
         GLES20.glUniform1i(shader.uniform("uTex"), 0)
         GLES20.glUniform2f(shader.uniform("uOffset"),offX,offY)
         GLES20.glUniform1i(shader.uniform("uAberrationMode"),cfg.aberrationMode.ordinal)
-        GLES20.glUniform1f(shader.uniform("uMix"),cfg.aberrationMix.coerceIn(0f,1f))
-        GLES20.glUniform2f(shader.uniform("uCenter"),cfg.aberrationCenterX.coerceIn(0f,1f),1f-cfg.aberrationCenterY.coerceIn(0f,1f))
+        GLES20.glUniform1f(shader.uniform("uMix"),finite(cfg.aberrationMix,1f,0f,1f))
+        GLES20.glUniform2f(shader.uniform("uCenter"),finite(cfg.aberrationCenterX,.5f,0f,1f),1f-finite(cfg.aberrationCenterY,.5f,0f,1f))
         fun setRgb(name: String, argb: Int) {
             GLES20.glUniform4f(
                 shader.uniform(name),
