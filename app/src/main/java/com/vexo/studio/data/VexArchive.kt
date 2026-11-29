@@ -117,6 +117,7 @@ object VexArchive {
         val nativeChecks=linkedMapOf<String,ArchiveIntegrity.Entry>()
         val legacyAssets=linkedMapOf<String,File>()
         var total = 0L
+        val entryNames=mutableSetOf<String>()
         try {
             ZipInputStream(buffered).use { zip ->
                 var count = 0
@@ -124,6 +125,7 @@ object VexArchive {
                     val entry = zip.nextEntry ?: break
                     require(++count <= MAX_ENTRIES) { "Too many VEX entries" }
                     val name = entry.name
+                    require(entryNames.add(name)){"Duplicate archive entry: "+name.take(120)}
                     require(!name.startsWith("/") && !name.contains('\\') && name.split('/').none { it == ".." }) { "Unsafe archive path" }
                     if(!entry.isDirectory) {
                         when {
@@ -182,6 +184,7 @@ object VexArchive {
                 }
             }
             val native = projectText
+            require(native==null||legacyText==null){"Archive contains both native project.json and legacy scene.json"}
             manifest?.let{require(native!=null){"Integrity manifest requires project.json"};ArchiveIntegrity.verify(it,nativeChecks)}
             if(native == null) {
                 val raw=NativeVexCodec.validateStructure(AveeJsonCodec.importFromText(legacyText ?: error("No scene.json or project.json in archive"), fallbackName))
@@ -219,6 +222,7 @@ object VexArchive {
                     }
                     layer.copy(config=cfg)
                 })})
+                TemplateDiagnostics.requireNoUnpackedAssets(project)
                 (assets.values+legacyAssets.values).filter{it !in used}.forEach{it.delete()}
                 if(used.isEmpty())dir.deleteRecursively()
                 return project
@@ -235,6 +239,7 @@ object VexArchive {
                     Uri.fromFile(file).toString()
                 }
             }
+            TemplateDiagnostics.requireNoUnpackedAssets(project)
             (assets.values+legacyAssets.values).filter{it !in usedNative}.forEach{it.delete()}
             if(usedNative.isEmpty()) dir.deleteRecursively()
             return project

@@ -27,6 +27,9 @@ object LegacyAssetReferences {
         val name=ref?.trim()?.removePrefix("local:")?.removePrefix("asset:")?.removePrefix("./") ?: return null
         if(name.isBlank()||name.startsWith("internalres:")||name.startsWith("composition:")||name.contains("://")||name.startsWith("/")||name.split('/').any{it==".."})return null
         if(name in names)return name
+        val pathMatch=names.filter{it.equals(name,true)}
+        if(pathMatch.size==1)return pathMatch.single()
+        if(pathMatch.size>1)return null
         val base=name.substringAfterLast('/')
         return names.filter{it.substringAfterLast('/').equals(base,true)}.singleOrNull()
     }
