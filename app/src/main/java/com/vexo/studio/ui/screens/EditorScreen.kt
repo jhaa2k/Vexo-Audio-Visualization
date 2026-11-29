@@ -880,7 +880,7 @@ private fun PropertiesTab(
                 ExpandableSectionHeader("Creative spectrum",expandedSections["creative_bars"]==true,{toggleAccordion(expandedSections,"creative_bars")}){
                     SpectrumStyleGallery(layer.common.id,cfg){next->vm.updateLayer(layer.common.id){it.copy(config=next)}}
                     StudioChipSelector("Creative path",com.vexo.studio.model.CreativeSpectrumPath.entries,cfg.creativePath,{it.name}){v->vm.updateLayer(layer.common.id){l->l.copy(config=(l.config as LayerConfig.Bars).copy(creativePath=v,customPathEnabled=false))}}
-                    StudioChipSelector("Creative style",com.vexo.studio.model.CreativeSpectrumStyle.entries,cfg.creativeStyle,{it.name}){v->vm.updateLayer(layer.common.id){l->l.copy(config=(l.config as LayerConfig.Bars).copy(creativeStyle=v,segment1=BarsSegmentType.BARS))}}
+                    StudioChipSelector("Creative style",com.vexo.studio.model.CreativeSpectrumStyle.entries,cfg.creativeStyle,{it.name.replace('_',' ')}){v->vm.updateLayer(layer.common.id){l->l.copy(config=(l.config as LayerConfig.Bars).copy(creativeStyle=v,segment1=BarsSegmentType.BARS))}}
                     StudioSlider("Line / Outline Width",cfg.creativeStrokeWidth,.25f,24f,2f,"px",.25f,onValueChange={v->beginDrag();vm.updateLayer(layer.common.id,false){l->l.copy(config=(l.config as LayerConfig.Bars).copy(creativeStrokeWidth=v))}},onCommit=::endDrag)
                     StudioSlider("Fill Opacity",cfg.creativeFillAlpha,0f,1f,.65f,"",.01f,onValueChange={v->beginDrag();vm.updateLayer(layer.common.id,false){l->l.copy(config=(l.config as LayerConfig.Bars).copy(creativeFillAlpha=v))}},onCommit=::endDrag)
                     StudioSlider("Dot / Tip Size",cfg.creativeTipSize,.25f,3f,1f,"x",.05f,onValueChange={v->beginDrag();vm.updateLayer(layer.common.id,false){l->l.copy(config=(l.config as LayerConfig.Bars).copy(creativeTipSize=v))}},onCommit=::endDrag)
@@ -908,6 +908,7 @@ private fun PropertiesTab(
                     StudioChipSelector("Gradient Mode",com.vexo.studio.model.SpectrumGradientMode.entries,cfg.barGradientMode,{it.name.replace('_',' ')}){v->vm.updateLayer(layer.common.id){it.copy(config=(it.config as LayerConfig.Bars).copy(barGradientMode=v))}}
                 }
                 ExpandableSectionHeader("Dynamic spectrum",expandedSections["dynamic_spectrum"]==true,{toggleAccordion(expandedSections,"dynamic_spectrum")}){
+                    TextButton(onClick={vm.updateLayer(layer.common.id){it.copy(config=com.vexo.studio.engine.scene.SpectrumCreativeControls.resetDynamics(it.config as LayerConfig.Bars))}}){Text("RESET DYNAMIC RESPONSE")}
                     Text("Gradient animation follows the audio playhead. Reactive controls use the selected spectrum provider.",style=MaterialTheme.typography.labelSmall,color=palette.textSecondary)
                     StudioSlider("Gradient Speed",cfg.gradientSpeed,-2f,2f,0f,"/s",.05f,onValueChange={v->beginDrag();vm.updateLayer(layer.common.id,false){it.copy(config=(it.config as LayerConfig.Bars).copy(gradientSpeed=v))}},onCommit=::endDrag)
                     StudioToggleRow("Cycle Gradient",cfg.gradientCycle){v->vm.updateLayer(layer.common.id){it.copy(config=(it.config as LayerConfig.Bars).copy(gradientCycle=v))}}
@@ -927,6 +928,8 @@ private fun PropertiesTab(
                     TextButton(onClick={vm.updateLayer(layer.common.id){it.copy(config=(it.config as LayerConfig.Bars).copy(peakMarkerColorArgb=null))}}){Text("USE GRADIENT COLOR")}
                 }
                 ExpandableSectionHeader("Wave detail",expandedSections["wave_detail"]==true,{toggleAccordion(expandedSections,"wave_detail")}){
+                    TextButton(onClick={vm.updateLayer(layer.common.id){it.copy(config=com.vexo.studio.engine.scene.SpectrumCreativeControls.resetWave(it.config as LayerConfig.Bars))}}){Text("RESET WAVE DETAIL")}
+                    if(cfg.signedWaveform)StudioToggleRow("Preserve Wave Peaks",cfg.preserveWavePeaks){v->vm.updateLayer(layer.common.id){it.copy(config=(it.config as LayerConfig.Bars).copy(preserveWavePeaks=v))}}
                     Text("Use line, double line, ribbon or fill to customize connected waves.",style=MaterialTheme.typography.labelSmall,color=palette.textSecondary)
                     StudioToggleRow("Smooth Wave Joins",cfg.waveSmoothJoins){v->vm.updateLayer(layer.common.id){it.copy(config=(it.config as LayerConfig.Bars).copy(waveSmoothJoins=v))}}
                     StudioSlider("Curve Tension",cfg.waveCurveTension,0f,1f,.5f,"",.01f,onValueChange={v->beginDrag();vm.updateLayer(layer.common.id,false){it.copy(config=(it.config as LayerConfig.Bars).copy(waveCurveTension=v,curveSubdivisions=maxOf(2,(it.config as LayerConfig.Bars).curveSubdivisions)))}},onCommit=::endDrag)
@@ -934,6 +937,10 @@ private fun PropertiesTab(
                     StudioSlider("Ribbon Thickness",cfg.waveRibbonWidth,.1f,5f,1f,"x",.05f,onValueChange={v->beginDrag();vm.updateLayer(layer.common.id,false){it.copy(config=(it.config as LayerConfig.Bars).copy(waveRibbonWidth=v))}},onCommit=::endDrag)
                     StudioSlider("Wave Dash Coverage",cfg.waveDashRatio,.05f,1f,1f,"",.01f,onValueChange={v->beginDrag();vm.updateLayer(layer.common.id,false){it.copy(config=(it.config as LayerConfig.Bars).copy(waveDashRatio=v))}},onCommit=::endDrag)
                     if(cfg.waveDashRatio<.999f)StudioSlider("Wave Dash Count",cfg.waveDashCount.toFloat(),1f,64f,12f,"",1f,onValueChange={v->beginDrag();vm.updateLayer(layer.common.id,false){it.copy(config=(it.config as LayerConfig.Bars).copy(waveDashCount=v.toInt()))}},onCommit=::endDrag)
+                    if(cfg.waveDashRatio<.999f){
+                        StudioSlider("Dash Phase",cfg.waveDashPhase,0f,1f,0f,"",.01f,onValueChange={v->beginDrag();vm.updateLayer(layer.common.id,false){it.copy(config=(it.config as LayerConfig.Bars).copy(waveDashPhase=v))}},onCommit=::endDrag)
+                        StudioSlider("Dash Speed",cfg.waveDashSpeed,-4f,4f,0f,"/s",.05f,onValueChange={v->beginDrag();vm.updateLayer(layer.common.id,false){it.copy(config=(it.config as LayerConfig.Bars).copy(waveDashSpeed=v))}},onCommit=::endDrag)
+                    }
                 }
                 ExpandableSectionHeader("Path & geometry", expandedSections["Bars_Pathgeometry"] == true, { toggleAccordion(expandedSections, "Bars_Pathgeometry") }) {
                     StudioSlider("Polygon Sides", cfg.polygonSides.toFloat(), 3f, 24f, 6f, "", 1f, onValueChange = { v ->

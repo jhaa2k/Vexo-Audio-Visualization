@@ -448,7 +448,10 @@ sealed interface LayerConfig {
         val gradientCycle: Boolean = false,
         val segment2AlternatingDirection: Boolean? = null,
         val barWidthAffectedByShape:Boolean?=null,
-        val segment2WidthAffectedByShape:Boolean?=null
+        val segment2WidthAffectedByShape:Boolean?=null,
+        val waveDashPhase:Float=0f,
+        val waveDashSpeed:Float=0f,
+        val preserveWavePeaks:Boolean=false
     ) : LayerConfig
 
     @Serializable
@@ -1178,7 +1181,7 @@ data class CreativeImageConfig(
 @Serializable enum class SpectrumReactiveSource { BEAT, BASS, MID, TREBLE, RMS, PEAK }
 @Serializable enum class SpectrumPeakStyle { LINE, DOT, DIAMOND }
 @Serializable enum class SpectrumGradientMode { PATH, HEIGHT, AMPLITUDE, ALTERNATING }
-@Serializable enum class CreativeSpectrumStyle { BARS, DOTS, STEPS, LINE, FILL, OUTLINE, TRIANGLE, DIAMOND, CAPSULE, DASH, DOUBLE_LINE, RIBBON, ZIGZAG, LOLLIPOP, CROSS, CHEVRON, TAPERED, CAPPED, STACK_DOTS, HOLLOW_DOTS, WAVE_POINTS, SAWTOOTH, STRIPES, FAN, TICKS, PEAKS }
+@Serializable enum class CreativeSpectrumStyle { BARS, DOTS, STEPS, LINE, FILL, OUTLINE, TRIANGLE, DIAMOND, CAPSULE, DASH, DOUBLE_LINE, RIBBON, ZIGZAG, LOLLIPOP, CROSS, CHEVRON, TAPERED, CAPPED, STACK_DOTS, HOLLOW_DOTS, WAVE_POINTS, SAWTOOTH, STRIPES, FAN, TICKS, PEAKS, HOURGLASS, SPLIT_COLUMN, BRACKET, HEX_CRYSTAL }
 @Serializable enum class ParticleBurstSource { BEAT_ENERGY, BEAT_PULSE, BASS, MID, TREBLE, RMS, PEAK }
 @Serializable enum class ParticleShape(val label:String) {
     TEXTURE("Texture"), RANDOM("Random Mix"),

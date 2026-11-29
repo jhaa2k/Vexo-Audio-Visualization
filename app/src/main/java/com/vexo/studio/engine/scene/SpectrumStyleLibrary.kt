@@ -16,6 +16,7 @@ data class SpectrumStyleRecipe(val name:String,val path:CreativeSpectrumPath,val
         creativeStrokeWidth=3f,creativeTipSize=1f,creativeFillAlpha=.65f,roundness=1f,stepCount=8,
         barStrokeWidth=strokeWidth,barStrokeColorArgb=to,barFillOpacity=fill,barTipWidth=1f,barGradientMode=gradient,segment2StrokeWidth=0f,segment2StrokeColorArgb=from,segment2FillOpacity=1f,
         waveRibbonWidth=ribbon,waveLineGap=2.5f,waveCurveTension=.5f,waveDashRatio=dash,waveDashCount=24,
+        waveDashPhase=0f,waveDashSpeed=0f,preserveWavePeaks=false,gradientSpeed=0f,gradientCycle=false,
         showPeaks=style==CreativeSpectrumStyle.PEAKS
     )
 }
@@ -74,7 +75,13 @@ object SpectrumStyleLibrary{
         SpectrumStyleRecipe("Heat Meter",CreativeSpectrumPath.LEGACY,CreativeSpectrumStyle.STEPS,40,.25f,.75f,false,0xFF13F0C0.toInt(),0xFFFF5349.toInt(),1.1f,gradient=SpectrumGradientMode.AMPLITUDE),
         SpectrumStyleRecipe("Dashed Signal Ring",CreativeSpectrumPath.CIRCLE,CreativeSpectrumStyle.LINE,128,.28f,.7f,false,0xFFCBFF55.toInt(),0xFF54FFCF.toInt(),.8f,curve=4,dash=.48f),
         SpectrumStyleRecipe("Silk Ocean",CreativeSpectrumPath.LEGACY,CreativeSpectrumStyle.FILL,96,.25f,.7f,true,0xFF0E63FF.toInt(),0xFF38F8DA.toInt(),.85f,curve=5),
-        SpectrumStyleRecipe("Wide Neon Ribbon",CreativeSpectrumPath.OVAL,CreativeSpectrumStyle.RIBBON,112,.28f,.8f,false,0xFFFF4F9A.toInt(),0xFF5BC9FF.toInt(),.8f,curve=5,ribbon=3f)
+        SpectrumStyleRecipe("Wide Neon Ribbon",CreativeSpectrumPath.OVAL,CreativeSpectrumStyle.RIBBON,112,.28f,.8f,false,0xFFFF4F9A.toInt(),0xFF5BC9FF.toInt(),.8f,curve=5,ribbon=3f),
+        SpectrumStyleRecipe("Hourglass Rail",CreativeSpectrumPath.LEGACY,CreativeSpectrumStyle.HOURGLASS,36,.25f,.82f,true,0xFFFDA85E.toInt(),0xFFFF4B93.toInt(),.9f,gradient=SpectrumGradientMode.HEIGHT),
+        SpectrumStyleRecipe("Twin Blade Ring",CreativeSpectrumPath.CIRCLE,CreativeSpectrumStyle.SPLIT_COLUMN,72,.28f,.92f,false,0xFF6CF8E2.toInt(),0xFF6084FF.toInt(),.95f),
+        SpectrumStyleRecipe("Bracket Circuit",CreativeSpectrumPath.HEXAGON,CreativeSpectrumStyle.BRACKET,48,.29f,.85f,false,0xFFCBFF52.toInt(),0xFF60FFD9.toInt(),.9f),
+        SpectrumStyleRecipe("Crystal Columns",CreativeSpectrumPath.LEGACY,CreativeSpectrumStyle.HEX_CRYSTAL,32,.25f,.86f,true,0xFFA3C7FF.toInt(),0xFFB76DFF.toInt(),.95f,strokeWidth=1.5f,fill=.7f),
+        SpectrumStyleRecipe("Hourglass Orbit",CreativeSpectrumPath.OVAL,CreativeSpectrumStyle.HOURGLASS,56,.32f,.78f,false,0xFFFFD881.toInt(),0xFFFF697F.toInt(),.85f,second=CreativeSpectrumStyle.DOTS),
+        SpectrumStyleRecipe("Split Spiral",CreativeSpectrumPath.SPIRAL,CreativeSpectrumStyle.SPLIT_COLUMN,80,.34f,.8f,false,0xFF74FFF8.toInt(),0xFFE17BFF.toInt(),.8f,turns=3f)
     )
     fun next(used:Set<String>,current:LayerConfig.Bars,random:Random=Random.Default):Pair<SpectrumStyleRecipe,Set<String>>{
         val remaining=recipes.filter{it.name !in used}
