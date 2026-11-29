@@ -119,7 +119,7 @@ class VexoPlaybackController(
             val gain=PlaybackTransition.gain(st.transitionFadeMs,remaining,since,PlaybackTransition.fadeToNext(player.hasNextMediaItem(),st.repeatMode==RepeatModeState.ONE),player.isPlaying)
             val target=st.volume*gain
             if(kotlin.math.abs(player.volume-target)>.002f)player.volume=target
-            transitionHandler.postDelayed(this,32)
+            transitionHandler.postDelayed(this,PlaybackClock.pollIntervalMs(player.playWhenReady,player.isPlaying))
         }
     }
     // ExoPlayer access is confined to its application looper. The audio sink reads this snapshot.
@@ -172,7 +172,11 @@ class VexoPlaybackController(
 
                     override fun onIsPlayingChanged(isPlaying: Boolean) {
                         _state.value = _state.value.copy(isPlaying = isPlaying)
-                        if(!isPlaying)saveQueue() else startForegroundService()
+                        if(!isPlaying)saveQueue() else {
+                            transitionHandler.removeCallbacks(transitionTick)
+                            transitionHandler.post(transitionTick)
+                            startForegroundService()
+                        }
                     }
 
                     override fun onPlaybackStateChanged(playbackState: Int) {

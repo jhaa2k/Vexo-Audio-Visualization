@@ -120,13 +120,15 @@ fun VexoPreviewSurface(
         val scale=(480f/maxOf(viewSize.width,viewSize.height)).coerceAtMost(1f)
         val w=(viewSize.width*scale).toInt().coerceAtLeast(1)
         val h=(viewSize.height*scale).toInt().coerceAtLeast(1)
+        var capturedSerial=-1L
         while(true){
-            if(glView.holder.surface.isValid){
+            val serial=renderer.previewFrameSerial
+            if(glView.holder.surface.isValid&&serial>0L&&serial!=capturedSerial){
                 val captured=copyGlassFrame(glView,w,h)
                 if(captured!=null){
                     val blurred=withContext(Dispatchers.Default){runCatching{BackdropBlur.apply(captured,glassBlurDp.coerceIn(0f,48f)*density*scale,480)}.getOrNull()}
                     if(blurred!==captured)captured.recycle()
-                    if(blurred!=null)callback?.invoke(blurred)
+                    if(blurred!=null){capturedSerial=serial;callback?.invoke(blurred)}
                 }
             }
             delay(300)
@@ -149,8 +151,11 @@ fun VexoPreviewSurface(
     // Publish the newest snapshot immediately; request frames at the selected cadence.
     LaunchedEffect(sceneSnapshot){if(sceneSnapshot!=null)renderer.submitSnapshot(sceneSnapshot)}
     val currentSnapshot by rememberUpdatedState(sceneSnapshot)
+    LaunchedEffect(sceneSnapshot,continuousRendering,glView,resumed){
+        if(resumed&&!continuousRendering&&sceneSnapshot!=null){renderer.submitSnapshot(sceneSnapshot);glView.requestRender()}
+    }
     LaunchedEffect(targetFps,continuousRendering,glView,resumed){
-        if(!resumed)return@LaunchedEffect
+        if(!resumed||!continuousRendering)return@LaunchedEffect
         val intervalNs=1_000_000_000L/targetFps.coerceIn(15,60)
         var nextRequest=System.nanoTime()
         var last:RenderSceneSnapshot?=null

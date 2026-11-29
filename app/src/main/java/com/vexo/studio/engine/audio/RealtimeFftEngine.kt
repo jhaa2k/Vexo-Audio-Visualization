@@ -84,14 +84,15 @@ class RealtimeFftEngine(
         isPlaying: Boolean,
         freezeOnPause: Boolean
     ): Map<Int, AudioProviderSnapshot> {
-        val maxFftSize = providers.maxOfOrNull {
+        val enabled=providers.filter{it.enabled}
+        val maxFftSize = enabled.maxOfOrNull {
             AudioProviderEngine.sanitizeFftSize(it.fftSize)
         } ?: 1024
         val windowLen = maxFftSize.coerceIn(256, reusableSampleWindow.size)
         val stamp=ringBuffer.captureStereoWindow(
-            reusableSampleWindow.takeIf{providers.any{it.channelMode==ChannelMode.MIX}},
-            leftWindow.takeIf{providers.any{it.channelMode==ChannelMode.LEFT}},
-            rightWindow.takeIf{providers.any{it.channelMode==ChannelMode.RIGHT}},windowLen)
+            reusableSampleWindow.takeIf{isPlaying&&enabled.any{it.channelMode==ChannelMode.MIX}},
+            leftWindow.takeIf{isPlaying&&enabled.any{it.channelMode==ChannelMode.LEFT}},
+            rightWindow.takeIf{isPlaying&&enabled.any{it.channelMode==ChannelMode.RIGHT}},windowLen)
         val sampleEnd=stamp.endFrame
         val hasFreshSamples=sampleEnd>=0L
 
@@ -100,7 +101,7 @@ class RealtimeFftEngine(
             val engine = engines.getOrPut(prov.index) { AudioProviderEngine(prov) }
             engine.updateConfig(prov)
             out[prov.index] = engine.process(
-                samples = if (hasFreshSamples) when(prov.channelMode){ChannelMode.LEFT->leftWindow;ChannelMode.RIGHT->rightWindow;ChannelMode.MIX->reusableSampleWindow} else null,
+                samples = if (isPlaying&&prov.enabled&&hasFreshSamples) when(prov.channelMode){ChannelMode.LEFT->leftWindow;ChannelMode.RIGHT->rightWindow;ChannelMode.MIX->reusableSampleWindow} else null,
                 sampleRate = stamp.sampleRate,
                 deltaMs = deltaMs,
                 streamGeneration = stamp.generation,

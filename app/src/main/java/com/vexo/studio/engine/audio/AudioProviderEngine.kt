@@ -97,9 +97,12 @@ class AudioProviderEngine(initialConfig: AudioProviderConfig) {
     private var staleMs=0f
     private var lastInputFrame=-1L
 
+    private var idleSnapshot:AudioProviderSnapshot?=null
+
     fun updateConfig(newConfig: AudioProviderConfig) {
         val cleanConfig=newConfig.finiteInputs()
         if(cleanConfig==config)return
+        idleSnapshot=null
         configChanged=true
         if(cleanConfig.channelMode!=config.channelMode || cleanConfig.enabled!=config.enabled || cleanConfig.sampleProvider!=config.sampleProvider)resetState()
         val cleanSize = sanitizeFftSize(cleanConfig.fftSize)
@@ -123,6 +126,7 @@ class AudioProviderEngine(initialConfig: AudioProviderConfig) {
     }
 
     fun resetState() {
+        idleSnapshot=null
         lastAnalysisFrame=-1L;lastInputFrame=-1L;lastAnalysisRate=-1;staleMs=0f;configChanged=true
         linearSpectrum.fill(0f)
         mappedBars.fill(0f)
@@ -160,10 +164,15 @@ class AudioProviderEngine(initialConfig: AudioProviderConfig) {
             resetState()
         }
 
-        if(!config.enabled) { resetState();return snapshot() }
-        if (!isPlaying && freezeOnPause) {
-            return snapshot()
+        if(!config.enabled) {
+            idleSnapshot?.let{return it}
+            resetState()
+            return snapshot().also{idleSnapshot=it}
         }
+        if (!isPlaying && freezeOnPause) {
+            return idleSnapshot?:snapshot().also{idleSnapshot=it}
+        }
+        idleSnapshot=null
 
         val dtMs = if(deltaMs.isFinite())deltaMs.coerceIn(1f,250f) else 16.6667f
         val validLength = if (samples == null) 0 else sampleLength.coerceIn(0, samples.size)

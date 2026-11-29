@@ -160,7 +160,7 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
             onFrameProcessed = { snapshots, deltaSec ->
                 val pState = playbackState.value
                 val ui = _uiState.value
-                totalTimeSec += deltaSec
+                if(pState.isPlaying||appSettings.value.pauseBehavior!=PauseBehavior.FREEZE)totalTimeSec += deltaSec
                 if (pState.isPlaying) {
                     playingTimeSec += deltaSec
                 }

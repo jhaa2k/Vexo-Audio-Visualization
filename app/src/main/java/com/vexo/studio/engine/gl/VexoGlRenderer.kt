@@ -119,6 +119,9 @@ class VexoGlRenderer(
     private val mvpMatrix = FloatArray(16)
     private val orthoMatrix = FloatArray(16)
     private val tempMatrix = FloatArray(16)
+    private val orthoScratch=FloatArray(16)
+    @Volatile var previewFrameSerial:Long=0L
+        private set
     private val quadPosBuf: FloatBuffer = allocFloatBuffer(8)
     private val quadUvBuf: FloatBuffer = allocFloatBuffer(8).apply {
         put(floatArrayOf(0f, 0f, 1f, 0f, 0f, 1f, 1f, 1f))
@@ -219,6 +222,7 @@ class VexoGlRenderer(
             GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT)
         }
 
+        previewFrameSerial++
         lastFrameDurationMs = (System.nanoTime() - nowNs) / 1_000_000f
         if(diagnosticsEnabled){
             diagnosticCounter.frame(nowNs,lastFrameDurationMs)?.let{(fps,ms)->
@@ -427,7 +431,8 @@ class VexoGlRenderer(
             Matrix.translateM(tempMatrix, 0, w * 0.5f + scene.panX, h * 0.5f + scene.panY, 0f)
             Matrix.scaleM(tempMatrix, 0, scene.zoom, scene.zoom, 1f)
             Matrix.translateM(tempMatrix, 0, -w * 0.5f, -h * 0.5f, 0f)
-            Matrix.multiplyMM(orthoMatrix, 0, orthoMatrix.copyOf(), 0, tempMatrix, 0)
+            orthoMatrix.copyInto(orthoScratch)
+            Matrix.multiplyMM(orthoMatrix, 0, orthoScratch, 0, tempMatrix, 0)
         }
 
         val camera=scene.project.canvas.camera
@@ -438,7 +443,8 @@ class VexoGlRenderer(
             Matrix.rotateM(tempMatrix,0,pose.rotationDeg,0f,0f,1f)
             Matrix.scaleM(tempMatrix,0,pose.zoom,pose.zoom,1f)
             Matrix.translateM(tempMatrix,0,-w*.5f,-h*.5f,0f)
-            Matrix.multiplyMM(orthoMatrix,0,orthoMatrix.copyOf(),0,tempMatrix,0)
+            orthoMatrix.copyInto(orthoScratch)
+            Matrix.multiplyMM(orthoMatrix,0,orthoScratch,0,tempMatrix,0)
         }
 
         for (layer in comp.layers) {
@@ -1004,6 +1010,7 @@ class VexoGlRenderer(
         if(particleUv.capacity()<needed)particleUv=allocFloatBuffer(maxOf(needed,particleUv.capacity()*2))
         particleUv.clear()
         val minDim = minOf(w, h).toFloat()
+        val aspectRoot=kotlin.math.sqrt(cfg.sizeAspectRatio.takeIf{it.isFinite()}?.coerceIn(.05f,20f)?:1f)
         var vIdx = 0
         var cIdx = 0
 
@@ -1017,9 +1024,8 @@ class VexoGlRenderer(
             val a=((col ushr 24) and 255)/255f*sim.outAlpha[i]*((cfg.colorArgb ushr 24) and 255)/255f
             if(a<=.001f||sim.outSize[i]<=0f)continue
             val half=sim.outSize[i]*minDim*.5f
-            val aspect=cfg.sizeAspectRatio.takeIf{it.isFinite()}?.coerceIn(.05f,20f)?:1f
-            val widthHalf=half*kotlin.math.sqrt(aspect)
-            val heightHalf=half/kotlin.math.sqrt(aspect)
+            val widthHalf=half*aspectRoot
+            val heightHalf=half/aspectRoot
             val length=widthHalf*com.vexo.studio.engine.scene.ParticleTrailMath.stretch(
                 cfg.trailLength,sim.outVx[i],sim.outVy[i],w,h)
             for(mx in 0 until if(cfg.mirrorX)2 else 1) for(my in 0 until if(cfg.mirrorY)2 else 1){
