@@ -32,8 +32,35 @@ data class AudioProviderSnapshot(
  * - Time-based FPS-independent Attack/Release/PeakHold/PeakDecay
  * - Beat energy over bar range with hysteresis and sensitivity
  */
+/** Invalid imported numeric settings must not contaminate the persistent audio envelopes. */
+private fun AudioProviderConfig.finiteInputs(): AudioProviderConfig {
+    fun clean(v:Float, fallback:Float)=v.takeIf{it.isFinite()}?:fallback
+    return copy(
+        smooth=clean(smooth,.75f),
+        preSmooth=clean(preSmooth,.5f),
+        filterStrength=clean(filterStrength,.62f),
+        aWeight=clean(aWeight,.2f),
+        outputMultiplier=clean(outputMultiplier,4f),
+        lowerHz=clean(lowerHz,32f),
+        higherHz=clean(higherHz,16000f),
+        hzLinearFactor=clean(hzLinearFactor,.15f),
+        freqShift=clean(freqShift,0f),
+        attackMs=clean(attackMs,8f),
+        releaseMs=clean(releaseMs,75f),
+        peakHoldMs=clean(peakHoldMs,180f),
+        peakDecay=clean(peakDecay,.85f),
+        beatSmooth=clean(beatSmooth,.4f),
+        beatRangeBarFirst=clean(beatRangeBarFirst,0f),
+        beatRangeBarLast=clean(beatRangeBarLast,.2f),
+        beatRangeValueLower=clean(beatRangeValueLower,.7f),
+        beatRangeValueHigher=clean(beatRangeValueHigher,35f),
+        beatSensitivity=clean(beatSensitivity,1.2f),
+        bandResponseGain=clean(bandResponseGain,1f)
+    )
+}
+
 class AudioProviderEngine(initialConfig: AudioProviderConfig) {
-    private var config: AudioProviderConfig = initialConfig
+    private var config: AudioProviderConfig = initialConfig.finiteInputs()
     private var fft = FftProcessor(sanitizeFftSize(initialConfig.fftSize), initialConfig.window)
     private var linearSpectrum = FloatArray(fft.size / 2)
     private var rawSampleWindow = FloatArray(fft.size)
@@ -67,16 +94,17 @@ class AudioProviderEngine(initialConfig: AudioProviderConfig) {
     private var lastInputFrame=-1L
 
     fun updateConfig(newConfig: AudioProviderConfig) {
-        if(newConfig==config)return
+        val cleanConfig=newConfig.finiteInputs()
+        if(cleanConfig==config)return
         configChanged=true
-        if(newConfig.channelMode!=config.channelMode || newConfig.enabled!=config.enabled || newConfig.sampleProvider!=config.sampleProvider)resetState()
-        val cleanSize = sanitizeFftSize(newConfig.fftSize)
-        if (cleanSize != fft.size || newConfig.window != fft.windowType) {
-            fft = FftProcessor(cleanSize, newConfig.window)
+        if(cleanConfig.channelMode!=config.channelMode || cleanConfig.enabled!=config.enabled || cleanConfig.sampleProvider!=config.sampleProvider)resetState()
+        val cleanSize = sanitizeFftSize(cleanConfig.fftSize)
+        if (cleanSize != fft.size || cleanConfig.window != fft.windowType) {
+            fft = FftProcessor(cleanSize, cleanConfig.window)
             linearSpectrum = FloatArray(cleanSize / 2)
             rawSampleWindow = FloatArray(cleanSize)
         }
-        val outCount = newConfig.sampleOutCount.coerceIn(1, 512)
+        val outCount = cleanConfig.sampleOutCount.coerceIn(1, 512)
         if (outCount != outputBars.size) {
             mappedBars = FloatArray(outCount)
             filteredBars = FloatArray(outCount)
@@ -86,8 +114,8 @@ class AudioProviderEngine(initialConfig: AudioProviderConfig) {
             outputBars = FloatArray(outCount)
             outputWaveform = FloatArray(outCount)
         }
-        if(newConfig.transientBeat!=config.transientBeat||newConfig.adaptiveBeat!=config.adaptiveBeat||newConfig.fftSize!=config.fftSize||newConfig.window!=config.window){transientDetector.reset();analysisElapsedMs=0f}
-        config = newConfig
+        if(cleanConfig.transientBeat!=config.transientBeat||cleanConfig.adaptiveBeat!=config.adaptiveBeat||cleanConfig.fftSize!=config.fftSize||cleanConfig.window!=config.window){transientDetector.reset();analysisElapsedMs=0f}
+        config = cleanConfig
     }
 
     fun resetState() {
@@ -340,7 +368,7 @@ class AudioProviderEngine(initialConfig: AudioProviderConfig) {
     }
 
     private fun decayEnvelopes(dtMs: Float) {
-        val releaseCoeff = if (config.releaseMs <= 0.5f) 1f else 1f - exp(-dtMs / config.releaseMs)
+        val releaseCoeff = SpectrumDynamics.responseCoefficient(SpectrumDynamics.referenceCoefficient(config.releaseMs),0f,dtMs)
         for (i in outputBars.indices) {
             envelopeBars[i] *= (1f - releaseCoeff)
             outputBars[i] = envelopeBars[i]

@@ -11,12 +11,12 @@ object ProviderBindings {
             val c=l.common
             val cfg=when(val x=l.config){
                 is LayerConfig.Bars->x.copy(audioProviderIndex=id(x.audioProviderIndex),colorBlendMeasure=measure(x.colorBlendMeasure))
-                is LayerConfig.Image->x.copy(measureColorBlend=measure(x.measureColorBlend),creative=x.creative.copy(audio=measure(x.creative.audio)))
+                is LayerConfig.Image->x.copy(measureColorBlend=measure(x.measureColorBlend),creative=x.creative.copy(audio=measure(x.creative.audio)),animationSpeedMeasure=measure(x.animationSpeedMeasure))
                 is LayerConfig.Text->x.copy(animationAudio=measure(x.animationAudio))
                 is LayerConfig.Shape->x.copy(pulse=measure(x.pulse),strokePulse=measure(x.strokePulse))
                 is LayerConfig.Particles->x.copy(measureOverallSpeed=measure(x.measureOverallSpeed),burstProvider=id(x.burstProvider))
                 is LayerConfig.BlurEffect->x.copy(measureBlur=measure(x.measureBlur))
-                is LayerConfig.RgbSplitEffect->x.copy(splitMeasure=measure(x.splitMeasure))
+                is LayerConfig.RgbSplitEffect->x.copy(splitMeasure=measure(x.splitMeasure),splitMultiplierMeasure=measure(x.splitMultiplierMeasure))
                 is LayerConfig.MotionBlurEffect->x.copy(blurAmountMeasure=measure(x.blurAmountMeasure))
                 else->x
             }
