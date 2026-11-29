@@ -52,6 +52,7 @@ class ShaderSmokeDeviceTest{
                 }finally{program.release()}
             }
             verifyBlurPixels()
+            verifyMultiplyPixels()
         }finally{
             EGL14.eglMakeCurrent(display,EGL14.EGL_NO_SURFACE,EGL14.EGL_NO_SURFACE,EGL14.EGL_NO_CONTEXT)
             if(surface!=EGL14.EGL_NO_SURFACE)EGL14.eglDestroySurface(display,surface)
@@ -130,6 +131,50 @@ class ShaderSmokeDeviceTest{
         }finally{
             GLES20.glDeleteTextures(1,ids,0)
             program.release()
+        }
+    }
+
+    private fun verifyMultiplyPixels(){
+        val pool=com.vexo.studio.engine.gl.FboPool()
+        val multiply=com.vexo.studio.engine.gl.MultiplyCompositor(pool)
+        val program=GlShaderProgram(VexoShaders.COLOR_VERTEX,VexoShaders.COLOR_FRAGMENT)
+        fun floats(vararg v:Float)=ByteBuffer.allocateDirect(v.size*4).order(ByteOrder.nativeOrder()).asFloatBuffer().apply{put(v);position(0)}
+        val pos=floats(-1f,-1f,1f,-1f,-1f,1f,1f,1f)
+        val colors=floats(*FloatArray(16){i->when(i%4){0->.8f;1->.4f;2->.2f;else->.5f}})
+        val mvp=FloatArray(16).apply{this[0]=1f;this[5]=1f;this[10]=1f;this[15]=1f}
+        try{
+            val target=pool.obtain("test_multiply",32,32)
+            GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER,target.fboId)
+            GLES20.glViewport(0,0,32,32)
+            for(alpha in listOf(0f,.5f,1f)){
+                val dest=floatArrayOf(.2f*alpha,.6f*alpha,.8f*alpha,alpha)
+                GLES20.glClearColor(dest[0],dest[1],dest[2],alpha)
+                GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT)
+                program.use()
+                GLES20.glUniformMatrix4fv(program.uniform("uMvp"),1,false,mvp,0)
+                GLES20.glUniform1f(program.uniform("uOpacity"),1f)
+                val p=program.attrib("aPos");val c=program.attrib("aColor")
+                pos.position(0);colors.position(0)
+                GLES20.glEnableVertexAttribArray(p);GLES20.glEnableVertexAttribArray(c)
+                GLES20.glVertexAttribPointer(p,2,GLES20.GL_FLOAT,false,0,pos)
+                GLES20.glVertexAttribPointer(c,4,GLES20.GL_FLOAT,false,0,colors)
+                GLES20.glEnable(GLES20.GL_BLEND)
+                multiply.draw(GLES20.GL_TRIANGLE_STRIP,4)
+                GLES20.glDisableVertexAttribArray(p);GLES20.glDisableVertexAttribArray(c)
+                val pixel=ByteBuffer.allocateDirect(4)
+                GLES20.glReadPixels(16,16,1,1,GLES20.GL_RGBA,GLES20.GL_UNSIGNED_BYTE,pixel)
+                val src=floatArrayOf(.4f,.2f,.1f)
+                for(k in 0..2){
+                    val expected=src[k]*dest[k]+src[k]*(1f-alpha)+dest[k]*.5f
+                    assertEquals("Multiply RGB channel $k, backdrop alpha $alpha",expected,(pixel.get(k).toInt() and 255)/255f,.015f)
+                }
+                assertEquals(.5f+alpha*.5f,(pixel.get(3).toInt() and 255)/255f,.015f)
+                assertEquals(GLES20.GL_NO_ERROR,GLES20.glGetError())
+            }
+        }finally{
+            GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER,0)
+            GLES20.glDisable(GLES20.GL_BLEND)
+            multiply.release();program.release();pool.releaseAll()
         }
     }
 

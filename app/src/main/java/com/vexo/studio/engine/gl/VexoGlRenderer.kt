@@ -79,6 +79,8 @@ class VexoGlRenderer(
 
     private val pendingScene = AtomicReference<RenderSceneSnapshot?>()
     private val fboPool = FboPool()
+    private var multiplyCompositor:MultiplyCompositor?=null
+    private var multiplyRequested=false
 
     private var colorShader: GlShaderProgram? = null
     private var imageShader: GlShaderProgram? = null
@@ -229,6 +231,7 @@ class VexoGlRenderer(
         releaseGlResources()
         try{
         colorShader = GlShaderProgram(VexoShaders.COLOR_VERTEX, VexoShaders.COLOR_FRAGMENT)
+        multiplyCompositor=MultiplyCompositor(fboPool)
         imageShader = GlShaderProgram(VexoShaders.TEXTURE_VERTEX, VexoShaders.IMAGE_FRAGMENT)
         blurShader = GlShaderProgram(VexoShaders.TEXTURE_VERTEX, VexoShaders.BLUR_FRAGMENT)
         edgeShader=runCatching{GlShaderProgram(VexoShaders.TEXTURE_VERTEX,VexoShaders.EDGE_AA_FRAGMENT)}.getOrNull()
@@ -258,6 +261,7 @@ class VexoGlRenderer(
         motionShader?.release(); motionShader=null
         previousMotion.clear(); previousMotionTarget.clear(); measureFilter.clear()
         fonts.clear()
+        multiplyCompositor?.release();multiplyCompositor=null;multiplyRequested=false
         colorShader?.release(); colorShader = null
         imageShader?.release(); imageShader = null
         blurShader?.release(); blurShader = null
@@ -340,6 +344,12 @@ class VexoGlRenderer(
             particleSims.keys.retainAll(cachedLayerIds)
             barDelayHistory.keys.removeAll{it.substringBefore('|') !in cachedLayerIds}
             fboPool.retainSceneBuffers((0 until checkNotNull(cachedSlots).slotCount).toSet(),cachedTrails)
+            if(activeLayers.none{l->l.common.blendMode==BlendMode.MULTIPLY||when(val cfg=l.config){
+                is LayerConfig.BlurEffect->cfg.blendModeContent==BlendMode.MULTIPLY||cfg.unblurredBlendMode==BlendMode.MULTIPLY||cfg.glowBlendMode==BlendMode.MULTIPLY
+                is LayerConfig.MotionBlurEffect->cfg.blendModeContent==BlendMode.MULTIPLY||cfg.effectBlendMode==BlendMode.MULTIPLY
+                is LayerConfig.RgbSplitEffect->cfg.blendModeContent==BlendMode.MULTIPLY||cfg.effectBlendMode==BlendMode.MULTIPLY
+                else->false
+            }})fboPool.release("multiply_source")
             if(activeLayers.none{it.config is LayerConfig.BlurEffect})fboPool.releaseByPrefix("blur_")
             if(activeLayers.none{(it.config as? LayerConfig.Image)?.blurEnabled==true}){
                 staticBlurResults.remove("image_blur_main");fboPool.releaseByPrefix("image_blur_main_")
@@ -1052,7 +1062,7 @@ class VexoGlRenderer(
         GLES20.glEnableVertexAttribArray(pos);GLES20.glVertexAttribPointer(pos,2,GLES20.GL_FLOAT,false,0,vertexBuf)
         GLES20.glEnableVertexAttribArray(color);GLES20.glVertexAttribPointer(color,4,GLES20.GL_FLOAT,false,0,colorBuf)
         GLES20.glEnableVertexAttribArray(uv);GLES20.glVertexAttribPointer(uv,2,GLES20.GL_FLOAT,false,0,particleUv)
-        GLES20.glDrawArrays(GLES20.GL_TRIANGLES,0,vIdx/2)
+        drawBlendedArrays(GLES20.GL_TRIANGLES,vIdx/2)
         GLES20.glDisableVertexAttribArray(pos);GLES20.glDisableVertexAttribArray(color);GLES20.glDisableVertexAttribArray(uv)
     }
 
@@ -1467,7 +1477,7 @@ class VexoGlRenderer(
         GLES20.glVertexAttribPointer(aPos, 2, GLES20.GL_FLOAT, false, 0, vertexBuf)
         GLES20.glEnableVertexAttribArray(aCol)
         GLES20.glVertexAttribPointer(aCol, 4, GLES20.GL_FLOAT, false, 0, colorBuf)
-        GLES20.glDrawArrays(GLES20.GL_TRIANGLES, 0, vertexCount)
+        drawBlendedArrays(GLES20.GL_TRIANGLES,vertexCount)
         GLES20.glDisableVertexAttribArray(aPos)
         GLES20.glDisableVertexAttribArray(aCol)
     }
@@ -1493,12 +1503,19 @@ class VexoGlRenderer(
         GLES20.glVertexAttribPointer(aPos, 2, GLES20.GL_FLOAT, false, 0, quadPosBuf)
         GLES20.glEnableVertexAttribArray(aUv)
         GLES20.glVertexAttribPointer(aUv, 2, GLES20.GL_FLOAT, false, 0, uvs)
-        GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4)
+        drawBlendedArrays(GLES20.GL_TRIANGLE_STRIP,4)
         GLES20.glDisableVertexAttribArray(aPos)
         GLES20.glDisableVertexAttribArray(aUv)
     }
 
+    private fun drawBlendedArrays(mode:Int,count:Int){
+        val compositor=multiplyCompositor
+        if(multiplyRequested&&compositor!=null&&GLES20.glIsEnabled(GLES20.GL_BLEND))compositor.draw(mode,count)
+        else GLES20.glDrawArrays(mode,0,count)
+    }
+
     private fun applyBlendMode(mode: BlendMode) {
+        multiplyRequested=mode==BlendMode.MULTIPLY
         if (mode == BlendMode.OVERWRITE) {
             GLES20.glDisable(GLES20.GL_BLEND)
             return
