@@ -1788,12 +1788,6 @@ class VexoGlRenderer(
         val shadowX=safe(cfg.shadowOffsetX,0f,-48f,48f)
         val shadowY=safe(cfg.shadowOffsetY,2f,-48f,48f)
         val fill=safe(cfg.fillOpacity,1f,0f,1f)
-        val style = when {
-            cfg.bold && cfg.italic -> Typeface.BOLD_ITALIC
-            cfg.bold -> Typeface.BOLD
-            cfg.italic -> Typeface.ITALIC
-            else -> Typeface.NORMAL
-        }
         val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = cfg.colorArgb
             textSize = cfg.fontSize.toFloat().coerceIn(14f, 120f)
@@ -1826,10 +1820,10 @@ class VexoGlRenderer(
         // independent of the text gradient and the outline/fill passes.
         val shadowPaint=Paint(paint).apply{
             color=cfg.shadowColorArgb
-            if(fill<=0f){style=Paint.Style.STROKE;strokeWidth=stroke;strokeJoin=Paint.Join.ROUND}
+            if(fill<=0f){this.style=Paint.Style.STROKE;strokeWidth=stroke;strokeJoin=Paint.Join.ROUND}
             if(shadow>0f)maskFilter=android.graphics.BlurMaskFilter(shadow,android.graphics.BlurMaskFilter.Blur.NORMAL)
         }
-        val strokePaint=Paint(paint).apply{style=Paint.Style.STROKE;strokeWidth=stroke;strokeJoin=Paint.Join.ROUND;color=cfg.strokeColorArgb}
+        val strokePaint=Paint(paint).apply{this.style=Paint.Style.STROKE;strokeWidth=stroke;strokeJoin=Paint.Join.ROUND;color=cfg.strokeColorArgb}
         if(cfg.gradientEnabled){
             val angle=safe(cfg.gradientAngle,90f,-180f,180f)*PI.toFloat()/180f
             val dx=cos(angle)*w*.5f;val dy=sin(angle)*h*.5f
