@@ -1739,8 +1739,9 @@ class VexoGlRenderer(
         return result
     }
 
-    private fun bindCreativeImage(shader:GlShaderProgram,cfg:com.vexo.studio.model.CreativeImageConfig,scene:RenderSceneSnapshot,reactive:Float,w:Int,h:Int){
-        val amount=(cfg.amount+reactive).coerceIn(0f,1f)
+    private fun bindCreativeImage(shader:GlShaderProgram,raw:com.vexo.studio.model.CreativeImageConfig,scene:RenderSceneSnapshot,reactive:Float,w:Int,h:Int){
+        val cfg=com.vexo.studio.engine.scene.ImageEffectTools.safe(raw)
+        val amount=(cfg.amount+(reactive.takeIf{it.isFinite()}?:0f)).coerceIn(0f,1f)
         GLES20.glUniform1i(shader.uniform("uCreativeGradient"),cfg.gradient.ordinal)
         GLES20.glUniform1i(shader.uniform("uCreativeDistortion"),cfg.distortion.ordinal)
         fun color(name:String,argb:Int){GLES20.glUniform4f(shader.uniform(name),((argb ushr 16)and 255)/255f,((argb ushr 8)and 255)/255f,(argb and 255)/255f,((argb ushr 24)and 255)/255f)}
@@ -1756,6 +1757,7 @@ class VexoGlRenderer(
         GLES20.glUniform4f(shader.uniform("uPattern"),cfg.pattern.ordinal.toFloat(),cfg.patternDensity.coerceIn(1f,48f),cfg.patternIntensity.coerceIn(0f,1f),(scene.trackMeta.positionMs/1000.0*cfg.patternSpeed*6.2831853%6283.1853).toFloat())
         GLES20.glUniform4f(shader.uniform("uAperture"),cfg.aperture.ordinal.toFloat(),cfg.apertureSize.coerceIn(.01f,2f),cfg.apertureFeather.coerceIn(.001f,.5f),if(cfg.apertureInvert)1f else 0f)
         GLES20.glUniform2f(shader.uniform("uApertureCenter"),cfg.apertureX,cfg.apertureY)
+        GLES20.glUniform2f(shader.uniform("uApertureTransform"),cfg.apertureAspect,cfg.apertureRotation*PI.toFloat()/180f)
     }
 
     private fun resetImageState(shader: GlShaderProgram) {
@@ -1777,6 +1779,7 @@ class VexoGlRenderer(
         GLES20.glUniform4f(shader.uniform("uPattern"),0f,1f,0f,0f)
         GLES20.glUniform4f(shader.uniform("uAperture"),0f,1f,.001f,0f)
         GLES20.glUniform2f(shader.uniform("uApertureCenter"),.5f,.5f)
+        GLES20.glUniform2f(shader.uniform("uApertureTransform"),1f,0f)
         GLES20.glUniform1f(shader.uniform("uSaturation"),1f)
         GLES20.glUniform4f(shader.uniform("uTint"),1f,1f,1f,1f)
         GLES20.glUniform1f(shader.uniform("uOpacity"),1f)

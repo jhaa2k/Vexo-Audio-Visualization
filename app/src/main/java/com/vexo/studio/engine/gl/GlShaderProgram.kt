@@ -161,6 +161,7 @@ object VexoShaders {
         uniform vec4 uPattern;
         uniform vec4 uAperture;
         uniform vec2 uApertureCenter;
+        uniform vec2 uApertureTransform;
         vec3 hueShift(vec3 c,float a){
             vec3 axis=normalize(vec3(1.0,1.0,1.0));
             return c*cos(a)+cross(axis,c)*sin(a)+axis*dot(axis,c)*(1.0-cos(a));
@@ -270,7 +271,11 @@ object VexoShaders {
                 coverageTotal *= clamp(coverage,0.0,1.0);
             }
             if(uAperture.x>0.5){
-                vec2 p=abs(uv-uApertureCenter)*2.0;
+                vec2 q=(uv-uApertureCenter)*2.0;
+                float ca=cos(uApertureTransform.y);
+                float sa=sin(uApertureTransform.y);
+                vec2 p=abs(vec2(ca*q.x+sa*q.y,-sa*q.x+ca*q.y));
+                p.x/=max(0.1,uApertureTransform.x);
                 float d=length(p);
                 if(uAperture.x>1.5 && uAperture.x<2.5)d=max(p.x,p.y);
                 else if(uAperture.x>2.5 && uAperture.x<3.5)d=p.x+p.y;

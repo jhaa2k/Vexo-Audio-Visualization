@@ -1170,7 +1170,9 @@ data class CreativeImageConfig(
     val apertureFeather: Float = .05f,
     val apertureInvert: Boolean = false,
     val apertureX: Float = .5f,
-    val apertureY: Float = .5f
+    val apertureY: Float = .5f,
+    val apertureAspect: Float = 1f,
+    val apertureRotation: Float = 0f
 )
 
 @Serializable data class SpectrumPathPoint(val x: Float, val y: Float)

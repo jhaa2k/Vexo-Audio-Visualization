@@ -1050,9 +1050,12 @@ private fun PropertiesTab(
                     }
                 }
                 ExpandableSectionHeader("Feathered aperture",expandedSections["aperture"]==true,{toggleAccordion(expandedSections,"aperture")}){
+                    TextButton(onClick={change{com.vexo.studio.engine.scene.ImageEffectTools.resetAperture(it)}}){Text("RESET APERTURE")}
                     StudioChipSelector("Mask shape",com.vexo.studio.model.Aperture.entries,c.aperture,{it.name}){v->change{it.copy(aperture=v)}}
                     if(c.aperture!=com.vexo.studio.model.Aperture.NONE){
                         StudioToggleRow("Invert",c.apertureInvert){v->change{it.copy(apertureInvert=v)}}
+                        StudioSlider("Aperture Aspect",c.apertureAspect,.1f,4f,1f,"x",.05f,onValueChange={v->beginDrag();change(false){it.copy(apertureAspect=v)}},onCommit=::endDrag)
+                        StudioSlider("Aperture Rotation",c.apertureRotation,-180f,180f,0f,"°",1f,onValueChange={v->beginDrag();change(false){it.copy(apertureRotation=v)}},onCommit=::endDrag)
                         StudioSlider("Size",c.apertureSize,0.01f,2.0f,0.75f,"",0.01f,onValueChange={v->beginDrag();change(false){it.copy(apertureSize=v)}},onCommit=::endDrag)
                         StudioSlider("Feather",c.apertureFeather,0.001f,0.5f,0.05f,"",0.005f,onValueChange={v->beginDrag();change(false){it.copy(apertureFeather=v)}},onCommit=::endDrag)
                         StudioSlider("Center X",c.apertureX,0.0f,1.0f,0.5f,"",0.01f,onValueChange={v->beginDrag();change(false){it.copy(apertureX=v)}},onCommit=::endDrag)
@@ -1072,6 +1075,10 @@ private fun PropertiesTab(
                     }
                 }
                 ExpandableSectionHeader("Creative distortion",expandedSections["Image_distortion"]==true,{toggleAccordion(expandedSections,"Image_distortion")}){
+                    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())){
+                        com.vexo.studio.engine.scene.ImageMotionStyle.entries.forEach{style->TextButton(onClick={change{style.apply(it)}}){Text(style.label)}}
+                    }
+                    TextButton(onClick={change{com.vexo.studio.engine.scene.ImageEffectTools.resetDistortion(it)}}){Text("RESET DISTORTION")}
                     StudioChipSelector("Effect",com.vexo.studio.model.CreativeDistortion.entries,c.distortion,{it.name.replace('_',' ')}){v->change{it.copy(distortion=v)}}
                     if(c.distortion!=com.vexo.studio.model.CreativeDistortion.NONE){
                         StudioSlider("Intensity",c.amount,0.0f,1.0f,0.15f,"",0.01f,onValueChange={v->beginDrag();change(false){it.copy(amount=v)}},onCommit=::endDrag)
@@ -1081,6 +1088,9 @@ private fun PropertiesTab(
                     }
                 }
                 ExpandableSectionHeader("Color grading & film",expandedSections["Image_grade"]==true,{toggleAccordion(expandedSections,"Image_grade")}){
+                    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())){
+                        com.vexo.studio.engine.scene.ImageGradeStyle.entries.forEach{style->TextButton(onClick={change{style.apply(it)}}){Text(style.label)}}
+                    }
                     StudioSlider("Brightness",c.brightness,-1.0f,1.0f,0.0f,"",0.01f,onValueChange={v->beginDrag();change(false){it.copy(brightness=v)}},onCommit=::endDrag)
                     StudioSlider("Contrast",c.contrast,0.0f,3.0f,1.0f,"x",0.01f,onValueChange={v->beginDrag();change(false){it.copy(contrast=v)}},onCommit=::endDrag)
                     StudioSlider("Temperature",c.temperature,-1.0f,1.0f,0.0f,"",0.01f,onValueChange={v->beginDrag();change(false){it.copy(temperature=v)}},onCommit=::endDrag)
@@ -1088,7 +1098,7 @@ private fun PropertiesTab(
                     StudioSlider("Vignette",c.vignette,0.0f,1.0f,0.0f,"",0.01f,onValueChange={v->beginDrag();change(false){it.copy(vignette=v)}},onCommit=::endDrag)
                     StudioSlider("Scanlines",c.scanlines,0.0f,1.0f,0.0f,"",0.01f,onValueChange={v->beginDrag();change(false){it.copy(scanlines=v)}},onCommit=::endDrag)
                     StudioSlider("Film Grain",c.grain,0.0f,1.0f,0.0f,"",0.01f,onValueChange={v->beginDrag();change(false){it.copy(grain=v)}},onCommit=::endDrag)
-                    TextButton(onClick={change{it.copy(brightness=0f,contrast=1f,temperature=0f,hue=0f,vignette=0f,scanlines=0f,grain=0f)}}){Text("RESET GRADING")}
+                    TextButton(onClick={change{com.vexo.studio.engine.scene.ImageEffectTools.resetGrading(it)}}){Text("RESET GRADING")}
                 }
                 ExpandableSectionHeader("Source & fitting", expandedSections["Image_Sourcefitting"] == true, { toggleAccordion(expandedSections, "Image_Sourcefitting") }) {
                     StudioChipSelector("Source", ImageSourceType.entries, cfg.sourceType, { it.label }) { src ->
