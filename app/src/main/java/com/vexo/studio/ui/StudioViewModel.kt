@@ -913,12 +913,12 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
 
     fun exportSavedProjectToUri(id:String,uri:Uri){
         val current=_uiState.value.project
-        val active=if(current.id==id)current.copy(audioUri=playbackController.currentAudioUri()) else null
+        val active=if(current.id==id)current.copy(audioUri=playbackController.currentAudioUri()?:current.audioUri) else null
         viewModelScope.launch{
             runCatching{
                 withContext(Dispatchers.IO){
                     val project=active?:synchronized(saveLock){projectRepo.loadProject(id)}?:error("Project unavailable")
-                    app.contentResolver.openOutputStream(uri,"wt")?.use{VexArchive.write(app,project,it)}?:error("Cannot write .vixo file")
+                    VexArchive.writeStaged(app,project,uri)
                 }
             }.onSuccess{_uiState.value=_uiState.value.copy(statusBanner="VIXO project exported")}
             .onFailure{err->_uiState.value=_uiState.value.copy(statusBanner="Project export failed: "+err.message)}
@@ -946,12 +946,10 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun exportPresetToUri(uri: Uri) {
-        val project = _uiState.value.project.copy(audioUri = playbackController.currentAudioUri())
+        val project = _uiState.value.project.let{it.copy(audioUri=playbackController.currentAudioUri()?:it.audioUri)}
         viewModelScope.launch(Dispatchers.IO) {
             runCatching {
-                app.contentResolver.openOutputStream(uri, "wt")?.use { out ->
-                    VexArchive.write(app, project, out)
-                } ?: error("Cannot write to target URI")
+                VexArchive.writeStaged(app,project,uri)
             }.onSuccess {
                 withContext(Dispatchers.Main) {
                     _uiState.value = _uiState.value.copy(statusBanner = "VIXO preset exported")
@@ -1117,6 +1115,32 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
             val valid=withContext(Dispatchers.IO){com.vexo.studio.data.UiWallpaper.decode(app,uri.toString())!=null}
             if(valid)settingsRepo.update{it.copy(wallpaperUri=uri.toString())}
             else _uiState.value=_uiState.value.copy(statusBanner="Wallpaper image could not be opened")
+        }
+    }
+
+    fun replaceSharedAsset(projectId:String,oldUri:String,newUri:Uri){
+        viewModelScope.launch{
+            val mime=withContext(Dispatchers.IO){
+                runCatching{
+                    app.contentResolver.takePersistableUriPermission(newUri,android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                }
+                runCatching{
+                    check(app.contentResolver.openInputStream(newUri)?.use{it.read()>=0}==true)
+                    app.contentResolver.getType(newUri).orEmpty()
+                }.getOrNull()
+            }
+            if(mime==null){_uiState.value=_uiState.value.copy(statusBanner="Replacement file unavailable");return@launch}
+            val p=_uiState.value.project
+            if(p.id!=projectId)return@launch
+            val roles=when{
+                mime.startsWith("image/")->setOf("Image","Video","Image mask","Blur mask","Particle texture")
+                mime.startsWith("video/")->setOf("Image","Video")
+                mime.startsWith("font/")||mime in setOf("application/x-font-ttf","application/x-font-otf","application/font-sfnt","application/vnd.ms-opentype")->setOf("Font")
+                else->emptySet()
+            }
+            val next=com.vexo.studio.data.ProjectAssets.replaceShared(p,oldUri,newUri.toString(),mime.startsWith("video/"),roles)
+            if(next!=p){commitProjectChange(next);_uiState.value=_uiState.value.copy(statusBanner="Compatible unlocked asset links replaced")}
+            else _uiState.value=_uiState.value.copy(statusBanner="No compatible unlocked asset links found")
         }
     }
 

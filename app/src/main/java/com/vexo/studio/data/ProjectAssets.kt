@@ -23,6 +23,16 @@ object ProjectAssets {
         return layer.copy(config=config)
     }
 
+    /** Replace shared layer assets atomically, preserving locked layers and
+     * project audio. A selected file must match every eligible role. */
+    fun replaceShared(project:VexoProject,oldUri:String,newUri:String,video:Boolean,allowedRoles:Set<String>):VexoProject{
+        val eligible=collect(project).firstOrNull{it.uri==oldUri}?.uses.orEmpty()
+        val rolesByLayer=eligible.filter{it.layerId!=null&&it.role in allowedRoles}.groupBy{it.layerId}
+        return project.copy(compositions=project.compositions.map{c->c.copy(layers=c.layers.map{l->
+            rolesByLayer[l.common.id].orEmpty().fold(l){node,use->editLayerAsset(node,use.role,oldUri,newUri,video)}
+        })})
+    }
+
     fun collect(project:VexoProject):List<ProjectAsset>{
         val refs=linkedMapOf<String,MutableList<ProjectAssetUse>>()
         fun add(uri:String?,use:ProjectAssetUse){

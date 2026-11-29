@@ -10,6 +10,8 @@ import java.io.InputStream
 import java.io.OutputStream
 import java.io.ByteArrayOutputStream
 import java.util.UUID
+import java.security.DigestOutputStream
+import java.security.MessageDigest
 import java.util.zip.ZipEntry
 import java.util.zip.ZipInputStream
 import java.util.zip.ZipOutputStream
@@ -54,21 +56,44 @@ object VexArchive {
         val packed = remap(project) { value ->
             if (!isLocal(value)) value else refs.getOrPut(value) { PREFIX + "assets/media_${refs.size}" }
         }
-        require(refs.size < MAX_ENTRIES) { "Too many media assets" }
+        require(refs.size <= MAX_ENTRIES-2) { "Too many media assets" }
+        TemplateDiagnostics.requireNoUnpackedAssets(project)
+        NativeVexCodec.validateStructure(project)
         val payload = NativeVexCodec.encode(packed).toByteArray(Charsets.UTF_8)
         require(payload.size <= NativeVexCodec.MAX_JSON_BYTES) { "Project JSON is too large" }
+        val checks=linkedMapOf("project.json" to ArchiveIntegrity.bytes(payload))
         ZipOutputStream(output).use { zip ->
             zip.putNextEntry(ZipEntry("project.json")); zip.write(payload); zip.closeEntry()
             var total = payload.size.toLong()
             refs.forEach { (uri, ref) ->
                 val source = context.contentResolver.openInputStream(Uri.parse(uri)) ?: error("Cannot read a linked media file")
                 source.use {
-                    zip.putNextEntry(ZipEntry(ref.removePrefix(PREFIX)))
-                    total += copyLimited(it, zip, MAX_BYTES - total)
+                    val name=ref.removePrefix(PREFIX)
+                    zip.putNextEntry(ZipEntry(name))
+                    val digest=MessageDigest.getInstance("SHA-256")
+                    val length=copyLimited(it,DigestOutputStream(zip,digest),MAX_BYTES-total)
+                    require(length>0L){"Empty linked media file"}
+                    total+=length
+                    checks[name]=ArchiveIntegrity.Entry(length,ArchiveIntegrity.hex(digest.digest()))
                     zip.closeEntry()
                 }
             }
+            val manifest=ArchiveIntegrity.encode(checks).toByteArray(Charsets.UTF_8)
+            require(total+manifest.size<=MAX_BYTES){"VEX archive exceeds size limit"}
+            zip.putNextEntry(ZipEntry("integrity.json"));zip.write(manifest);zip.closeEntry()
         }
+    }
+
+    /** Do not truncate the user's chosen document until all source assets have
+     * been successfully packed. A destination I/O failure can still leave a partial file. */
+    fun writeStaged(context:Context,project:VexoProject,destination:Uri){
+        val temp=File.createTempFile("vixo_stage_",".zip",context.cacheDir)
+        try{
+            temp.outputStream().use{write(context,project,it)}
+            context.contentResolver.openOutputStream(destination,"wt")?.use{out->
+                temp.inputStream().use{copyLimited(it,out,MAX_BYTES+1024L*1024L)}
+            }?:error("Cannot write VIXO destination")
+        }finally{temp.delete()}
     }
 
     fun read(context: Context, input: InputStream, fallbackName: String): VexoProject {
@@ -88,6 +113,8 @@ object VexArchive {
         val assets = linkedMapOf<String, File>()
         var projectText: String? = null
         var legacyText: String? = null
+        var manifest: String? = null
+        val nativeChecks=linkedMapOf<String,ArchiveIntegrity.Entry>()
         val legacyAssets=linkedMapOf<String,File>()
         var total = 0L
         try {
@@ -100,16 +127,25 @@ object VexArchive {
                     require(!name.startsWith("/") && !name.contains('\\') && name.split('/').none { it == ".." }) { "Unsafe archive path" }
                     if(!entry.isDirectory) {
                         when {
+                            name == "integrity.json" -> {
+                                require(manifest==null){"Duplicate integrity manifest"}
+                                val bytes=ByteArrayOutputStream()
+                                total+=copyLimited(zip,bytes,minOf(MAX_BYTES-total,ArchiveIntegrity.MAX_MANIFEST_BYTES.toLong()))
+                                manifest=bytes.toString("UTF-8")
+                            }
                             name == "project.json" || name.substringAfterLast('/') == "scene.json" -> {
                                 val bytes = ByteArrayOutputStream()
                                 total += copyLimited(zip, bytes, minOf(MAX_BYTES-total, NativeVexCodec.MAX_JSON_BYTES.toLong()))
-                                if(name == "project.json") { require(projectText == null); projectText = bytes.toString("UTF-8") }
+                                if(name == "project.json") { require(projectText == null); projectText = bytes.toString("UTF-8");nativeChecks[name]=ArchiveIntegrity.bytes(bytes.toByteArray()) }
                                 else { require(legacyText==null) { "Duplicate scene.json" };legacyText = bytes.toString("UTF-8").removePrefix("\uFEFF") }
                             }
                             name.matches(Regex("assets/media_[0-9]+")) -> {
                                 require(name !in assets) { "Duplicate VEX asset" }
                                 val file = File(dir, name.substringAfterLast('/'))
-                                file.outputStream().use { total += copyLimited(zip, it, MAX_BYTES-total) }
+                                val digest=MessageDigest.getInstance("SHA-256")
+                                val length=file.outputStream().use{copyLimited(zip,DigestOutputStream(it,digest),MAX_BYTES-total)}
+                                total+=length
+                                nativeChecks[name]=ArchiveIntegrity.Entry(length,ArchiveIntegrity.hex(digest.digest()))
                                 assets[name] = file
                             }
                             LegacyAssetReferences.isMedia(name) || LegacyAssetReferences.isNumericAsset(name) -> {
@@ -146,6 +182,7 @@ object VexArchive {
                 }
             }
             val native = projectText
+            manifest?.let{require(native!=null){"Integrity manifest requires project.json"};ArchiveIntegrity.verify(it,nativeChecks)}
             if(native == null) {
                 val raw=NativeVexCodec.validateStructure(AveeJsonCodec.importFromText(legacyText ?: error("No scene.json or project.json in archive"), fallbackName))
                 val used=mutableSetOf<File>()
@@ -192,7 +229,8 @@ object VexArchive {
                     require(!isLocal(ref)) { "Unbundled local media reference" }
                     ref
                 } else {
-                    val file=assets[ref.removePrefix(PREFIX)] ?: error("Missing bundled media")
+                    val file=assets[ref.removePrefix(PREFIX)] ?: error("Missing bundled media: "+ref.removePrefix(PREFIX))
+                    require(file.length()>0L){"Empty bundled media"}
                     usedNative.add(file)
                     Uri.fromFile(file).toString()
                 }

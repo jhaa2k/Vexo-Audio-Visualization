@@ -31,9 +31,12 @@ internal fun ProjectAssetInventory(vm:StudioViewModel,uiState:StudioUiState){
     data class Target(val project:String,val layer:String,val role:String,val uri:String)
     var pending by remember{mutableStateOf<Target?>(null)}
     var remove by remember{mutableStateOf<Target?>(null)}
+    var shared by remember{mutableStateOf<Pair<String,String>?>(null)}
     val picker=androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenDocument()){uri->
         val target=pending;pending=null
-        if(uri!=null&&target!=null)vm.editLinkedAsset(target.project,target.layer,target.role,target.uri,uri)
+        val bulk=shared;shared=null
+        if(uri!=null&&bulk!=null)vm.replaceSharedAsset(bulk.first,bulk.second,uri)
+        else if(uri!=null&&target!=null)vm.editLinkedAsset(target.project,target.layer,target.role,target.uri,uri)
     }
     remove?.let{target->AlertDialog(onDismissRequest={remove=null},title={Text("REMOVE ASSET LINK?")},text={Text("Detaches this layer reference only. Your original file is not deleted.")},confirmButton={TextButton(onClick={vm.editLinkedAsset(target.project,target.layer,target.role,target.uri,null);remove=null}){Text("REMOVE")}},dismissButton={TextButton(onClick={remove=null}){Text("CANCEL")}})}
     var query by remember(uiState.project.id){mutableStateOf("")}
@@ -80,6 +83,10 @@ internal fun ProjectAssetInventory(vm:StudioViewModel,uiState:StudioUiState){
             Text(status?.name?:Uri.parse(asset.uri).lastPathSegment.orEmpty(),style=MaterialTheme.typography.bodySmall,color=palette.textPrimary,maxLines=2)
             val availability=when(status?.readable){true->"AVAILABLE";false->"MISSING / NO ACCESS";null->"CHECKING"}
             Text(availability+" · "+asset.uses.size+" USE(S)"+(status?.size?.let{" · "+android.text.format.Formatter.formatShortFileSize(context,it)}?:""),style=MaterialTheme.typography.labelSmall,color=if(status?.readable==false)palette.danger else palette.textSecondary)
+            if(asset.uses.count{it.layerId!=null}>1){
+                TextButton(onClick={shared=uiState.project.id to asset.uri;pending=null;picker.launch(arrayOf("image/*","video/*","font/*","application/octet-stream"))}){Text("REPLACE COMPATIBLE LINKS")}
+                Text("Locked layers and incompatible media roles are kept.",style=MaterialTheme.typography.labelSmall,color=palette.textSecondary)
+            }
             for(use in asset.uses){
                 if(use.layerId!=null&&use.compositionIndex!=null){
                     val target=Target(uiState.project.id,use.layerId,use.role,asset.uri)
