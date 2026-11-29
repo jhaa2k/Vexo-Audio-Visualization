@@ -791,8 +791,13 @@ data class ExportSettings(
     val highResolutionTextures: Boolean = true,
     val customOutputUri: String? = null,
     val adaptiveVideoBitrate:Boolean=false,
-    val outputFileName: String = ""
+    val outputFileName: String = "",
+    val hardwareOnly:Boolean=false,
+    val bitrateMode:ExportBitrateMode=ExportBitrateMode.AUTO,
+    val keyframeIntervalSec:Int=1
 )
+
+@Serializable enum class ExportBitrateMode { AUTO, VBR, CBR }
 
 @Serializable
 data class VexoProject(

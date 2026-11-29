@@ -354,7 +354,7 @@ fun ExportScreen(
     }
     val trackDurMs = playback.durationMs.coerceAtLeast(1000L)
     // Recompute only when encoder-relevant settings change, off the UI thread.
-    val capabilityState=remember(exp.aspectRatio,exp.adaptiveVideoBitrate,exp.videoBitrateMbps,exp.useHevcIfSupported){
+    val capabilityState=remember(exp.aspectRatio,exp.adaptiveVideoBitrate,exp.videoBitrateMbps,exp.useHevcIfSupported,exp.hardwareOnly,exp.bitrateMode,exp.keyframeIntervalSec){
         mutableStateOf<Map<VideoResolution,List<com.vexo.studio.export.DeviceExportCapabilities.Choice>>?>(null)
     }
     androidx.compose.runtime.LaunchedEffect(capabilityState){
@@ -382,7 +382,7 @@ fun ExportScreen(
                 ExportMetric("RESOLUTION","${dimensions.first} × ${dimensions.second}",Modifier.weight(1f))
                 ExportMetric("FRAME RATE","${exp.fps} FPS",Modifier.weight(1f))
             }
-            Text(currentChoice?.codec?:"Checking / select supported quality",style=MaterialTheme.typography.labelSmall,color=palette.textSecondary)
+            Text(currentChoice?.let{"${it.codec} · ${if(it.hardware) "Hardware" else "Software"} · %.1f Mbps".format(it.bitrate/1_000_000.0)}?:"Checking / select supported quality",style=MaterialTheme.typography.labelSmall,color=palette.textSecondary)
         }
         ExportPanel("VIDEO FORMAT"){
 
@@ -422,6 +422,10 @@ fun ExportScreen(
         )
 
         StudioToggleRow("Prefer HEVC (H.265)",exp.useHevcIfSupported){v->vm.updateExportSettings{it.copy(useHevcIfSupported=v)}}
+        StudioToggleRow("Hardware encoder only",exp.hardwareOnly){v->vm.updateExportSettings{it.copy(hardwareOnly=v)}}
+        StudioChipSelector("Bitrate Mode",com.vexo.studio.model.ExportBitrateMode.entries,exp.bitrateMode,{it.name}){v->vm.updateExportSettings{it.copy(bitrateMode=v)}}
+        StudioChipSelector("Keyframe Interval",listOf(1,2,3,4,5),exp.keyframeIntervalSec,{"$it s"}){v->vm.updateExportSettings{it.copy(keyframeIntervalSec=v)}}
+        Text("Explicit VBR or CBR is available only for matching device encoders. Auto leaves rate control to the codec.",style=MaterialTheme.typography.labelSmall,color=palette.textSecondary)
         val heavySurface=dimensions.first.toLong()*dimensions.second>1920L*1080||exp.fps>=50
         if(!heavySurface)StudioToggleRow("Smooth edges (GPU MSAA)",exp.smoothEdges){v->vm.updateExportSettings{it.copy(smoothEdges=v)}}
         else Text("High-quality export: surface MSAA disabled to reduce GPU memory. Composition effects remain enabled.",style=MaterialTheme.typography.labelSmall,color=palette.textSecondary)
@@ -431,7 +435,7 @@ fun ExportScreen(
         val estimatedMs=(if(exp.trimEndMs>exp.trimStartMs)minOf(trackDurMs,exp.trimEndMs) else trackDurMs)-exp.trimStartMs
         val targetBitrate=com.vexo.studio.export.ExportEncoderPolicy.targetBitrate(exp)
         if(exp.adaptiveVideoBitrate)Text("Automatic target: %.1f Mbps · adjusted to codec limits".format(targetBitrate/1_000_000.0),style=MaterialTheme.typography.labelSmall,color=palette.textSecondary)
-        val estimatedBytes=com.vexo.studio.export.ExportBudget.encodedBytes(estimatedMs.coerceAtLeast(0L)*1000L,targetBitrate,exp.audioBitrateKbps*1000)
+        val estimatedBytes=com.vexo.studio.export.ExportBudget.encodedBytes(estimatedMs.coerceAtLeast(0L)*1000L,currentChoice?.bitrate?:targetBitrate,exp.audioBitrateKbps*1000)
         Text("Estimated output: %.1f MB".format(estimatedBytes/1_000_000.0),style=MaterialTheme.typography.labelMedium,color=palette.accent)
         StudioChipSelector("AAC Audio Bitrate", listOf(96,128,192,256,320), exp.audioBitrateKbps, { "$it kbps" }) { v -> vm.updateExportSettings { it.copy(audioBitrateKbps=v) } }
         Text("Video + AAC · Encoder capability and temporary storage are checked before rendering.", style=MaterialTheme.typography.bodySmall, color=palette.textSecondary)
