@@ -1345,9 +1345,17 @@ private fun PropertiesTab(
                         beginDrag(); vm.updateLayer(layer.common.id, false) { it.copy(config = (it.config as LayerConfig.Particles).copy(nearCameraFadeOutDistance = v)) }
                     }, onCommit = ::endDrag)
                 }
+                ExpandableSectionHeader("Particle shapes & rotation",expandedSections["particle_shapes"]==true,{toggleAccordion(expandedSections,"particle_shapes")}){
+                    StudioChipSelector("Particle Shape",com.vexo.studio.model.ParticleShape.entries,cfg.particleShape,{it.label}){v->vm.updateLayer(layer.common.id){it.copy(config=(it.config as LayerConfig.Particles).copy(particleShape=v))}}
+                    Text("Random Mix assigns a stable shape to each particle. Texture uses the original imported sprite.",style=MaterialTheme.typography.labelSmall,color=palette.textSecondary)
+                    StudioToggleRow("Random Rotation",cfg.randomRotation){v->vm.updateLayer(layer.common.id){it.copy(config=(it.config as LayerConfig.Particles).copy(randomRotation=v))}}
+                    StudioSlider("Spin Speed",cfg.spinDegreesPerSecond,-720f,720f,0f,"°/s",5f,onValueChange={v->beginDrag();vm.updateLayer(layer.common.id,false){it.copy(config=(it.config as LayerConfig.Particles).copy(spinDegreesPerSecond=v))}},onCommit=::endDrag)
+                    if(cfg.trailLength>0f)Text("Spin is suspended while velocity-aligned trails are active.",style=MaterialTheme.typography.labelSmall,color=palette.textSecondary)
+                    TextButton(onClick={vm.updateLayer(layer.common.id){it.copy(config=(it.config as LayerConfig.Particles).copy(particleShape=com.vexo.studio.model.ParticleShape.TEXTURE,randomRotation=false,spinDegreesPerSecond=0f))}}){Text("RESET SHAPES & ROTATION")}
+                }
                 ExpandableSectionHeader("Texture, mirrors & trails",expandedSections["Particles_texture"]==true,{toggleAccordion(expandedSections,"Particles_texture")}){
                     MediaAssetButton("IMPORT PARTICLE TEXTURE"){uri->vm.attachLayerAsset(layer.common.id,uri,"particle")}
-                    StudioChipSelector("Sprite", (listOf("internalres:particle_circle_blur4","internalres:white","internalres:flare")+cfg.customImage).distinct(),cfg.customImage,{it.substringAfterLast('/').substringAfter("internalres:")}){v->vm.updateLayer(layer.common.id){it.copy(config=(it.config as LayerConfig.Particles).copy(customImage=v))}}
+                    StudioChipSelector("Sprite", (listOf("internalres:particle_circle_blur4","internalres:white","internalres:flare")+cfg.customImage).distinct(),cfg.customImage,{it.substringAfterLast('/').substringAfter("internalres:")}){v->vm.updateLayer(layer.common.id){it.copy(config=(it.config as LayerConfig.Particles).copy(customImage=v,particleShape=com.vexo.studio.model.ParticleShape.TEXTURE))}}
                     StudioToggleRow("Mirror X",cfg.mirrorX){v->vm.updateLayer(layer.common.id){it.copy(config=(it.config as LayerConfig.Particles).copy(mirrorX=v))}}
                     StudioToggleRow("Mirror Y",cfg.mirrorY){v->vm.updateLayer(layer.common.id){it.copy(config=(it.config as LayerConfig.Particles).copy(mirrorY=v))}}
                     StudioToggleRow("Velocity Angle",cfg.velocityAngle){v->vm.updateLayer(layer.common.id){it.copy(config=(it.config as LayerConfig.Particles).copy(velocityAngle=v))}}

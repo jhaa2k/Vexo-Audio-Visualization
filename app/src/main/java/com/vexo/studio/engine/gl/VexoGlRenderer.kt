@@ -1051,8 +1051,9 @@ class VexoGlRenderer(
         var vIdx = 0
         var cIdx = 0
 
-        val spriteUv=particleSpriteUv
+        val shapeMode=cfg.particleShape!=com.vexo.studio.model.ParticleShape.TEXTURE
         for(i in 0 until count){
+            val spriteUv=if(shapeMode)ParticleShapeAtlas.uv[com.vexo.studio.engine.scene.ParticleShapeSelection.index(cfg.particleShape,sim.outPhase[i])]else particleSpriteUv
             val col=MeasureEvaluator.blendArgb(cfg.colorFromArgb,cfg.colorToArgb,sim.outProgress[i])
             val r=((col ushr 16) and 255)/255f*((cfg.colorArgb ushr 16) and 255)/255f
             val green=((col ushr 8) and 255)/255f*((cfg.colorArgb ushr 8) and 255)/255f
@@ -1068,7 +1069,10 @@ class VexoGlRenderer(
             for(mx in 0 until if(cfg.mirrorX)2 else 1) for(my in 0 until if(cfg.mirrorY)2 else 1){
                 val px=(if(mx==1)1f-sim.outX[i] else sim.outX[i])*w
                 val py=(if(my==1)1f-sim.outY[i] else sim.outY[i])*h
-                val angle=if(cfg.velocityAngle||cfg.trailLength>0f) kotlin.math.atan2(sim.outVy[i]*(if(my==1)-1 else 1)*h,sim.outVx[i]*(if(mx==1)-1 else 1)*w) else 0f
+                val direction=if(cfg.velocityAngle||cfg.trailLength>0f) kotlin.math.atan2(sim.outVy[i]*(if(my==1)-1 else 1)*h,sim.outVx[i]*(if(mx==1)-1 else 1)*w) else 0f
+                // A trail stays aligned with velocity; free rotation applies without trails.
+                val spin=if(cfg.trailLength>0f)0f else com.vexo.studio.engine.scene.ParticleShapeSelection.rotation(sim.outPhase[i],sim.outAge[i],cfg.randomRotation,cfg.spinDegreesPerSecond)
+                val angle=direction+spin*(if((mx+my)%2==0)1f else -1f)
                 val ca=cos(angle);val sa=sin(angle)
                 fun point(x:Float,y:Float){
                     vertexScratch[vIdx++]=px+x*ca-y*sa;vertexScratch[vIdx++]=py+x*sa+y*ca
@@ -1080,7 +1084,14 @@ class VexoGlRenderer(
             }
         }
         if(vIdx==0)return
-        val tex=if(cfg.customImage.startsWith("internalres:"))ensureInternalTex(cfg.customImage) else ensureUriTex(cfg.customImage)
+        val tex=if(shapeMode){
+            textureCache[ParticleShapeAtlas.KEY]?:run{
+                val bitmap=ParticleShapeAtlas.create()
+                val id=try{uploadBitmapToGl(bitmap)}finally{bitmap.recycle()}
+                textureCache[ParticleShapeAtlas.KEY]=id
+                id
+            }
+        }else if(cfg.customImage.startsWith("internalres:"))ensureInternalTex(cfg.customImage) else ensureUriTex(cfg.customImage)
         val shader=particleShader ?: return
         shader.use()
         GLES20.glUniformMatrix4fv(shader.uniform("uMvp"),1,false,mvpMatrix,0)

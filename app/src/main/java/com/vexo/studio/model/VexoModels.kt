@@ -590,7 +590,10 @@ sealed interface LayerConfig {
         val centerForce: Float = 0f,
         val sideSineWaveFreqRandom: Float = 0f,
         val sideSineWaveMagRandom: Float = 0f,
-        val sizeAspectRatio: Float = 1f
+        val sizeAspectRatio: Float = 1f,
+        val particleShape: ParticleShape = ParticleShape.TEXTURE,
+        val randomRotation: Boolean = false,
+        val spinDegreesPerSecond: Float = 0f
     ) : LayerConfig
 
     @Serializable
@@ -1173,6 +1176,25 @@ data class CreativeImageConfig(
 @Serializable enum class SpectrumGradientMode { PATH, HEIGHT, AMPLITUDE, ALTERNATING }
 @Serializable enum class CreativeSpectrumStyle { BARS, DOTS, STEPS, LINE, FILL, OUTLINE, TRIANGLE, DIAMOND, CAPSULE, DASH, DOUBLE_LINE, RIBBON, ZIGZAG, LOLLIPOP, CROSS, CHEVRON, TAPERED, CAPPED, STACK_DOTS, HOLLOW_DOTS, WAVE_POINTS, SAWTOOTH, STRIPES, FAN, TICKS, PEAKS }
 @Serializable enum class ParticleBurstSource { BEAT_ENERGY, BEAT_PULSE, BASS, MID, TREBLE, RMS, PEAK }
+@Serializable enum class ParticleShape(val label:String) {
+    TEXTURE("Texture"), RANDOM("Random Mix"),
+    CIRCLE("Circle"),
+    RING("Ring"),
+    SQUARE("Square"),
+    ROUNDED_SQUARE("Rounded Square"),
+    DIAMOND("Diamond"),
+    TRIANGLE("Triangle"),
+    PENTAGON("Pentagon"),
+    HEXAGON("Hexagon"),
+    STAR("Star"),
+    HEART("Heart"),
+    CROSS("Cross"),
+    CRESCENT("Crescent"),
+    LIGHTNING("Lightning"),
+    SPARKLE("Sparkle"),
+    FLOWER("Flower"),
+    SNOWFLAKE("Snowflake")
+}
 @Serializable enum class ParticleEmitter { LEGACY, POINT, LINE, BOX, RING, DISC }
 @Serializable enum class TextMotion { NONE, FADE, SLIDE, PULSE, REVEAL, BEAT_SCALE }
 

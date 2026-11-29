@@ -49,6 +49,8 @@ class ParticleSimulator(maxPool: Int = 3000) {
     val outProgress = FloatArray(capacity)
     val outVx = FloatArray(capacity)
     val outVy = FloatArray(capacity)
+    val outPhase = FloatArray(capacity)
+    val outAge = FloatArray(capacity)
 
     fun reset(seed: Int) {
         active.fill(false)
@@ -182,6 +184,8 @@ class ParticleSimulator(maxPool: Int = 3000) {
             outSize[currentCount] = sz.coerceIn(0f, 0.25f)
             outAlpha[currentCount] = alphaEnv*nearAlpha
             outProgress[currentCount] = p
+            outPhase[currentCount] = phase[i]
+            outAge[currentCount] = age[i]
             // Actual screen-space velocity includes audio speed, depth and side-wave motion.
             val oldPersp=if(depth<=0f)1f else (depth/(depth+oldZ).coerceAtLeast(10f))*fovScale*.55f
             outVx[currentCount]=(sx-(.5f+(oldX-.5f)*oldPersp))/cappedDt

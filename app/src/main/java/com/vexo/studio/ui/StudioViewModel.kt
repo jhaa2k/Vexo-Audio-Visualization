@@ -976,7 +976,7 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
         updateLayer(layerId){layer->layer.copy(config=when(val c=layer.config){
             is LayerConfig.Image -> if(role=="mask")c.copy(maskImage=uri.toString()) else c
             is LayerConfig.BlurEffect -> if(role=="mask")c.copy(maskImage=uri.toString()) else c
-            is LayerConfig.Particles -> if(role=="particle")c.copy(customImage=uri.toString()) else c
+            is LayerConfig.Particles -> if(role=="particle")c.copy(customImage=uri.toString(),particleShape=com.vexo.studio.model.ParticleShape.TEXTURE) else c
             else -> layer.config
         })}
     }
