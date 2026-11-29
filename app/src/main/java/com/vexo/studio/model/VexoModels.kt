@@ -691,7 +691,13 @@ sealed interface LayerConfig {
         val blendModeContent: BlendMode = BlendMode.ADD,
         val colorArgb: Int = 0xFFFFFFFF.toInt(),
         val showUnblurredContent: Boolean = false,
-        val showUnblurredContentUnder: Boolean = false
+        val showUnblurredContentUnder: Boolean = false,
+        val shutterAngle:Float = 180f,
+        val exposureMode:MotionExposure = MotionExposure.TRAILING,
+        val sampleQuality:MotionSampleQuality = MotionSampleQuality.BALANCED,
+        val motionPivotX:Float = .5f,
+        val motionPivotY:Float = .5f,
+        val edgeMode:EffectEdgeMode = EffectEdgeMode.AUTO
     ) : LayerConfig
 
     @Serializable
@@ -725,7 +731,11 @@ sealed interface LayerConfig {
         val showUnblurredContent: Boolean = false,
         val showUnblurredContentUnder: Boolean = false,
         val splitMultiplierMeasure: MeasureConfig = MeasureConfig(),
-        val effectBlendMode: BlendMode? = null
+        val effectBlendMode: BlendMode? = null,
+        val redDisplacement:Float = 1f,
+        val greenDisplacement:Float = 0f,
+        val blueDisplacement:Float = -1f,
+        val edgeMode:EffectEdgeMode = EffectEdgeMode.AUTO
     ) : LayerConfig
 }
 
@@ -1223,6 +1233,9 @@ data class CreativeImageConfig(
 @Serializable enum class BlurFilterMode { GAUSSIAN, RADIAL_ZOOM, RADIAL_SPIN }
 @Serializable enum class BloomExtraction { LUMINANCE, MAX_CHANNEL, ALPHA }
 @Serializable enum class AberrationMode { LEGACY, CHANNEL_SPLIT, RADIAL }
+@Serializable enum class MotionExposure { TRAILING, CENTERED, LEADING }
+@Serializable enum class MotionSampleQuality(val samples:Int) { FAST(7), BALANCED(13), HIGH(25) }
+@Serializable enum class EffectEdgeMode { AUTO, TRANSPARENT, CLAMP, MIRROR }
 @Serializable enum class SpectrumReactiveSource { BEAT, BASS, MID, TREBLE, RMS, PEAK }
 @Serializable enum class SpectrumPeakStyle { LINE, DOT, DIAMOND }
 @Serializable enum class SpectrumGradientMode { PATH, HEIGHT, AMPLITUDE, ALTERNATING }

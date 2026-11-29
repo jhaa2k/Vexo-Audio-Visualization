@@ -17,10 +17,10 @@ object EffectPropertyTools {
     fun resetMotion(c:LayerConfig.MotionBlurEffect)=c.copy(
         blurAmountMultiplier=.85f,motionSource=MotionSource.EFFECT_TRANSFORM,relativeMotionMode=true,
         manualMotionX=.025f,manualMotionY=0f,manualRotationDeg=0f,manualZoom=0f,
-        includeRotationAndZoom=false,trailPersistence=.65f)
+        includeRotationAndZoom=false,trailPersistence=.65f,shutterAngle=180f,exposureMode=MotionExposure.TRAILING,sampleQuality=MotionSampleQuality.BALANCED,motionPivotX=.5f,motionPivotY=.5f,edgeMode=EffectEdgeMode.AUTO)
     fun resetRgb(c:LayerConfig.RgbSplitEffect)=c.copy(
         splitAmountX=.015f,splitAmountY=.008f,splitMultiplier=3f,aberrationMode=AberrationMode.LEGACY,
-        aberrationMix=1f,aberrationCenterX=.5f,aberrationCenterY=.5f)
+        aberrationMix=1f,aberrationCenterX=.5f,aberrationCenterY=.5f,redDisplacement=1f,greenDisplacement=0f,blueDisplacement=-1f,edgeMode=EffectEdgeMode.AUTO)
     fun resetRgbColors(c:LayerConfig.RgbSplitEffect)=c.copy(
         splitColor0Argb=0xFFFF0000.toInt(),splitColor1Argb=0xFF00FF00.toInt(),splitColor2Argb=0xFF0000FF.toInt())
     fun resetMirror(c:LayerConfig.MirrorEffect)=c.copy(mirrorMode=MirrorMode.HORIZONTAL,repeatCount=1,flipMirror=false)
@@ -35,7 +35,7 @@ object EffectPropertyTools {
 }
 
 enum class MotionEffectStyle(val label:String){
-    PAN("PAN"),SPIN("SPIN"),ZOOM("ZOOM"),AFTERIMAGE("AFTERIMAGE");
+    PAN("PAN"),SPIN("SPIN"),ZOOM("ZOOM"),AFTERIMAGE("AFTERIMAGE"),CINEMATIC("CINEMATIC"),WHIP("WHIP"),DREAM_TRAIL("DREAM TRAIL");
     fun apply(c:LayerConfig.MotionBlurEffect):LayerConfig.MotionBlurEffect{
         val base=EffectPropertyTools.resetMotion(c).copy(motionSource=MotionSource.MANUAL)
         return when(this){
@@ -43,18 +43,24 @@ enum class MotionEffectStyle(val label:String){
             SPIN->base.copy(manualMotionX=0f,manualRotationDeg=18f,trailPersistence=.55f)
             ZOOM->base.copy(manualMotionX=0f,manualZoom=.18f,trailPersistence=.5f)
             AFTERIMAGE->base.copy(motionSource=MotionSource.EFFECT_TRANSFORM,includeRotationAndZoom=true,trailPersistence=.85f)
+            CINEMATIC->base.copy(motionSource=MotionSource.EFFECT_TRANSFORM,includeRotationAndZoom=true,exposureMode=MotionExposure.CENTERED,sampleQuality=MotionSampleQuality.HIGH,shutterAngle=180f,trailPersistence=.15f)
+            WHIP->base.copy(manualMotionX=.10f,manualRotationDeg=12f,shutterAngle=270f,trailPersistence=.25f,sampleQuality=MotionSampleQuality.HIGH)
+            DREAM_TRAIL->base.copy(manualMotionX=.01f,manualZoom=.06f,shutterAngle=360f,trailPersistence=.88f,exposureMode=MotionExposure.LEADING)
         }
     }
 }
 
 enum class RgbEffectStyle(val label:String){
-    HORIZONTAL("HORIZONTAL"),VERTICAL("VERTICAL"),RADIAL("RADIAL");
+    HORIZONTAL("HORIZONTAL"),VERTICAL("VERTICAL"),RADIAL("RADIAL"),PRISM("PRISM"),GLITCH("GLITCH"),LENS("LENS");
     fun apply(c:LayerConfig.RgbSplitEffect):LayerConfig.RgbSplitEffect{
         val base=EffectPropertyTools.resetRgb(c).copy(aberrationMode=AberrationMode.CHANNEL_SPLIT)
         return when(this){
             HORIZONTAL->base.copy(splitAmountX=.025f,splitAmountY=0f)
             VERTICAL->base.copy(splitAmountX=0f,splitAmountY=.025f)
             RADIAL->base.copy(aberrationMode=AberrationMode.RADIAL,splitAmountX=.025f,splitAmountY=.025f)
+            PRISM->base.copy(splitAmountX=.025f,splitAmountY=.012f,greenDisplacement=.35f,blueDisplacement=-1.5f)
+            GLITCH->base.copy(splitAmountX=.045f,splitAmountY=0f,redDisplacement=1.5f,greenDisplacement=-.3f,edgeMode=EffectEdgeMode.MIRROR)
+            LENS->base.copy(aberrationMode=AberrationMode.RADIAL,splitAmountX=.015f,splitAmountY=.015f,edgeMode=EffectEdgeMode.CLAMP,aberrationMix=.65f)
         }
     }
 }

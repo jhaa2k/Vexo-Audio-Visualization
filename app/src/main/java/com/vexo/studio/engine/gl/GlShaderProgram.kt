@@ -422,16 +422,21 @@ object VexoShaders {
         uniform int uAberrationMode;
         uniform float uMix;
         uniform vec2 uCenter;
+        uniform vec3 uChannelDisplacement;
+        uniform int uEdgeMode;
         vec4 sampleOutside(vec2 uv){
-            if(uAberrationMode!=0 && (uv.x<0.0||uv.x>1.0||uv.y<0.0||uv.y>1.0))return vec4(0.0);
+            bool outside=uv.x<0.0||uv.x>1.0||uv.y<0.0||uv.y>1.0;
+            if((uEdgeMode==1||(uEdgeMode==0&&uAberrationMode!=0))&&outside)return vec4(0.0);
+            if(uEdgeMode==3)uv=1.0-abs(mod(uv,2.0)-1.0);
             return texture2D(uTex,clamp(uv,0.0,1.0));
         }
         void main() {
             vec2 offset=uOffset;
             if(uAberrationMode==2)offset=(vUv-uCenter)*uOffset*4.0;
-            vec4 r=sampleOutside(vUv+offset);
-            vec4 g=texture2D(uTex,vUv);
-            vec4 b=sampleOutside(vUv-offset);
+            vec4 original=texture2D(uTex,vUv);
+            vec4 r=sampleOutside(vUv+offset*uChannelDisplacement.x);
+            vec4 g=sampleOutside(vUv+offset*uChannelDisplacement.y);
+            vec4 b=sampleOutside(vUv+offset*uChannelDisplacement.z);
             // Samples are already premultiplied. Apply channel tint alpha to
             // both color contribution and coverage, including the legacy mix.
             r*=uColor0.a;
@@ -441,7 +446,7 @@ object VexoShaders {
                        vec3(r.r, gc.g, b.b) * 0.5;
             if(uAberrationMode!=0)rgb=r.r*uColor0.rgb+gc.g*uColor1.rgb+b.b*uColor2.rgb;
             float a=max(r.a,max(gc.a,b.a));
-            gl_FragColor=mix(g,vec4(rgb,a),clamp(uMix,0.0,1.0))*uOpacity;
+            gl_FragColor=mix(original,vec4(rgb,a),clamp(uMix,0.0,1.0))*uOpacity;
         }
     """
 
@@ -456,6 +461,10 @@ object VexoShaders {
         uniform vec2 uMotionExtra;
         uniform float uAspect;
         uniform float uOpacity;
+        uniform vec2 uMotionPivot;
+        uniform int uExposureMode;
+        uniform int uSampleCount;
+        uniform int uEdgeMode;
         varying vec2 vUv;
         void main(){
             if(all(equal(uMotion,vec2(0.0))) && all(equal(uMotionExtra,vec2(0.0)))){
@@ -464,20 +473,24 @@ object VexoShaders {
             }
             vec4 sum=vec4(0.0);
             float weights=0.0;
-            for(int i=0;i<13;i++){
-                float t=float(i)/12.0;
-                vec2 p=vUv-0.5;
+            for(int i=0;i<25;i++){
+                if(i>=uSampleCount)break;
+                float phase=float(i)/float(max(uSampleCount-1,1));
+                float t=phase;
+                if(uExposureMode==1)t=phase-0.5;
+                else if(uExposureMode==2)t=phase-1.0;
+                vec2 p=vUv-uMotionPivot;
                 p.x*=uAspect;
                 float angle=uMotionExtra.x*t;
                 float cs=cos(angle),sn=sin(angle);
                 p=vec2(cs*p.x-sn*p.y,sn*p.x+cs*p.y);
                 p*=exp(-uMotionExtra.y*t);
                 p.x/=max(0.001,uAspect);
-                vec2 uv=p+0.5-uMotion*t;
-                float weight=1.0-t*0.5;
-                // Outside the composition is transparent, not a smeared edge pixel.
-                if(uv.x>=0.0 && uv.x<=1.0 && uv.y>=0.0 && uv.y<=1.0)
-                    sum+=texture2D(uTex,uv)*weight;
+                vec2 uv=p+uMotionPivot-uMotion*t;
+                float weight=uExposureMode==1?1.0-abs(t):1.0-abs(t)*0.5;
+                if(uEdgeMode==3)uv=1.0-abs(mod(uv,2.0)-1.0);
+                if(uEdgeMode==2||uEdgeMode==3||(uv.x>=0.0&&uv.x<=1.0&&uv.y>=0.0&&uv.y<=1.0))
+                    sum+=texture2D(uTex,clamp(uv,0.0,1.0))*weight;
                 weights+=weight;
             }
             gl_FragColor=sum*(uOpacity/weights);
