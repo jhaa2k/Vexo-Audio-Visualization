@@ -1822,10 +1822,12 @@ class VexoGlRenderer(
         val lineHeight=paint.fontSpacing*spacing
         val startY=if(cfg.autoFit)h*.5f-(lines.size-1)*lineHeight*.5f-(paint.ascent()+paint.descent())*.5f else h*.5f-(lines.size-1)*lineHeight*.5f+paint.textSize*.35f
         val xPos=when(cfg.alignment){-1->if(cfg.autoFit)padding else 32f;1->w-(if(cfg.autoFit)padding else 32f);else->w*.5f}
-        // Shadow is rendered only once, not again by the outline and fill passes.
+        // A blurred glyph mask gives the shadow its own color/opacity,
+        // independent of the text gradient and the outline/fill passes.
         val shadowPaint=Paint(paint).apply{
-            color=cfg.colorArgb
-            if(shadow>0f)setShadowLayer(shadow,shadowX,shadowY,cfg.shadowColorArgb)
+            color=cfg.shadowColorArgb
+            if(fill<=0f){style=Paint.Style.STROKE;strokeWidth=stroke;strokeJoin=Paint.Join.ROUND}
+            if(shadow>0f)maskFilter=android.graphics.BlurMaskFilter(shadow,android.graphics.BlurMaskFilter.Blur.NORMAL)
         }
         val strokePaint=Paint(paint).apply{style=Paint.Style.STROKE;strokeWidth=stroke;strokeJoin=Paint.Join.ROUND;color=cfg.strokeColorArgb}
         if(cfg.gradientEnabled){
@@ -1834,13 +1836,8 @@ class VexoGlRenderer(
             paint.shader=android.graphics.LinearGradient(w*.5f-dx,h*.5f-dy,w*.5f+dx,h*.5f+dy,cfg.colorArgb,cfg.gradientEndArgb,Shader.TileMode.CLAMP)
             paint.alpha=(255f*fill).toInt()
         }else paint.alpha=((cfg.colorArgb ushr 24)*fill).toInt()
-        // Draw shadow with a transparent foreground so gradient or outline-only
-        // text does not receive a second opaque fill.
-        if(shadow>0f&&fill>0f){
-            shadowPaint.color=android.graphics.Color.TRANSPARENT
-            // A separate filled path is not needed; Android's software canvas
-            // draws the shadow from glyph coverage and the configured shadow color.
-            lines.forEachIndexed{idx,line->canvas.drawText(line,xPos,startY+idx*lineHeight,shadowPaint)}
+        if(shadow>0f&&(fill>0f||stroke>0f)){
+            lines.forEachIndexed{idx,line->canvas.drawText(line,xPos+shadowX,startY+idx*lineHeight+shadowY,shadowPaint)}
         }
         lines.forEachIndexed{idx,line->
             val y=startY+idx*lineHeight
