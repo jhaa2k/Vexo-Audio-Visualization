@@ -55,7 +55,9 @@ private fun AudioProviderConfig.finiteInputs(): AudioProviderConfig {
         beatRangeValueLower=clean(beatRangeValueLower,.7f),
         beatRangeValueHigher=clean(beatRangeValueHigher,35f),
         beatSensitivity=clean(beatSensitivity,1.2f),
-        bandResponseGain=clean(bandResponseGain,1f)
+        bandResponseGain=clean(bandResponseGain,1f),
+        onsetBassBias=clean(onsetBassBias,.65f),onsetNoiseFloor=clean(onsetNoiseFloor,.015f),
+        spectrumNoiseFloor=clean(spectrumNoiseFloor,0f),spectrumCompression=clean(spectrumCompression,1f),bassBoost=clean(bassBoost,1f)
     )
 }
 
@@ -76,6 +78,7 @@ class AudioProviderEngine(initialConfig: AudioProviderConfig) {
     private var beatEnvelope = 0f
     private var beatBaseline = 0f
     private val transientDetector=TransientBeatDetector()
+    private val spectralOnset=SpectralOnsetDetector()
     private var analysisElapsedMs=0f
     private var beatPulseState = 0f
     private var prevBeatTriggered = false
@@ -114,7 +117,7 @@ class AudioProviderEngine(initialConfig: AudioProviderConfig) {
             outputBars = FloatArray(outCount)
             outputWaveform = FloatArray(outCount)
         }
-        if(cleanConfig.transientBeat!=config.transientBeat||cleanConfig.adaptiveBeat!=config.adaptiveBeat||cleanConfig.fftSize!=config.fftSize||cleanConfig.window!=config.window){transientDetector.reset();analysisElapsedMs=0f}
+        if(cleanConfig.transientBeat!=config.transientBeat||cleanConfig.adaptiveBeat!=config.adaptiveBeat||cleanConfig.fftSize!=config.fftSize||cleanConfig.window!=config.window||cleanConfig.onsetMode!=config.onsetMode){transientDetector.reset();spectralOnset.reset();analysisElapsedMs=0f}
         config = cleanConfig
     }
 
@@ -130,7 +133,7 @@ class AudioProviderEngine(initialConfig: AudioProviderConfig) {
         outputWaveform.fill(0f)
         beatEnvelope = 0f
         beatBaseline = 0f
-        transientDetector.reset();analysisElapsedMs=0f
+        transientDetector.reset();spectralOnset.reset();analysisElapsedMs=0f
         beatPulseState = 0f
         prevBeatTriggered = false
         bassEnergy = 0f
@@ -176,8 +179,15 @@ class AudioProviderEngine(initialConfig: AudioProviderConfig) {
             lastInputFrame=sampleEndFrame
             if(staleMs>250f){decayEnvelopes(dtMs);configChanged=true;return snapshot()}
         }
+        if(lastAnalysisRate>=0&&(lastAnalysisRate!=sampleRate||(sampleEndFrame>=0&&lastAnalysisFrame>=0&&sampleEndFrame<lastAnalysisFrame))){
+            resetState()
+        }
         val fresh=configChanged||lastAnalysisRate!=sampleRate||sampleEndFrame<0||lastAnalysisFrame<0||sampleEndFrame<lastAnalysisFrame||sampleEndFrame-lastAnalysisFrame>=config.hopSize.coerceIn(1,fft.size)
         analysisElapsedMs=(analysisElapsedMs+dtMs).coerceAtMost(250f)
+        // Use PCM elapsed time for fresh windows where a sample clock exists.
+        val onsetDt=if(sampleEndFrame>=0&&lastAnalysisFrame>=0&&sampleEndFrame>lastAnalysisFrame&&sampleRate>0)
+            ((sampleEndFrame-lastAnalysisFrame).toDouble()*1000.0/sampleRate).toFloat().coerceIn(1f,250f)
+            else analysisElapsedMs
         if(fresh){
         val copyCount = minOf(validLength, rawSampleWindow.size)
         if (copyCount < rawSampleWindow.size) {
@@ -219,7 +229,7 @@ class AudioProviderEngine(initialConfig: AudioProviderConfig) {
         for(i in 0 until gap){mappedBars[i]=0f;mappedBars[mappedBars.lastIndex-i]=0f}
         }
         applyGeometryAndEnvelopes(dtMs)
-        computeBandsAndBeat(sampleRate.coerceAtLeast(8000), dtMs,fresh,analysisElapsedMs)
+        computeBandsAndBeat(sampleRate.coerceAtLeast(8000), dtMs,fresh,onsetDt)
         if(fresh)analysisElapsedMs=0f
 
         return snapshot()
@@ -298,8 +308,7 @@ class AudioProviderEngine(initialConfig: AudioProviderConfig) {
                 1f + config.aWeight * (aWeightLinear(centerHz) - 1f)
             } else 1f
 
-            val compressed = ln(1.0 + agg * weight * 12.0).toFloat()
-            mappedBars[i] = compressed * config.outputMultiplier
+            mappedBars[i] = AudioResponseTools.mapAmplitude(agg*weight,centerHz,config)
         }
 
         // Expand unique bars -> full active region with repeat + mirror + gap
@@ -379,7 +388,7 @@ class AudioProviderEngine(initialConfig: AudioProviderConfig) {
         beatEnvelope *= (1f - releaseCoeff)
         beatPulseState=(beatPulseState-dtMs/config.beatPulseDurationMs.coerceIn(40,600)).coerceAtLeast(0f)
         beatBaseline*=exp(-dtMs/650f)
-        transientDetector.reset();analysisElapsedMs=0f
+        transientDetector.reset();spectralOnset.reset();analysisElapsedMs=0f
         if(beatEnvelope<.4f)prevBeatTriggered=false
         val decay=.9f.pow(dtMs/16.6667f)
         bassEnergy *= decay
@@ -424,9 +433,13 @@ class AudioProviderEngine(initialConfig: AudioProviderConfig) {
         val useTransient=config.adaptiveBeat&&config.transientBeat
         var onset=false
         if(useTransient&&fresh){
-            var energy=0f
-            for(i in idx0..idx1)energy+=mappedBars[i]
-            onset=transientDetector.update(energy/(idx1-idx0+1),analysisDt,config.beatSensitivity,config.beatCooldownMs)
+            if(config.onsetMode==com.vexo.studio.model.AudioOnsetMode.SPECTRAL_FLUX){
+                onset=spectralOnset.update(linearSpectrum,sampleRate*.5f/linearSpectrum.size,analysisDt,config)
+            }else{
+                var energy=0f
+                for(i in idx0..idx1)energy+=mappedBars[i]
+                onset=transientDetector.update(energy/(idx1-idx0+1),analysisDt,config.beatSensitivity,config.beatCooldownMs)
+            }
         }
         val duration=config.beatPulseDurationMs.coerceIn(40,600).toFloat()
         if(if(useTransient)onset else triggered&&!prevBeatTriggered){

@@ -321,8 +321,16 @@ data class AudioProviderConfig(
     val beatCooldownMs: Int = 100,
     val beatPulseDurationMs: Int = 180,
     val bandResponseGain: Float = 1f,
-    val extraFields: Map<String, String> = emptyMap()
+    val extraFields: Map<String, String> = emptyMap(),
+    val onsetMode: AudioOnsetMode = AudioOnsetMode.BAR_ENERGY,
+    val onsetBassBias: Float = .65f,
+    val onsetNoiseFloor: Float = .015f,
+    val spectrumNoiseFloor: Float = 0f,
+    val spectrumCompression: Float = 1f,
+    val bassBoost: Float = 1f
 )
+
+@Serializable enum class AudioOnsetMode { BAR_ENERGY, SPECTRAL_FLUX }
 
 @Serializable
 enum class LayerType(val aveeObjType: String, val label: String) {

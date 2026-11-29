@@ -1788,10 +1788,25 @@ private fun AudioProviderEditorSection(
         RegisteredSlider("releaseMs", provider.releaseMs, settings.showPropertyHelpHints, { v ->
             onBeginDrag(); vm.updateAudioProvider(provider.index, false) { it.copy(releaseMs = v) }
         }, onEndDrag)
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())){
+            com.vexo.studio.engine.audio.AudioResponseStyle.entries.forEach{style->
+                TextButton(onClick={vm.updateAudioProvider(provider.index){style.apply(it)}}){Text(style.label)}
+            }
+        }
+        StudioSlider("Bass Boost",provider.bassBoost,.5f,3f,1f,"x",.05f,onValueChange={v->onBeginDrag();vm.updateAudioProvider(provider.index,false){it.copy(bassBoost=v)}},onCommit=onEndDrag)
+        StudioSlider("Spectrum Noise Floor",provider.spectrumNoiseFloor,0f,.2f,0f,"",.002f,onValueChange={v->onBeginDrag();vm.updateAudioProvider(provider.index,false){it.copy(spectrumNoiseFloor=v)}},onCommit=onEndDrag)
+        StudioSlider("Spectrum Compression",provider.spectrumCompression,.5f,2f,1f,"",.05f,onValueChange={v->onBeginDrag();vm.updateAudioProvider(provider.index,false){it.copy(spectrumCompression=v)}},onCommit=onEndDrag)
         StudioChipSelector("FFT hop (samples)",listOf(64,128,256,512,1024,2048,4096).filter{it<=provider.fftSize},provider.hopSize,{"$it"}){v->vm.updateAudioProvider(provider.index){it.copy(hopSize=v)}}
         StudioToggleRow("Adaptive Beat Detection",provider.adaptiveBeat){v->vm.updateAudioProvider(provider.index){it.copy(adaptiveBeat=v)}}
         if(provider.adaptiveBeat){
             StudioToggleRow("Transient Beat Detection",provider.transientBeat){v->vm.updateAudioProvider(provider.index){it.copy(transientBeat=v)}}
+            if(provider.transientBeat){
+                StudioChipSelector("Onset Mode",com.vexo.studio.model.AudioOnsetMode.entries,provider.onsetMode,{it.name.replace('_',' ')}){v->vm.updateAudioProvider(provider.index){it.copy(onsetMode=v)}}
+                if(provider.onsetMode==com.vexo.studio.model.AudioOnsetMode.SPECTRAL_FLUX){
+                    StudioSlider("Onset Bass Bias",provider.onsetBassBias,0f,1f,.65f,"",.05f,onValueChange={v->onBeginDrag();vm.updateAudioProvider(provider.index,false){it.copy(onsetBassBias=v)}},onCommit=onEndDrag)
+                    StudioSlider("Onset Noise Floor",provider.onsetNoiseFloor,0f,.2f,.015f,"",.005f,onValueChange={v->onBeginDrag();vm.updateAudioProvider(provider.index,false){it.copy(onsetNoiseFloor=v)}},onCommit=onEndDrag)
+                }
+            }
             if(provider.transientBeat)StudioSlider("Beat Cooldown",provider.beatCooldownMs.toFloat(),40f,300f,100f,"ms",5f,onValueChange={v->onBeginDrag();vm.updateAudioProvider(provider.index,false){it.copy(beatCooldownMs=v.toInt())}},onCommit=onEndDrag)
         }
         StudioSlider("Beat Pulse Duration",provider.beatPulseDurationMs.toFloat(),40f,600f,180f,"ms",5f,onValueChange={v->onBeginDrag();vm.updateAudioProvider(provider.index,false){it.copy(beatPulseDurationMs=v.toInt())}},onCommit=onEndDrag)
