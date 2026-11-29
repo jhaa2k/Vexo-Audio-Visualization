@@ -962,6 +962,7 @@ private fun PropertiesTab(
                     StudioToggleRow("Cycle Gradient",cfg.gradientCycle){v->vm.updateLayer(layer.common.id){it.copy(config=(it.config as LayerConfig.Bars).copy(gradientCycle=v))}}
                     MeasureBindingControls("Gradient Audio Binding",cfg.colorBlendMeasure,uiState.project.audioProviders.map{it.index},::beginDrag,::endDrag){v,undo->vm.updateLayer(layer.common.id,undo){it.copy(config=(it.config as LayerConfig.Bars).copy(colorBlendMeasure=v))}}
                     StudioChipSelector("Reactive Source",com.vexo.studio.model.SpectrumReactiveSource.entries,cfg.reactiveSource,{it.name}){v->vm.updateLayer(layer.common.id){it.copy(config=(it.config as LayerConfig.Bars).copy(reactiveSource=v))}}
+                    StudioSlider("Reactive Height",cfg.reactiveHeight,-1f,3f,0f,"x",.05f,onValueChange={v->beginDrag();vm.updateLayer(layer.common.id,false){it.copy(config=(it.config as LayerConfig.Bars).copy(reactiveHeight=v))}},onCommit=::endDrag)
                     StudioSlider("Reactive Stroke",cfg.reactiveStroke,0f,16f,0f,"px",.25f,onValueChange={v->beginDrag();vm.updateLayer(layer.common.id,false){it.copy(config=(it.config as LayerConfig.Bars).copy(reactiveStroke=v))}},onCommit=::endDrag)
                     StudioSlider("Reactive Color Mix",cfg.reactiveColorMix,0f,1f,0f,"",.01f,onValueChange={v->beginDrag();vm.updateLayer(layer.common.id,false){it.copy(config=(it.config as LayerConfig.Bars).copy(reactiveColorMix=v))}},onCommit=::endDrag)
                     StudioColorPickerRow("Reactive Color",cfg.reactiveColorArgb){v->vm.updateLayer(layer.common.id){it.copy(config=(it.config as LayerConfig.Bars).copy(reactiveColorArgb=v))}}
@@ -977,6 +978,7 @@ private fun PropertiesTab(
                 }
                 ExpandableSectionHeader("Wave detail",expandedSections["wave_detail"]==true,{toggleAccordion(expandedSections,"wave_detail")}){
                     TextButton(onClick={vm.updateLayer(layer.common.id){it.copy(config=com.vexo.studio.engine.scene.SpectrumCreativeControls.resetWave(it.config as LayerConfig.Bars))}}){Text("RESET WAVE DETAIL")}
+                    StudioToggleRow("Limit Wave Overshoot",cfg.limitWaveOvershoot){v->vm.updateLayer(layer.common.id){it.copy(config=(it.config as LayerConfig.Bars).copy(limitWaveOvershoot=v,curveSubdivisions=if(v)maxOf(2,(it.config as LayerConfig.Bars).curveSubdivisions)else (it.config as LayerConfig.Bars).curveSubdivisions))}}
                     if(cfg.signedWaveform)StudioToggleRow("Preserve Wave Peaks",cfg.preserveWavePeaks){v->vm.updateLayer(layer.common.id){it.copy(config=(it.config as LayerConfig.Bars).copy(preserveWavePeaks=v))}}
                     Text("Use line, double line, ribbon or fill to customize connected waves.",style=MaterialTheme.typography.labelSmall,color=palette.textSecondary)
                     StudioToggleRow("Smooth Wave Joins",cfg.waveSmoothJoins){v->vm.updateLayer(layer.common.id){it.copy(config=(it.config as LayerConfig.Bars).copy(waveSmoothJoins=v))}}
@@ -1027,6 +1029,7 @@ private fun PropertiesTab(
                     StudioToggleRow("Alternating Dir", cfg.alternatingDirection) { a ->
                         vm.updateLayer(layer.common.id) { it.copy(config = (it.config as LayerConfig.Bars).copy(alternatingDirection = a)) }
                     }
+                    if(!cfg.signedWaveform)StudioChipSelector("Spectrum Sampling",com.vexo.studio.model.SpectrumSampling.entries,cfg.spectrumSampling,{it.name}){v->vm.updateLayer(layer.common.id){it.copy(config=(it.config as LayerConfig.Bars).copy(spectrumSampling=v))}}
                     StudioSlider("Bar Count (0 = Provider)", cfg.barCount.toFloat(), 0f, 512f, 0f, "", 1f, onValueChange={v -> beginDrag(); vm.updateLayer(layer.common.id,false){it.copy(config=(it.config as LayerConfig.Bars).copy(barCount=v.toInt()))}}, onCommit=::endDrag)
                     StudioSlider("Bar Spacing", cfg.barSpacing, 0f, .95f, 0f, "", .01f, onValueChange={v -> beginDrag(); vm.updateLayer(layer.common.id,false){it.copy(config=(it.config as LayerConfig.Bars).copy(barSpacing=v))}}, onCommit=::endDrag)
                     if (cfg.segment1 == BarsSegmentType.ROUND_BARS || cfg.creativeStyle==com.vexo.studio.model.CreativeSpectrumStyle.CAPSULE) StudioSlider("Roundness", cfg.roundness, 0f, 1f, 1f, "", .01f, onValueChange={v -> beginDrag(); vm.updateLayer(layer.common.id,false){it.copy(config=(it.config as LayerConfig.Bars).copy(roundness=v))}}, onCommit=::endDrag)

@@ -146,8 +146,10 @@ object SpectrumStudioMesh {
             fun curve(p0:P,p1:P,p2:P,p3:P,t:Float):P {
                 if(divisions==1)return p1+(p2-p1)*t
                 val t2=t*t;val t3=t2*t;val tension=c.waveCurveTension.coerceIn(0f,1f)
-                return p1*(2f*t3-3f*t2+1f)+(p2-p0)*(tension*(t3-2f*t2+t))+
+                val q=p1*(2f*t3-3f*t2+1f)+(p2-p0)*(tension*(t3-2f*t2+t))+
                     p2*(-2f*t3+3f*t2)+(p3-p1)*(tension*(t3-t2))
+                return P(SpectrumCreativeControls.limitCurve(q.x,p1.x,p2.x,c.limitWaveOvershoot),
+                    SpectrumCreativeControls.limitCurve(q.y,p1.y,p2.y,c.limitWaveOvershoot))
             }
             fun at(i:Int,t:Float,offset:(Sample)->Float):P{
                 fun p(index:Int):P{val s=sampleAt(index);return s.p(0f,offset(s))}

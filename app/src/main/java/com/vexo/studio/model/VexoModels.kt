@@ -468,7 +468,10 @@ sealed interface LayerConfig {
         val segment2WidthAffectedByShape:Boolean?=null,
         val waveDashPhase:Float=0f,
         val waveDashSpeed:Float=0f,
-        val preserveWavePeaks:Boolean=false
+        val preserveWavePeaks:Boolean=false,
+        val spectrumSampling:SpectrumSampling=SpectrumSampling.LINEAR,
+        val reactiveHeight:Float=0f,
+        val limitWaveOvershoot:Boolean=false
     ) : LayerConfig
 
     @Serializable
@@ -1234,6 +1237,7 @@ data class CreativeImageConfig(
 )
 
 @Serializable data class SpectrumPathPoint(val x: Float, val y: Float)
+@Serializable enum class SpectrumSampling { LINEAR, PEAK, RMS }
 @Serializable enum class CreativeSpectrumPath { LEGACY, ARC, SPIRAL, HEART, SINE, CIRCLE, OVAL, TRIANGLE, SQUARE, HEXAGON, STAR, FLOWER, FIGURE_EIGHT, BUTTERFLY, LISSAJOUS, DIAGONAL, ZIGZAG }
 @Serializable enum class BlurQuality { FAST, BALANCED, HIGH }
 @Serializable enum class BlurFilterMode { GAUSSIAN, RADIAL_ZOOM, RADIAL_SPIN }
