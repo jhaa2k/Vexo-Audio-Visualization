@@ -514,7 +514,10 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
     fun batchEditLayers(ids:Set<String>,action:com.vexo.studio.engine.scene.BatchLayerAction){
         val p=_uiState.value.project
         val next=com.vexo.studio.engine.scene.BatchLayerEdits.apply(p,_uiState.value.selectedCompositionIndex,ids,action)
-        if(next==p)return
+        if(next==p){
+            if(action==com.vexo.studio.engine.scene.BatchLayerAction.SHOW)_uiState.value=_uiState.value.copy(statusBanner="No change: locked layers or unsafe composition route")
+            return
+        }
         commitProjectChange(next)
         val comp=next.compositions.first{it.index==_uiState.value.selectedCompositionIndex}
         _uiState.value=_uiState.value.copy(selectedLayerId=comp.layers.firstOrNull{it.common.id==_uiState.value.selectedLayerId}?.common?.id?:comp.layers.firstOrNull()?.common?.id,statusBanner="Batch edit applied")
@@ -565,25 +568,28 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
         _uiState.value = _uiState.value.copy(selectedLayerId = remaining?.firstOrNull()?.common?.id)
     }
 
+    private fun applyCompositionEdit(result:com.vexo.studio.engine.scene.CompositionEdits.Result){
+        if(result.error!=null){_uiState.value=_uiState.value.copy(statusBanner=result.error);return}
+        commitProjectChange(result.project)
+        _uiState.value=_uiState.value.copy(selectedCompositionIndex=result.selectedComposition,selectedLayerId=result.selectedLayer,
+            previewSelectedComposition=_uiState.value.previewSelectedComposition&&result.selectedComposition!=0,statusBanner="Composition edit applied")
+    }
+    fun labelLayers(ids:Set<String>,name:String){
+        val s=_uiState.value
+        commitProjectChange(com.vexo.studio.engine.scene.CompositionEdits.label(s.project,s.selectedCompositionIndex,ids,name))
+    }
+    fun moveSelectedLayers(ids:Set<String>,target:Int){
+        val s=_uiState.value
+        applyCompositionEdit(com.vexo.studio.engine.scene.CompositionEdits.move(s.project,s.selectedCompositionIndex,target,ids))
+    }
+    fun precomposeLayers(ids:Set<String>,name:String){
+        val s=_uiState.value
+        applyCompositionEdit(com.vexo.studio.engine.scene.CompositionEdits.precompose(s.project,s.selectedCompositionIndex,ids,name))
+    }
     fun moveLayerToComposition(layerId:String,target:Int){
         val p=_uiState.value.project
         val source=p.compositions.firstOrNull{c->c.layers.any{it.common.id==layerId}}?:return
-        if(source.index==target||p.compositions.none{it.index==target})return
-        val layer=source.layers.first{it.common.id==layerId}
-        if(layer.common.locked)return
-        val next=p.copy(compositions=p.compositions.map{c->when(c.index){
-            source.index->c.copy(layers=c.layers.filterNot{it.common.id==layerId})
-            target->c.copy(layers=c.layers+layer)
-            else->c
-        }})
-        // Validate even hidden references, so enabling a hidden layer cannot introduce a cycle.
-        val allVisible=next.copy(compositions=next.compositions.map{c->c.copy(layers=c.layers.map{it.copy(common=it.common.copy(visible=true))})})
-        if(com.vexo.studio.engine.scene.SceneGraph.resolve(allVisible).hasCycle){
-            _uiState.value=_uiState.value.copy(statusBanner="Cannot move: circular composition reference")
-            return
-        }
-        commitProjectChange(next)
-        _uiState.value=_uiState.value.copy(selectedCompositionIndex=target,selectedLayerId=layerId,statusBanner="Layer moved")
+        applyCompositionEdit(com.vexo.studio.engine.scene.CompositionEdits.move(p,source.index,target,setOf(layerId)))
     }
 
     fun moveLayer(layerId: String, direction: Int) {
@@ -617,7 +623,8 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
             val old=p.compositions.flatMap{it.layers}.firstOrNull{it.common.id==layerId}
             val changed=next.compositions.flatMap{it.layers}.firstOrNull{it.common.id==layerId}
             if(old!=null&&changed!=null && (com.vexo.studio.engine.scene.SceneGraph.referencesOf(old.config)!=com.vexo.studio.engine.scene.SceneGraph.referencesOf(changed.config)||old.common.visible!=changed.common.visible)){
-                if(com.vexo.studio.engine.scene.SceneGraph.resolve(next).hasCycle&&!com.vexo.studio.engine.scene.SceneGraph.resolve(p).hasCycle){_uiState.value=_uiState.value.copy(statusBanner="Circular composition reference blocked");return}
+                val problem=com.vexo.studio.engine.scene.SceneGraph.introducedRouteProblem(p,next)
+                if(problem!=null){_uiState.value=_uiState.value.copy(statusBanner=problem);return}
             }
         }
         if (recordUndo) {

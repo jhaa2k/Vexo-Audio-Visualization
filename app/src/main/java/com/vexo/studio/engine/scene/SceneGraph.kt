@@ -30,6 +30,33 @@ object SceneGraph {
         return result
     }
 
+    /** Compare newly introduced edges, including hidden routes. Existing imported
+     * broken graphs can still be edited and repaired. */
+    fun introducedRouteProblem(before:VexoProject,after:VexoProject):String? {
+        data class Edge(val from:Int,val to:Int)
+        fun edges(p:VexoProject,visibleOnly:Boolean):Set<Edge> = p.compositions.flatMap{c->
+            c.layers.filter{!visibleOnly||it.common.visible}.flatMap{l->referencesOf(l.config).map{Edge(c.index,it)}}
+        }.toSet()
+        val available=after.compositions.map{it.index}.toSet()
+        for(visibleOnly in listOf(false,true)){
+            val next=edges(after,visibleOnly)
+            val added=next-edges(before,visibleOnly)
+            if(added.any{it.to !in available})return "Missing composition source"
+            val adjacency=next.groupBy{it.from}
+            for(e in added){
+                val seen=mutableSetOf<Int>()
+                val stack=ArrayDeque<Int>()
+                stack.addLast(e.to)
+                while(stack.isNotEmpty()){
+                    val node=stack.removeLast()
+                    if(node==e.from)return "Circular composition reference"
+                    if(seen.add(node))adjacency[node].orEmpty().forEach{stack.addLast(it.to)}
+                }
+            }
+        }
+        return null
+    }
+
     fun dependenciesOf(comp: CompositionNode): Set<Int> {
         return comp.layers.filter{it.common.visible}.flatMap{referencesOf(it.config)}.filter{it!=comp.index}.toSet()
     }

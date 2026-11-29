@@ -419,6 +419,9 @@ private fun LayersTab(
     var multi by rememberSaveable(uiState.project.id,uiState.selectedCompositionIndex){mutableStateOf(false)}
     var selectedIds by remember(uiState.project.id,uiState.selectedCompositionIndex){mutableStateOf(setOf<String>())}
     var confirmBatchDelete by remember{mutableStateOf(false)}
+    var batchGroup by remember{mutableStateOf(false)}
+    var batchMove by remember{mutableStateOf(false)}
+    var batchPrecompose by remember{mutableStateOf(false)}
 
     val activeComp = uiState.project.compositions.firstOrNull { it.index == uiState.selectedCompositionIndex }
         ?: uiState.project.compositions.first()
@@ -480,6 +483,9 @@ private fun LayersTab(
                 TextButton(onClick={selectedIds=visibleLayers.map{it.common.id}.toSet()}){Text("ALL SHOWN")}
                 TextButton(onClick={selectedIds=emptySet()}){Text("CLEAR")}
                 Text("SELECTED "+validIds.size,style=MaterialTheme.typography.labelSmall,color=palette.accent)
+                TextButton(enabled=validIds.isNotEmpty(),onClick={batchGroup=true}){Text("GROUP")}
+                TextButton(enabled=validIds.isNotEmpty()&&uiState.project.compositions.size>1,onClick={batchMove=true}){Text("MOVE")}
+                TextButton(enabled=validIds.isNotEmpty(),onClick={batchPrecompose=true}){Text("PRECOMPOSE")}
             }
             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())){
                 actions.forEach{action->TextButton(enabled=validIds.isNotEmpty(),onClick={if(action==com.vexo.studio.engine.scene.BatchLayerAction.DELETE)confirmBatchDelete=true else vm.batchEditLayers(validIds,action)}){Text(action.label)}}
@@ -576,6 +582,20 @@ private fun LayersTab(
     }
 
     if(confirmBatchDelete)AlertDialog(onDismissRequest={confirmBatchDelete=false},title={Text("DELETE SELECTED LAYERS?")},text={Text("Locked layers are kept. Keyframes belonging to deleted layers will be removed.")},confirmButton={TextButton(onClick={vm.batchEditLayers(validIds,com.vexo.studio.engine.scene.BatchLayerAction.DELETE);selectedIds=emptySet();confirmBatchDelete=false}){Text("DELETE")}},dismissButton={TextButton(onClick={confirmBatchDelete=false}){Text("CANCEL")}})
+    if(batchGroup||batchPrecompose){
+        var name by remember(batchPrecompose){mutableStateOf("")}
+        AlertDialog(onDismissRequest={batchGroup=false;batchPrecompose=false},title={Text(if(batchPrecompose)"PRECOMPOSE LAYERS" else "GROUP SELECTED LAYERS")},text={
+            Column{
+                Text(if(batchPrecompose)"Consecutive unlocked normal-alpha layers become a nested composition. Backdrop blending and preview resolution can change; undo is available." else "Apply a shared group label to unlocked selected layers.",style=MaterialTheme.typography.bodySmall)
+                OutlinedTextField(name,{name=it.take(80)},singleLine=true,label={Text("Name")})
+            }
+        },confirmButton={TextButton(onClick={if(batchPrecompose)vm.precomposeLayers(validIds,name)else vm.labelLayers(validIds,name);batchGroup=false;batchPrecompose=false}){Text("APPLY")}},dismissButton={TextButton(onClick={batchGroup=false;batchPrecompose=false}){Text("CANCEL")}})
+    }
+    if(batchMove)AlertDialog(onDismissRequest={batchMove=false},title={Text("MOVE SELECTED LAYERS")},text={
+        Column(Modifier.heightIn(max=320.dp).verticalScroll(rememberScrollState())){
+            uiState.project.compositions.filter{it.index!=activeComp.index}.forEach{comp->TextButton(onClick={vm.moveSelectedLayers(validIds,comp.index);batchMove=false}){Text(comp.name)}}
+        }
+    },confirmButton={TextButton(onClick={batchMove=false}){Text("CANCEL")}})
     groupTarget?.let{layer->
         var name by remember(layer.common.id){mutableStateOf(layer.common.groupName)}
         AlertDialog(onDismissRequest={groupTarget=null},title={Text("GROUP LABEL")},text={OutlinedTextField(name,{name=it.take(80)},label={Text("Group (blank to clear)")},singleLine=true)},confirmButton={TextButton(onClick={vm.updateLayer(layer.common.id){it.copy(common=it.common.copy(groupName=name.trim()))};groupTarget=null}){Text("SAVE")}},dismissButton={TextButton(onClick={groupTarget=null}){Text("CANCEL")}})

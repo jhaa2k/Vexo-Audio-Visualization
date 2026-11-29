@@ -3,7 +3,7 @@ import com.vexo.studio.model.*
 import java.util.UUID
 
 enum class BatchLayerAction(val label:String){
-    SHOW("SHOW"),HIDE("HIDE"),LOCK("LOCK"),UNLOCK("UNLOCK"),CENTER("CENTER"),ALIGN_LEFT("LEFT"),ALIGN_RIGHT("RIGHT"),ALIGN_TOP("TOP"),ALIGN_BOTTOM("BOTTOM"),CENTER_X("CENTER X"),CENTER_Y("CENTER Y"),RESET_TRANSFORM("RESET TRANSFORM"),RESET_TIMING("RESET TIMING"),DUPLICATE("DUPLICATE"),DELETE("DELETE")
+    SHOW("SHOW"),HIDE("HIDE"),LOCK("LOCK"),UNLOCK("UNLOCK"),CENTER("CENTER"),ALIGN_LEFT("LEFT"),ALIGN_RIGHT("RIGHT"),ALIGN_TOP("TOP"),ALIGN_BOTTOM("BOTTOM"),CENTER_X("CENTER X"),CENTER_Y("CENTER Y"),RESET_TRANSFORM("RESET TRANSFORM"),RESET_TIMING("RESET TIMING"),DUPLICATE("DUPLICATE"),SEND_BACK("SEND BACK"),BRING_FRONT("BRING FRONT"),CLEAR_GROUP("CLEAR GROUP"),DELETE("DELETE")
 }
 object BatchLayerEdits{
     fun apply(p:VexoProject,composition:Int,ids:Set<String>,action:BatchLayerAction):VexoProject{
@@ -12,7 +12,7 @@ object BatchLayerEdits{
         val editable=selected.filterNot{it.common.locked}.map{it.common.id}.toSet()
         if(action==BatchLayerAction.DUPLICATE&&p.compositions.sumOf{it.layers.size}+editable.size>2048)return p
         val clones=mutableMapOf<String,String>()
-        val layers=target.layers.flatMap{l->
+        val edited=target.layers.flatMap{l->
             val c=l.common
             if(c.id !in ids)listOf(l)
             else when(action){
@@ -29,6 +29,7 @@ object BatchLayerEdits{
                     BatchLayerAction.CENTER_X->listOf(l.copy(common=c.copy(posX=.5f,anchorX=AnchorMode.UNSET)))
                     BatchLayerAction.CENTER_Y->listOf(l.copy(common=c.copy(posY=.5f,anchorY=AnchorMode.UNSET)))
                     BatchLayerAction.RESET_TRANSFORM->listOf(l.copy(common=c.copy(posX=.5f,posY=.5f,anchorX=AnchorMode.UNSET,anchorY=AnchorMode.UNSET,alignmentX=.5f,alignmentY=.5f,scaleX=1f,scaleY=1f,scaleIsUniform=false,rotationDeg=0f)))
+                    BatchLayerAction.CLEAR_GROUP->listOf(l.copy(common=c.copy(groupName="")))
                     BatchLayerAction.RESET_TIMING->listOf(l.copy(common=c.copy(timing=LayerTiming())))
                     BatchLayerAction.DELETE->emptyList()
                     BatchLayerAction.DUPLICATE->{val id=UUID.randomUUID().toString();clones[c.id]=id;listOf(l,l.copy(common=c.copy(id=id,name=c.name+" Copy")))}
@@ -36,11 +37,24 @@ object BatchLayerEdits{
                 }
             }
         }
+        // Locked layers are fixed barriers for batch reorder. Preserve relative order.
+        val layers=if(action==BatchLayerAction.SEND_BACK||action==BatchLayerAction.BRING_FRONT){
+            val out=mutableListOf<LayerNode>()
+            val run=mutableListOf<LayerNode>()
+            fun flush(){
+                val (chosen,rest)=run.partition{it.common.id in editable}
+                out.addAll(if(action==BatchLayerAction.SEND_BACK)chosen+rest else rest+chosen)
+                run.clear()
+            }
+            edited.forEach{if(it.common.locked){flush();out.add(it)}else run.add(it)}
+            flush();out
+        }else edited
         val tracks=when(action){
             BatchLayerAction.DELETE->p.keyframes.filterNot{it.targetLayerId in editable}
             BatchLayerAction.DUPLICATE->p.keyframes+p.keyframes.mapNotNull{t->clones[t.targetLayerId]?.let{t.copy(targetLayerId=it)}}
             else->p.keyframes
         }
-        return p.copy(compositions=p.compositions.map{if(it.index==composition)it.copy(layers=layers) else it},keyframes=tracks)
+        val next=p.copy(compositions=p.compositions.map{if(it.index==composition)it.copy(layers=layers) else it},keyframes=tracks)
+        return if(SceneGraph.introducedRouteProblem(p,next)!=null)p else next
     }
 }
