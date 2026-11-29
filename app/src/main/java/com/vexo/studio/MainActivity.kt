@@ -26,6 +26,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.size
@@ -282,7 +283,7 @@ private fun VexoRootApp(vm: StudioViewModel, settings:com.vexo.studio.model.AppS
                     }
                     Box(
                         modifier = Modifier
-                            .background(palette.accent, palette.shape)
+                            .background(palette.accent, palette.buttonShape)
                             .clickable { vm.navigateTo(NavDestination.EXPORT) }
                             .padding(horizontal = 16.dp, vertical = 9.dp)
                     ) {
@@ -299,6 +300,8 @@ private fun VexoRootApp(vm: StudioViewModel, settings:com.vexo.studio.model.AppS
                 }
                 val destinations=listOf(NavDestination.STUDIO,NavDestination.PROJECTS,NavDestination.AUDIO,NavDestination.EXPORT,NavDestination.SETTINGS)
                 Surface(modifier=Modifier.fillMaxWidth().padding(horizontal=12.dp,vertical=4.dp),shape=palette.navShape,color=palette.glassPanel,tonalElevation=0.dp,shadowElevation=0.dp,border=androidx.compose.foundation.BorderStroke(1.dp,palette.border)){
+                    BoxWithConstraints(Modifier.fillMaxWidth()){
+                    val compactNav=com.vexo.studio.ui.components.StudioLayoutPolicy.compactNavigation(maxWidth.value,androidx.compose.ui.platform.LocalDensity.current.fontScale)
                     Row(Modifier.fillMaxWidth().selectableGroup().padding(3.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(2.dp)){
                         destinations.forEach{dest->
                             val glyph=when(dest){
@@ -310,9 +313,10 @@ private fun VexoRootApp(vm: StudioViewModel, settings:com.vexo.studio.model.AppS
                                 NavDestination.SETTINGS->Icons.Outlined.Settings
                             }
                             Box(Modifier.weight(1f),contentAlignment=Alignment.Center){
-                                StudioNavItem(dest.label,glyph,uiState.navDestination==dest){vm.navigateTo(dest)}
+                                StudioNavItem(dest.label,glyph,uiState.navDestination==dest,compactNav){vm.navigateTo(dest)}
                             }
                         }
+                    }
                     }
                 }
                 }
@@ -428,12 +432,12 @@ private fun VexoRootApp(vm: StudioViewModel, settings:com.vexo.studio.model.AppS
 }
 
 @Composable
-private fun StudioNavItem(label:String,glyph:ImageVector,active:Boolean,onClick:()->Unit){
+private fun StudioNavItem(label:String,glyph:ImageVector,active:Boolean,compact:Boolean,onClick:()->Unit){
     val p=LocalVexoPalette.current
     val fill by animateColorAsState(if(active)p.accent else Color.Transparent,label="nav selection")
     Column(Modifier.fillMaxWidth().height(48.dp).clip(p.navShape).background(fill,p.navShape).semantics{contentDescription=label}.selectable(selected=active,role=Role.Tab,onClick=onClick),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.Center){
         Icon(glyph,null,tint=if(active)p.accentOn else p.textSecondary,modifier=Modifier.size(21.dp))
-        Text(label,style=MaterialTheme.typography.labelSmall,color=if(active)p.accentOn else p.textSecondary,maxLines=1,overflow=TextOverflow.Ellipsis)
+        if(!compact||active)Text(label,style=MaterialTheme.typography.labelSmall,color=if(active)p.accentOn else p.textSecondary,maxLines=1,overflow=TextOverflow.Ellipsis)
     }
 }
 

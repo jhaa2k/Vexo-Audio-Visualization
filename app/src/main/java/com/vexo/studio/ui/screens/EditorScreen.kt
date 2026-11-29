@@ -156,8 +156,9 @@ fun EditorScreen(
 ) {
     val palette = LocalVexoPalette.current
     val configuration = LocalConfiguration.current
-    val isLandscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE || configuration.screenWidthDp >= 720
-    val previewShare = settings.previewShare.takeIf{it.isFinite()}?.coerceIn(0.30f, 0.65f)?:.41f
+    val isLandscape=StudioLayoutPolicy.splitWorkspace(configuration.screenWidthDp.toFloat(),configuration.orientation==Configuration.ORIENTATION_LANDSCAPE)
+    val requestedShare=settings.previewShare.takeIf{it.isFinite()}?.coerceIn(.30f,.65f)?:.41f
+    val previewShare=if(isLandscape)StudioLayoutPolicy.splitPreviewShare(configuration.screenWidthDp.toFloat(),requestedShare)else requestedShare
 
     if (uiState.isFullscreenPreview) {
         var landscapePreview by rememberSaveable { mutableStateOf(false) }
@@ -306,12 +307,15 @@ private fun PreviewBlock(
     Column(modifier=modifier.clipToBounds()){
         BoxWithConstraints(Modifier.fillMaxWidth().background(palette.glassPanel)){
             val compact=StudioLayoutPolicy.compactToolbar(maxWidth.value)
+            val overflowHistory=StudioLayoutPolicy.overflowHistory(maxWidth.value)
             var ratios by remember{mutableStateOf(false)}
             var more by remember{mutableStateOf(false)}
             val selectedPreview=uiState.previewSelectedComposition&&uiState.selectedCompositionIndex!=0
             Row(Modifier.fillMaxWidth().padding(horizontal=2.dp),verticalAlignment=Alignment.CenterVertically){
-                IconButton(onClick=vm::undo,enabled=uiState.canUndo,modifier=Modifier.size(40.dp)){Icon(Icons.Outlined.Undo,"Undo",modifier=Modifier.size(18.dp),tint=if(uiState.canUndo)palette.textPrimary else palette.border)}
-                IconButton(onClick=vm::redo,enabled=uiState.canRedo,modifier=Modifier.size(40.dp)){Icon(Icons.Outlined.Redo,"Redo",modifier=Modifier.size(18.dp),tint=if(uiState.canRedo)palette.textPrimary else palette.border)}
+                if(!overflowHistory){
+                    IconButton(onClick=vm::undo,enabled=uiState.canUndo,modifier=Modifier.size(40.dp)){Icon(Icons.Outlined.Undo,"Undo",modifier=Modifier.size(18.dp),tint=if(uiState.canUndo)palette.textPrimary else palette.border)}
+                    IconButton(onClick=vm::redo,enabled=uiState.canRedo,modifier=Modifier.size(40.dp)){Icon(Icons.Outlined.Redo,"Redo",modifier=Modifier.size(18.dp),tint=if(uiState.canRedo)palette.textPrimary else palette.border)}
+                }
                 Box(Modifier.weight(1f)){
                     Row(Modifier.fillMaxWidth().clip(palette.buttonShape).background(palette.panelElevated).clickable{ratios=true}.padding(horizontal=6.dp,vertical=10.dp),verticalAlignment=Alignment.CenterVertically){
                         Text(uiState.project.canvas.aspectRatio.label,style=MaterialTheme.typography.labelSmall,color=palette.accent,maxLines=1,overflow=TextOverflow.Ellipsis,modifier=Modifier.weight(1f))
@@ -332,6 +336,10 @@ private fun PreviewBlock(
                     Box{
                         IconButton(onClick={more=true},modifier=Modifier.size(40.dp)){Icon(Icons.Default.MoreVert,"Preview actions",tint=palette.textSecondary)}
                         DropdownMenu(expanded=more,onDismissRequest={more=false}){
+                            if(overflowHistory){
+                                DropdownMenuItem(enabled=uiState.canUndo,text={Text("Undo")},onClick={vm.undo();more=false})
+                                DropdownMenuItem(enabled=uiState.canRedo,text={Text("Redo")},onClick={vm.redo();more=false})
+                            }
                             DropdownMenuItem(enabled=uiState.selectedCompositionIndex!=0,text={Text(if(selectedPreview)"Preview final composition" else "Preview selected composition")},onClick={vm.toggleCompositionPreview();more=false})
                             DropdownMenuItem(text={Text(if(uiState.project.canvas.showSafeAreaGuides)"Hide safe area" else "Show safe area")},onClick={vm.toggleSafeAreaGuides();more=false})
                             DropdownMenuItem(text={Text("Reset preview zoom")},onClick={vm.resetPreviewCamera();more=false})
@@ -358,7 +366,7 @@ fun CompactTransportBar(
 ) {
     val palette=LocalVexoPalette.current
     val maxDur=playback.durationMs.coerceAtLeast(1L).toFloat()
-    var scrub by remember(playback.currentIndex){mutableStateOf<Float?>(null)}
+    var scrub by remember(playback.queue.getOrNull(playback.currentIndex)?.id){mutableStateOf<Float?>(null)}
     val pos=(scrub?:playback.positionMs.toFloat()).coerceIn(0f,maxDur)
     val enabled=playback.durationMs>0
     val seek by rememberUpdatedState(onSeek)
@@ -408,7 +416,7 @@ private fun StudioWorkspacePanel(
             StudioTab.entries.forEach{tab->
                 val selected=uiState.studioTab==tab
                 val icon=when(tab){StudioTab.LAYERS->Icons.Outlined.Layers;StudioTab.PROPERTIES->Icons.Outlined.Tune;StudioTab.ASSETS->Icons.Outlined.Image;StudioTab.PRESETS->Icons.Outlined.Dashboard}
-                Row(Modifier.weight(1f).height(42.dp).clip(palette.buttonShape).background(if(selected)palette.accent else palette.glassElevated,palette.buttonShape).selectable(selected=selected,role=Role.Tab,onClick={vm.selectStudioTab(tab)}),horizontalArrangement=Arrangement.Center,verticalAlignment=Alignment.CenterVertically){
+                Row(Modifier.weight(if(selected)1.65f else 1f).height(44.dp).clip(palette.buttonShape).background(if(selected)palette.accent else palette.glassElevated,palette.buttonShape).selectable(selected=selected,role=Role.Tab,onClick={vm.selectStudioTab(tab)}),horizontalArrangement=Arrangement.Center,verticalAlignment=Alignment.CenterVertically){
                     Icon(icon,tab.label,tint=if(selected)palette.accentOn else palette.textSecondary,modifier=Modifier.size(16.dp))
                     if(selected)Text(tab.label,style=MaterialTheme.typography.labelSmall,color=palette.accentOn,maxLines=1,overflow=TextOverflow.Ellipsis,modifier=Modifier.padding(start=3.dp))
                 }
