@@ -2,6 +2,9 @@ package com.vexo.studio
 
 import android.opengl.EGL14
 import android.opengl.EGLConfig
+import android.opengl.GLES20
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.vexo.studio.engine.gl.GlShaderProgram
 import com.vexo.studio.engine.gl.VexoShaders
@@ -34,7 +37,7 @@ class ShaderSmokeDeviceTest{
             assertTrue(EGL14.eglMakeCurrent(display,surface,surface,context))
             val cases=listOf(
                 Triple(VexoShaders.TEXTURE_VERTEX,VexoShaders.IMAGE_FRAGMENT,listOf("uMaskControls","uMaskViewport")),
-                Triple(VexoShaders.TEXTURE_VERTEX,VexoShaders.BLUR_FRAGMENT,listOf("uBloomExtraction","uBloom")),
+                Triple(VexoShaders.TEXTURE_VERTEX,VexoShaders.BLUR_FRAGMENT,listOf("uBloomExtraction","uBloom","uBlurEdgeMode")),
                 Triple(VexoShaders.TEXTURE_VERTEX,VexoShaders.MOTION_FRAGMENT,listOf("uMotionPivot","uSampleCount","uExposureMode","uEdgeMode")),
                 Triple(VexoShaders.TEXTURE_VERTEX,VexoShaders.RGB_SPLIT_FRAGMENT,listOf("uChannelDisplacement","uEdgeMode","uMix")),
                 Triple(VexoShaders.TEXTURE_VERTEX,VexoShaders.MIRROR_FRAGMENT,listOf("uRepeat","uFlip")),
@@ -48,6 +51,7 @@ class ShaderSmokeDeviceTest{
                     for(name in uniforms)assertTrue("Missing active uniform: $name",program.uniform(name)>=0)
                 }finally{program.release()}
             }
+            verifyBlurPixels()
         }finally{
             EGL14.eglMakeCurrent(display,EGL14.EGL_NO_SURFACE,EGL14.EGL_NO_SURFACE,EGL14.EGL_NO_CONTEXT)
             if(surface!=EGL14.EGL_NO_SURFACE)EGL14.eglDestroySurface(display,surface)
@@ -56,4 +60,77 @@ class ShaderSmokeDeviceTest{
             EGL14.eglReleaseThread()
         }
     }
+    /** Read actual RGBA pixels from the GLES driver, not an approximate CPU implementation. */
+    private fun verifyBlurPixels(){
+        val size=32
+        val program=GlShaderProgram(VexoShaders.TEXTURE_VERTEX,VexoShaders.BLUR_FRAGMENT)
+        val ids=IntArray(1)
+        GLES20.glGenTextures(1,ids,0)
+        val tex=ids[0]
+        fun buffer(vararg v:Float)=ByteBuffer.allocateDirect(v.size*4).order(ByteOrder.nativeOrder()).asFloatBuffer().apply{put(v);position(0)}
+        val pos=buffer(-1f,-1f,1f,-1f,-1f,1f,1f,1f)
+        val uv=buffer(0f,0f,1f,0f,0f,1f,1f,1f)
+        try{
+            GLES20.glViewport(0,0,size,size)
+            GLES20.glDisable(GLES20.GL_BLEND)
+            GLES20.glDisable(GLES20.GL_DITHER)
+            program.use()
+            GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
+            GLES20.glBindTexture(GLES20.GL_TEXTURE_2D,tex)
+            GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D,GLES20.GL_TEXTURE_MIN_FILTER,GLES20.GL_NEAREST)
+            GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D,GLES20.GL_TEXTURE_MAG_FILTER,GLES20.GL_NEAREST)
+            GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D,GLES20.GL_TEXTURE_WRAP_S,GLES20.GL_CLAMP_TO_EDGE)
+            GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D,GLES20.GL_TEXTURE_WRAP_T,GLES20.GL_CLAMP_TO_EDGE)
+            fun upload(solid:Boolean){
+                val pixels=ByteBuffer.allocateDirect(size*size*4)
+                for(y in 0 until size)for(x in 0 until size){
+                    val value=if(solid||x==16)255.toByte()else 0.toByte()
+                    repeat(4){pixels.put(value)}
+                }
+                pixels.position(0)
+                GLES20.glTexImage2D(GLES20.GL_TEXTURE_2D,0,GLES20.GL_RGBA,size,size,0,GLES20.GL_RGBA,GLES20.GL_UNSIGNED_BYTE,pixels)
+            }
+            val mvp=FloatArray(16).apply{this[0]=1f;this[5]=1f;this[10]=1f;this[15]=1f}
+            GLES20.glUniformMatrix4fv(program.uniform("uMvp"),1,false,mvp,0)
+            GLES20.glUniform1i(program.uniform("uTex"),0)
+            GLES20.glUniform2f(program.uniform("uDirection"),1f/size,0f)
+            GLES20.glUniform1i(program.uniform("uFilterMode"),0)
+            GLES20.glUniform2f(program.uniform("uBloom"),0f,.1f)
+            val p=program.attrib("aPos");val u=program.attrib("aUv")
+            GLES20.glEnableVertexAttribArray(p);GLES20.glEnableVertexAttribArray(u)
+            GLES20.glVertexAttribPointer(p,2,GLES20.GL_FLOAT,false,0,pos)
+            GLES20.glVertexAttribPointer(u,2,GLES20.GL_FLOAT,false,0,uv)
+            fun draw(radius:Float,edge:Int){
+                GLES20.glUniform1f(program.uniform("uRadius"),radius)
+                GLES20.glUniform1i(program.uniform("uBlurEdgeMode"),edge)
+                GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP,0,4)
+                assertEquals(GLES20.GL_NO_ERROR,GLES20.glGetError())
+            }
+            fun red(x:Int):Int{
+                val pixels=ByteBuffer.allocateDirect(4)
+                GLES20.glReadPixels(x,16,1,1,GLES20.GL_RGBA,GLES20.GL_UNSIGNED_BYTE,pixels)
+                return pixels.get(0).toInt() and 255
+            }
+            upload(false)
+            draw(0f,0)
+            assertTrue("Zero radius preserves source",red(16)>=250&&red(15)<=2)
+            draw(3f,0)
+            val center=red(16);val left=red(15);val right=red(17)
+            assertTrue("Gaussian spreads impulse",center in 1..249&&left>0&&right>0)
+            assertTrue("Gaussian is symmetric",kotlin.math.abs(left-right)<=3)
+            upload(true)
+            draw(3f,2)
+            assertTrue("Clamp retains white at edge",red(0)>=250)
+            draw(3f,1)
+            assertTrue("Transparent edge loses coverage",red(0) in 1..240)
+            assertTrue("Interior retains white",red(16)>=250)
+            draw(3f,3)
+            assertTrue("Mirror retains white",red(0)>=250)
+            GLES20.glDisableVertexAttribArray(p);GLES20.glDisableVertexAttribArray(u)
+        }finally{
+            GLES20.glDeleteTextures(1,ids,0)
+            program.release()
+        }
+    }
+
 }

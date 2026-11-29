@@ -686,7 +686,8 @@ sealed interface LayerConfig {
         val maskStrength: Float = 1f,
         val maskContrast: Float = 1f,
         val maskOriginalContent: Boolean = false,
-        val maskScreenSpace: Boolean = false
+        val maskScreenSpace: Boolean = false,
+        val blurEdgeMode:EffectEdgeMode=EffectEdgeMode.AUTO
     ) : LayerConfig
 
     @Serializable

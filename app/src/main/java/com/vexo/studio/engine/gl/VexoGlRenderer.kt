@@ -93,7 +93,7 @@ class VexoGlRenderer(
     private var motionShader: GlShaderProgram? = null
     private val previousMotion=mutableMapOf<String,com.vexo.studio.engine.scene.MotionPose>()
     private val measureFilter=com.vexo.studio.engine.scene.ReactiveMeasureFilter()
-    private data class MotionHistoryKey(val target:Int,val source:com.vexo.studio.model.MotionSource,val relative:Boolean,val rotationZoom:Boolean)
+    private data class MotionHistoryKey(val target:Int,val source:com.vexo.studio.model.MotionSource,val relative:Boolean,val rotationZoom:Boolean,val exposure:com.vexo.studio.model.MotionExposure,val quality:com.vexo.studio.model.MotionSampleQuality,val edges:com.vexo.studio.model.EffectEdgeMode)
     private val previousMotionTarget=mutableMapOf<String,MotionHistoryKey>()
     private var particleUv = allocFloatBuffer(12)
     private val fonts = mutableMapOf<String,Typeface>()
@@ -1062,7 +1062,7 @@ class VexoGlRenderer(
     private fun filterTexture(source:Int,sourceW:Int,sourceH:Int,sourceIsFbo:Boolean,targetW:Int,targetH:Int,
         sigma:Float,angleDeg:Float,cross:Float,quality:com.vexo.studio.model.BlurQuality,
         mode:Int=0,radialStrength:Float=0f,centerX:Float=.5f,centerY:Float=.5f,
-        threshold:Float=0f,knee:Float=.1f,prefix:String,bloomExtraction:Int=0):Int{
+        threshold:Float=0f,knee:Float=.1f,prefix:String,bloomExtraction:Int=0,blurEdgeMode:Int=0):Int{
         val shader=checkNotNull(blurShader){"Blur shader unavailable"}
         val plan=com.vexo.studio.engine.scene.SmoothBlurPlan.create(sourceW,sourceH,targetW,targetH,sigma,cross,quality,mode!=0)
         // Release only unused targets, including obsolete second-axis buffers.
@@ -1098,6 +1098,7 @@ class VexoGlRenderer(
             GLES20.glUniform1f(shader.uniform("uAspect"),fbo.width.toFloat()/fbo.height)
             GLES20.glUniform2f(shader.uniform("uBloom"),if(first)threshold.coerceIn(0f,1f)else 0f,knee.coerceIn(0f,.5f))
             GLES20.glUniform1i(shader.uniform("uBloomExtraction"),bloomExtraction)
+            GLES20.glUniform1i(shader.uniform("uBlurEdgeMode"),blurEdgeMode)
             drawTexturedQuad(shader,0f,0f,fbo.width.toFloat(),fbo.height.toFloat(),flipV=flip)
             tex=fbo.textureId;iw=fbo.width;ih=fbo.height;flip=true;first=false
         }
@@ -1146,7 +1147,7 @@ class VexoGlRenderer(
         val sigma=radius*1.65f*minOf(w,h)/720f
         val filteredTex=if(hasGlow&&intensity>0f&&((if(radial)radialStrength else sigma)>.001f||threshold>0f)){
             filterTexture(srcTex,w,h,true,w,h,sigma,finite(cfg.blurAngleDeg,0f,-360f,360f),finite(cfg.blurCrossAxis,1f,0f,2f),cfg.blurQuality,
-                cfg.filterMode.ordinal,radialStrength,finite(cfg.radialCenterX,.5f,0f,1f),finite(cfg.radialCenterY,.5f,0f,1f),threshold,finite(cfg.bloomKnee,.1f,0f,.5f),"blur_scene",cfg.bloomExtraction.ordinal)
+                cfg.filterMode.ordinal,radialStrength,finite(cfg.radialCenterX,.5f,0f,1f),finite(cfg.radialCenterY,.5f,0f,1f),threshold,finite(cfg.bloomKnee,.1f,0f,.5f),"blur_scene",cfg.bloomExtraction.ordinal,cfg.blurEdgeMode.ordinal)
         }else {
             fboPool.releaseByPrefix("blur_scene_")
             srcTex
@@ -1320,7 +1321,7 @@ class VexoGlRenderer(
         GLES20.glUniform1i(img.uniform("uColorKeyEnabled"), 0)
         GLES20.glUniform1f(img.uniform("uSaturation"), 1f)
         GLES20.glUniform4f(img.uniform("uTint"), 1f, 1f, 1f, 1f)
-        val motionKey=MotionHistoryKey(cfg.targetCompositionIndex,cfg.motionSource,cfg.relativeMotionMode,cfg.includeRotationAndZoom)
+        val motionKey=MotionHistoryKey(cfg.targetCompositionIndex,cfg.motionSource,cfg.relativeMotionMode,cfg.includeRotationAndZoom,cfg.exposureMode,cfg.sampleQuality,cfg.edgeMode)
         val previousTarget = previousMotionTarget.put(layerId,motionKey)
         val firstFrame = previousTarget != motionKey || !previousMotion.containsKey(layerId)
         if(firstFrame) clearBackground(0x00000000)

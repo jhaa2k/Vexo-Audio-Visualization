@@ -3,7 +3,7 @@ import com.vexo.studio.model.*
 enum class BlurStyle(val label:String){
     SOFT_FOCUS("SOFT FOCUS"), NEON_BLOOM("NEON BLOOM"), DREAM_HAZE("DREAM HAZE"), LIGHT_STREAK("LIGHT STREAK"), ZOOM_RUSH("ZOOM RUSH"), CHROMATIC_HALO("CHROMATIC HALO"), AURORA_GLOW("AURORA GLOW"), ANAMORPHIC_FLARE("ANAMORPHIC FLARE"), SPIN_VORTEX("SPIN VORTEX");
     fun apply(c:LayerConfig.BlurEffect):LayerConfig.BlurEffect{
-        val b=EffectPropertyTools.resetGlow(c).copy(filterMode=BlurFilterMode.GAUSSIAN,blurQuality=BlurQuality.HIGH,blurAngleDeg=0f,blurCrossAxis=1f,radialStrength=.12f,radialCenterX=.5f,radialCenterY=.5f,bloomThreshold=0f,bloomKnee=.1f,bloomIntensity=1f,bloomExtraction=BloomExtraction.LUMINANCE,layer1Scale=1f,layer1ColorArgb=0xFFFFFFFF.toInt(),layer2Scale=0f,layer3Scale=0f,showUnblurredContent=false,showUnblurredContentUnder=false,glowBlendMode=BlendMode.PRE_MUL_ALPHA)
+        val b=EffectPropertyTools.resetGlow(c).copy(filterMode=BlurFilterMode.GAUSSIAN,blurQuality=BlurQuality.HIGH,blurEdgeMode=EffectEdgeMode.AUTO,blurAngleDeg=0f,blurCrossAxis=1f,radialStrength=.12f,radialCenterX=.5f,radialCenterY=.5f,bloomThreshold=0f,bloomKnee=.1f,bloomIntensity=1f,bloomExtraction=BloomExtraction.LUMINANCE,layer1Scale=1f,layer1ColorArgb=0xFFFFFFFF.toInt(),layer2Scale=0f,layer3Scale=0f,showUnblurredContent=false,showUnblurredContentUnder=false,glowBlendMode=BlendMode.PRE_MUL_ALPHA)
         return when(this){
             SOFT_FOCUS->b.copy(blurRadius=4f,blurMultiplier=3f)
             NEON_BLOOM->b.copy(blurRadius=5f,blurMultiplier=3.5f,bloomThreshold=.38f,bloomExtraction=BloomExtraction.MAX_CHANNEL,bloomIntensity=1.8f,showUnblurredContentUnder=true,glowBlendMode=BlendMode.ADD)
