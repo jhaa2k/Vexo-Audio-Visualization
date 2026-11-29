@@ -1250,6 +1250,7 @@ private fun PropertiesTab(
             is LayerConfig.Particles -> {
                 ExpandableSectionHeader("Creative emitter",expandedSections["emitter"]==true,{toggleAccordion(expandedSections,"emitter")}){
                     StudioChipSelector("Emitter",com.vexo.studio.model.ParticleEmitter.entries,cfg.emitter,{it.name}){v->vm.updateLayer(layer.common.id){l->l.copy(config=(l.config as LayerConfig.Particles).copy(emitter=v))}}
+                    if(cfg.emitter!=com.vexo.studio.model.ParticleEmitter.LEGACY)StudioSlider("Emitter Rotation",cfg.emitterAngle,-180f,180f,0f,"°",1f,onValueChange={v->beginDrag();vm.updateLayer(layer.common.id,false){it.copy(config=(it.config as LayerConfig.Particles).copy(emitterAngle=v))}},onCommit=::endDrag)
                     StudioSlider("Emitter X",cfg.emitterX,0.0f,1.0f,0.5f,"",0.01f,onValueChange={v->beginDrag();vm.updateLayer(layer.common.id,false){l->l.copy(config=(l.config as LayerConfig.Particles).copy(emitterX=v))}},onCommit=::endDrag)
                     StudioSlider("Emitter Y",cfg.emitterY,0.0f,1.0f,0.5f,"",0.01f,onValueChange={v->beginDrag();vm.updateLayer(layer.common.id,false){l->l.copy(config=(l.config as LayerConfig.Particles).copy(emitterY=v))}},onCommit=::endDrag)
                     StudioSlider("Emitter width",cfg.emitterWidth,0.0f,2.0f,1.0f,"",0.01f,onValueChange={v->beginDrag();vm.updateLayer(layer.common.id,false){l->l.copy(config=(l.config as LayerConfig.Particles).copy(emitterWidth=v))}},onCommit=::endDrag)
@@ -1265,6 +1266,12 @@ private fun PropertiesTab(
                     StudioSlider("Reactive emission",cfg.reactiveEmission,0f,5f,0f,"x",.05f,onValueChange={v->beginDrag();vm.updateLayer(layer.common.id,false){l->l.copy(config=(l.config as LayerConfig.Particles).copy(reactiveEmission=v))}},onCommit=::endDrag)
                 }
                 ExpandableSectionHeader("Particle forces",expandedSections["particle_forces"]==true,{toggleAccordion(expandedSections,"particle_forces")}){
+                    Text("MOTION PRESETS",style=MaterialTheme.typography.labelSmall)
+                    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())){
+                        com.vexo.studio.engine.scene.ParticleMotionStyle.entries.forEach{style->
+                            TextButton(onClick={vm.updateLayer(layer.common.id){it.copy(config=style.apply(it.config as LayerConfig.Particles))}}){Text(style.label)}
+                        }
+                    }
                     StudioSlider("Turbulence",cfg.turbulence,0f,3f,0f,"",.05f,onValueChange={v->beginDrag();vm.updateLayer(layer.common.id,false){l->l.copy(config=(l.config as LayerConfig.Particles).copy(turbulence=v))}},onCommit=::endDrag)
                     StudioSlider("Attract / repel",cfg.centerForce,-3f,3f,0f,"",.05f,onValueChange={v->beginDrag();vm.updateLayer(layer.common.id,false){l->l.copy(config=(l.config as LayerConfig.Particles).copy(centerForce=v))}},onCommit=::endDrag)
                 }
@@ -1316,6 +1323,10 @@ private fun PropertiesTab(
                     }, onCommit = ::endDrag)
                 }
                 ExpandableSectionHeader("Size & fading", expandedSections["Particles_Sizefading"] == true, { toggleAccordion(expandedSections, "Particles_Sizefading") }) {
+                    Text("Audio-reactive size and opacity use the Burst provider and source selected under Creative emitter.",style=MaterialTheme.typography.labelSmall,color=palette.textSecondary)
+                    StudioSlider("Reactive Size",cfg.reactiveSize,-1f,3f,0f,"x",.05f,onValueChange={v->beginDrag();vm.updateLayer(layer.common.id,false){it.copy(config=(it.config as LayerConfig.Particles).copy(reactiveSize=v))}},onCommit=::endDrag)
+                    StudioSlider("Reactive Opacity",cfg.reactiveOpacity,-1f,1f,0f,"",.01f,onValueChange={v->beginDrag();vm.updateLayer(layer.common.id,false){it.copy(config=(it.config as LayerConfig.Particles).copy(reactiveOpacity=v))}},onCommit=::endDrag)
+                    TextButton(onClick={vm.updateLayer(layer.common.id){it.copy(config=com.vexo.studio.engine.scene.ParticleCreativeTools.resetReactivity(it.config as LayerConfig.Particles))}}){Text("RESET SIZE & OPACITY RESPONSE")}
                     StudioSlider("Fade-in Size",cfg.fadeInSize,0f,20f,3f,"",.1f,onValueChange={v->beginDrag();vm.updateLayer(layer.common.id,false){it.copy(config=(it.config as LayerConfig.Particles).copy(fadeInSize=v))}},onCommit=::endDrag)
                     StudioSlider("Start Size", cfg.startSize, 0f, 20f, 2f, "", 0.1f, onValueChange = { v ->
                         beginDrag(); vm.updateLayer(layer.common.id, false) { it.copy(config = (it.config as LayerConfig.Particles).copy(startSize = v)) }
@@ -1364,6 +1375,8 @@ private fun PropertiesTab(
                     MeasureBindingControls("Overall Speed",cfg.measureOverallSpeed,uiState.project.audioProviders.map{it.index},::beginDrag,::endDrag){v,undo->vm.updateLayer(layer.common.id,undo){it.copy(config=(it.config as LayerConfig.Particles).copy(measureOverallSpeed=v))}}
                 }
                 ExpandableSectionHeader("Colors", expandedSections["Particles_Colors"] == true, { toggleAccordion(expandedSections, "Particles_Colors") }) {
+                    StudioChipSelector("Particle Color Mode",com.vexo.studio.model.ParticleColorMode.entries,cfg.colorMode,{it.name.replace('_',' ')}){v->vm.updateLayer(layer.common.id){it.copy(config=(it.config as LayerConfig.Particles).copy(colorMode=v))}}
+                    if(cfg.colorMode==com.vexo.studio.model.ParticleColorMode.RAINBOW)Text("Rainbow uses per-particle hues. Tint and lifetime alpha still apply.",style=MaterialTheme.typography.labelSmall,color=palette.textSecondary)
                     StudioColorPickerRow("Particle Tint",cfg.colorArgb){v->vm.updateLayer(layer.common.id){it.copy(config=(it.config as LayerConfig.Particles).copy(colorArgb=v))}}
                     StudioColorPickerRow("Color From", cfg.colorFromArgb) { col ->
                         vm.updateLayer(layer.common.id) { it.copy(config = (it.config as LayerConfig.Particles).copy(colorFromArgb = col)) }

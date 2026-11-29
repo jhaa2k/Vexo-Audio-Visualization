@@ -593,7 +593,11 @@ sealed interface LayerConfig {
         val sizeAspectRatio: Float = 1f,
         val particleShape: ParticleShape = ParticleShape.TEXTURE,
         val randomRotation: Boolean = false,
-        val spinDegreesPerSecond: Float = 0f
+        val spinDegreesPerSecond: Float = 0f,
+        val colorMode: ParticleColorMode = ParticleColorMode.LIFETIME,
+        val reactiveSize: Float = 0f,
+        val reactiveOpacity: Float = 0f,
+        val emitterAngle: Float = 0f
     ) : LayerConfig
 
     @Serializable
@@ -1195,7 +1199,8 @@ data class CreativeImageConfig(
     FLOWER("Flower"),
     SNOWFLAKE("Snowflake")
 }
-@Serializable enum class ParticleEmitter { LEGACY, POINT, LINE, BOX, RING, DISC }
+@Serializable enum class ParticleEmitter { LEGACY, POINT, LINE, BOX, RING, DISC, BOX_EDGE, SPIRAL, STAR, HEART, FIGURE_EIGHT }
+@Serializable enum class ParticleColorMode { LIFETIME, RANDOM_GRADIENT, RAINBOW }
 @Serializable enum class TextMotion { NONE, FADE, SLIDE, PULSE, REVEAL, BEAT_SCALE }
 
 @Serializable enum class ProceduralPattern { NONE, GRID, CHECKER, RINGS, PLASMA, STARFIELD }

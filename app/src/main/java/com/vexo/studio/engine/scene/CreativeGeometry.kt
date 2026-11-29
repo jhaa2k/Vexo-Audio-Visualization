@@ -42,16 +42,27 @@ object CreativeGeometry {
         val p=vertex(i);val b=vertex(i+1)
         return Point(p.x+(b.x-p.x)*t,p.y+(b.y-p.y)*t)
     }
-    fun emitter(kind:ParticleEmitter,u:Float,v:Float,cx:Float,cy:Float,w:Float,h:Float):Point {
+    fun emitter(kind:ParticleEmitter,u:Float,v:Float,cx:Float,cy:Float,w:Float,h:Float,angle:Float=0f):Point {
         val a=u*2f*PI.toFloat()
         val r=if(kind==ParticleEmitter.DISC)sqrt(v.coerceIn(0f,1f)) else 1f
         val (x,y)=when(kind){
             ParticleEmitter.POINT->0f to 0f
             ParticleEmitter.LINE->(u-.5f) to 0f
             ParticleEmitter.RING,ParticleEmitter.DISC->(cos(a)*r*.5f) to (sin(a)*r*.5f)
+            ParticleEmitter.BOX_EDGE->{
+                val q=u.coerceIn(0f,.999999f)*4f
+                val t=q%1f-.5f
+                when(q.toInt()){0->t to -.5f;1->.5f to t;2->-t to .5f;else->-.5f to -t}
+            }
+            ParticleEmitter.SPIRAL->{val b=a*3f;val d=.5f*u;cos(b)*d to sin(b)*d}
+            ParticleEmitter.STAR->{val p=polygon(u,0f,0f,.5f,5,true,.5f);p.x to p.y}
+            ParticleEmitter.HEART->(.5f*sin(a).pow(3)) to (-.5f*(13*cos(a)-5*cos(2*a)-2*cos(3*a)-cos(4*a))/17f)
+            ParticleEmitter.FIGURE_EIGHT->(.5f*sin(a)) to (.5f*sin(2*a))
             else->(u-.5f) to (v-.5f)
         }
-        return Point(cx+x*w,cy+y*h)
+        val rotation=(angle.takeIf{it.isFinite()}?:0f)*PI.toFloat()/180f
+        val px=x*w;val py=y*h
+        return Point(cx+px*cos(rotation)-py*sin(rotation),cy+px*sin(rotation)+py*cos(rotation))
     }
     fun animationProgress(timeMs:Long,delay:Float,duration:Float,loop:Boolean):Float{
         val elapsed=timeMs/1000.0-delay

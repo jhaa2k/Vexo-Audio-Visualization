@@ -1054,7 +1054,7 @@ class VexoGlRenderer(
         val shapeMode=cfg.particleShape!=com.vexo.studio.model.ParticleShape.TEXTURE
         for(i in 0 until count){
             val spriteUv=if(shapeMode)ParticleShapeAtlas.uv[com.vexo.studio.engine.scene.ParticleShapeSelection.index(cfg.particleShape,sim.outPhase[i])]else particleSpriteUv
-            val col=MeasureEvaluator.blendArgb(cfg.colorFromArgb,cfg.colorToArgb,sim.outProgress[i])
+            val col=com.vexo.studio.engine.scene.ParticleCreativeTools.color(cfg,sim.outProgress[i],sim.outPhase[i])
             val r=((col ushr 16) and 255)/255f*((cfg.colorArgb ushr 16) and 255)/255f
             val green=((col ushr 8) and 255)/255f*((cfg.colorArgb ushr 8) and 255)/255f
             val b=(col and 255)/255f*(cfg.colorArgb and 255)/255f

@@ -11,7 +11,7 @@ internal object InspectorSearch {
         "Path & geometry" to "Polygon Sides Path Angle Path Shape Circular Path Gap circle Radius Polygon Sides Path Angle Path Shape Circular Path Gap circleRadius",
         "Primary segment" to "Bar Height Multiplier Fixed Height Segment Style Mirror Symmetry Flip Input Alternating Dir Bar Width Mode Bar Count (0 = Provider) Bar Spacing Roundness Spectrum Softness Peak Hold Markers bar Width height Scale min Height Scale max Height Scale Bar Height Multiplier Fixed Height Segment Style Mirror Symmetry Flip Input Bar Width Mode Alternating Dir Bar Count (0 = Provider) Bar Spacing Roundness Spectrum Softness Peak Hold Markers barWidth heightScale minHeightScale maxHeightScale",
         "Secondary segment" to "Secondary Creative Style Secondary Segment Segment 2 Width Segment 2 Height Segment 2 Fixed Height Segment 2 Mirror Segment 2 Width Mode Segment 2 Alternating Direction Inherit Primary Direction Segment 2 Color From Segment 2 Color To Secondary Segment Secondary Creative Style Segment 2 Width Segment 2 Height Segment 2 Fixed Height Segment 2 Stroke Width Segment 2 Stroke Color Segment 2 Fill Opacity Segment 2 Mirror Segment 2 Width Mode Segment 2 Alternating Direction Segment 2 Color From Segment 2 Color To",
-        "Colors" to "Gradient Offset Color From Color To Particle Tint Gradient Offset Color From Color To Particle Tint",
+        "Colors" to "Gradient Offset Color From Color To Particle Tint Gradient Offset Color From Color To Particle Tint Particle Color Mode Random Gradient Rainbow Lifetime",
         "Audio response" to "Audio Provider Accumulated Delay Reaction Delay Audio Provider Accumulated Delay Reaction Delay",
         "Procedural backgrounds" to "Pattern Pattern dark Pattern light Density Intensity Motion speed Pattern Pattern dark Pattern light Density Intensity Motion speed",
         "Feathered aperture" to "Mask shape Invert Size Feather Center X Center Y Mask shape Invert Size Feather Center X Center Y",
@@ -29,10 +29,10 @@ internal object InspectorSearch {
         "Shape motion" to "Radius Star inner radius Spin (degrees/sec) Radius pulse Stroke pulse Radius Star inner radius Spin (degrees/sec) Radius pulse Stroke pulse",
         "Geometry" to "Shape Kind Corner Radius Sides Shape Kind Corner Radius Sides",
         "Fill & stroke" to "Stroke Width Stroke Color Gradient End Fill Color Stroke Width Stroke Color Gradient End Fill Color",
-        "Creative emitter" to "Emitter Emitter X Emitter Y Emitter width Emitter height Direction spread Drag Beat burst count Burst threshold Burst provider Emitter Emitter X Emitter Y Emitter width Emitter height Direction spread Drag Beat burst count Burst threshold Burst provider Burst source Burst cooldown Burst speed Reactive emission",
+        "Creative emitter" to "Emitter Emitter X Emitter Y Emitter width Emitter height Direction spread Drag Beat burst count Burst threshold Burst provider Emitter Emitter X Emitter Y Emitter width Emitter height Direction spread Drag Beat burst count Burst threshold Burst provider Burst source Burst cooldown Burst speed Reactive emission Emitter Rotation box edge spiral star heart figure eight",
         "Emission" to "Spawn Interval Lifetime Spawn Area count Limit Spawn Interval Lifetime Spawn Area countLimit",
         "Motion & forces" to "Speed Random Gravity X Gravity Y Vector Z Side Wave Frequency Side Wave Magnitude Side Wave Frequency Random Side Wave Magnitude Random Random Vector Vector Relative To Center Force Field speed Vector Angle Speed Random Gravity X Gravity Y Vector Z Side Wave Frequency Side Wave Magnitude Side Wave Frequency Random Side Wave Magnitude Random Random Vector Vector Relative To Center Force Field speed Vector Angle",
-        "Size & fading" to "Fade-in Size Start Size End Size Random End Size Size Aspect Ratio Fade In / Out Particle Scale Fade-in Size Start Size End Size Random End Size Size Aspect Ratio Fade In / Out Particle Scale",
+        "Size & fading" to "Fade-in Size Start Size End Size Random End Size Size Aspect Ratio Fade In / Out Particle Scale Fade-in Size Start Size End Size Random End Size Size Aspect Ratio Fade In / Out Particle Scale Reactive Size Reactive Opacity Reset Size Opacity Response",
         "Perspective" to "Perspective Depth (0 = 2D) Perspective FOV Near Camera Fade Perspective Depth (0 = 2D) Perspective FOV Near Camera Fade",
         "Particle shapes & rotation" to "Particle Shape Random Mix Texture Circle Ring Square Rounded Square Diamond Triangle Pentagon Hexagon Star Heart Cross Crescent Lightning Sparkle Flower Snowflake Random Rotation Spin Speed Reset Shapes Rotation",
         "Texture, mirrors & trails" to "IMPORT PARTICLE TEXTURE Sprite Mirror X Mirror Y Velocity Angle Trail Length Random Seed Overall Speed IMPORT PARTICLE TEXTURE Sprite Mirror X Mirror Y Velocity Angle Trail Length Random Seed Overall Speed",
@@ -53,7 +53,7 @@ internal object InspectorSearch {
         "Dynamic spectrum" to "Gradient Speed Cycle Gradient Gradient Audio Binding Reactive Source Reactive Stroke Reactive Color Mix Reactive Color",
         "Peak marker detail" to "Peak Hold Markers Peak Shape Peak Width Peak Thickness Peak Offset Peak Color",
         "Wave detail" to "Smooth Wave Joins Curve Tension Double Wave Gap Ribbon Thickness Wave Dash Coverage Wave Dash Count",
-        "Particle forces" to "Turbulence Attract / repel"
+        "Particle forces" to "Turbulence Attract / repel motion presets fountain snow firework orbit confetti inward"
     )
     private fun normalize(s:String)=s.lowercase().replace(Regex("[^a-z0-9]+")," ").trim()
     fun matches(title:String,query:String):Boolean{

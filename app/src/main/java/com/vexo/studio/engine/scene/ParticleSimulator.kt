@@ -177,12 +177,13 @@ class ParticleSimulator(maxPool: Int = 3000) {
             }.coerceIn(0f, 1f)
 
             val size = if(p<fadeTime) cfg.startSize+(cfg.fadeInSize-cfg.startSize)*(p/fadeTime) else cfg.fadeInSize+(cfg.endSize+sizeRand[i]-cfg.fadeInSize)*((p-fadeTime)/(1f-fadeTime))
-            val sz = size * cfg.particleScale * persp * 0.012f
+            val sz = size * cfg.particleScale * persp * 0.012f * ParticleCreativeTools.sizeGain(cfg.reactiveSize,energy)
 
+            if(!sx.isFinite()||!sy.isFinite()||!sz.isFinite()||!alphaEnv.isFinite()||!nearAlpha.isFinite()){active[i]=false;continue}
             outX[currentCount] = sx
             outY[currentCount] = sy
             outSize[currentCount] = sz.coerceIn(0f, 0.25f)
-            outAlpha[currentCount] = alphaEnv*nearAlpha
+            outAlpha[currentCount] = alphaEnv*nearAlpha*ParticleCreativeTools.opacityGain(cfg.reactiveOpacity,energy)
             outProgress[currentCount] = p
             outPhase[currentCount] = phase[i]
             outAge[currentCount] = age[i]
@@ -215,7 +216,7 @@ class ParticleSimulator(maxPool: Int = 3000) {
             }
         }
         if(cfg.emitter!=com.vexo.studio.model.ParticleEmitter.LEGACY){
-            val pos=CreativeGeometry.emitter(cfg.emitter,rng.nextFloat(),rng.nextFloat(),cfg.emitterX,cfg.emitterY,cfg.emitterWidth,cfg.emitterHeight)
+            val pos=CreativeGeometry.emitter(cfg.emitter,rng.nextFloat(),rng.nextFloat(),cfg.emitterX,cfg.emitterY,cfg.emitterWidth,cfg.emitterHeight,cfg.emitterAngle)
             x[i]=pos.x;y[i]=pos.y
         }
         z[i] = (rng.nextFloat() - 0.5f) * 350f
