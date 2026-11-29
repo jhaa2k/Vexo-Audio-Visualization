@@ -720,21 +720,24 @@ private fun PropertiesTab(
     var editTarget by rememberSaveable(uiState.selectedLayerId) { mutableStateOf("LAYER") } // LAYER or PROVIDER
     val expandedSections = remember(uiState.project.id,uiState.selectedLayerId,editTarget) { mutableStateMapOf<String, Boolean>() }
     var propertyQuery by rememberSaveable(uiState.project.id,editTarget){mutableStateOf("")}
-    var undoAnchor by remember(uiState.project.id,uiState.selectedLayerId,editTarget) { mutableStateOf<VexoProject?>(null) }
+    val anchorState=remember(uiState.project.id,uiState.selectedLayerId,uiState.selectedProviderIndex,editTarget){mutableStateOf<VexoProject?>(null)}
 
     fun beginDrag() {
-        if (undoAnchor == null) undoAnchor = uiState.project
+        if(anchorState.value==null)anchorState.value=uiState.project
     }
 
     fun endDrag() {
-        undoAnchor?.let { vm.commitUndoSnapshot(it) }
-        undoAnchor = null
+        val previous=anchorState.value
+        anchorState.value=null
+        previous?.let{vm.commitUndoSnapshot(it)}
     }
 
-    // Capture the anchor state for this specific inspector, not the next selected layer.
-    val anchorState = remember(uiState.project.id,uiState.selectedLayerId,editTarget){mutableStateOf<VexoProject?>(null)}
-    androidx.compose.runtime.SideEffect{anchorState.value=undoAnchor}
-    DisposableEffect(anchorState){onDispose{anchorState.value?.let{vm.commitUndoSnapshot(it)}}}
+    // Share the same anchor with disposal, so a completed drag cannot commit twice.
+    DisposableEffect(anchorState){onDispose{
+        val previous=anchorState.value
+        anchorState.value=null
+        previous?.let{vm.commitUndoSnapshot(it)}
+    }}
     CompositionLocalProvider(LocalInspectorQuery provides propertyQuery){
     Column(
         modifier = Modifier
