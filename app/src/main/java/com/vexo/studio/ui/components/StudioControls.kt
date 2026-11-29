@@ -29,6 +29,8 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.ui.semantics.Role
 import com.vexo.studio.ui.theme.StudioText as Text
 import androidx.compose.material3.TextButton
@@ -128,7 +130,7 @@ fun StudioSlider(
                     .weight(1f)
                     .pointerInput(defaultValue) {
                         detectTapGestures(onDoubleTap = {
-                            currentChange(defaultValue)
+                            currentChange(quantize(defaultValue))
                             currentCommit()
                         })
                     }
@@ -147,8 +149,8 @@ fun StudioSlider(
                         contentDescription = "Help for $label",
                         tint = palette.textSecondary,
                         modifier = Modifier
-                            .size(13.dp)
-                            .clickable { showHelpDialog = true }
+                            .size(24.dp)
+                            .clickable(role=Role.Button) { showHelpDialog = true }
                     )
                 }
             }
@@ -178,7 +180,7 @@ fun StudioSlider(
         Canvas(
             modifier = Modifier
                 .fillMaxWidth()
-                .height((32f * palette.controlScale).dp)
+                .height(StudioLayoutPolicy.sliderTouchHeight(palette.controlScale).dp)
                 .semantics{
                     contentDescription=label
                     progressBarRangeInfo=ProgressBarRangeInfo(clamped,min..max)
@@ -242,7 +244,7 @@ fun StudioSlider(
             },
             dismissButton = {
                 TextButton(onClick = {
-                    onValueChange(defaultValue)
+                    onValueChange(quantize(defaultValue))
                     onCommit()
                     showNumericDialog = false
                 }) { Text("RESET") }
@@ -310,7 +312,8 @@ fun StudioToggleRow(
         Text(
             text = label.uppercase(),
             style = MaterialTheme.typography.labelSmall,
-            color = palette.textSecondary
+            color = palette.textSecondary,
+            modifier=Modifier.weight(1f).padding(end=8.dp)
         )
         Switch(checked=checked,onCheckedChange=null,colors=SwitchDefaults.colors(
             checkedThumbColor=palette.accentOn,checkedTrackColor=palette.accent,checkedBorderColor=palette.accent,
@@ -338,7 +341,7 @@ fun <T> StudioChipSelector(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .horizontalScroll(rememberScrollState()),
+                .horizontalScroll(rememberScrollState()).selectableGroup(),
             horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             options.forEach { opt ->
@@ -347,8 +350,8 @@ fun <T> StudioChipSelector(
                     modifier = Modifier
                         .border(1.dp, if (isSelected) palette.accent else palette.border, palette.buttonShape)
                         .background(if (isSelected) palette.accent else palette.glassPanel, palette.buttonShape)
-                        .clickable { onSelect(opt) }
-                        .padding(horizontal = 10.dp, vertical = 7.dp)
+                        .selectable(selected=isSelected,role=Role.RadioButton,onClick={onSelect(opt)})
+                        .padding(horizontal = 10.dp, vertical = 9.dp)
                 ) {
                     Text(
                         text = optionLabel(opt).uppercase(),

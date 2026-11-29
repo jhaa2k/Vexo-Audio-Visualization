@@ -24,8 +24,8 @@ internal fun DrawScope.drawStudioTrack(p:VexoPalette,fraction:Float,enabled:Bool
     val pad=(9f*scale).dp.toPx().coerceAtMost(size.width/2)
     val y=size.height*.5f
     val width=(size.width-2*pad).coerceAtLeast(0f)
-    val x=pad+width*fraction.coerceIn(0f,1f)
-    val stroke=(4f*scale).dp.toPx()
+    val x=pad+width*(fraction.takeIf{it.isFinite()}?:0f).coerceIn(0f,1f)
+    val stroke=(2.5f*scale).dp.toPx()
     drawLine(p.border,Offset(pad,y),Offset(pad+width,y),stroke,cap=StrokeCap.Round)
     for(i in 1..19){
         val tx=pad+width*i/20f
@@ -38,7 +38,7 @@ internal fun DrawScope.drawStudioTrack(p:VexoPalette,fraction:Float,enabled:Bool
     if(enabled){
         drawLine(p.accent,Offset(pad,y),Offset(x,y),stroke,cap=StrokeCap.Round)
         drawCircle(p.accent.copy(alpha=.22f),(8f*scale).dp.toPx(),Offset(x,y))
-        drawCircle(p.accent,(5f*scale).dp.toPx(),Offset(x,y))
+        drawCircle(p.accent,(6.5f*scale).dp.toPx(),Offset(x,y))
         drawCircle(p.accentOn,(2f*scale).dp.toPx(),Offset(x,y))
     }
 }
@@ -46,15 +46,16 @@ internal fun DrawScope.drawStudioTrack(p:VexoPalette,fraction:Float,enabled:Bool
 internal fun CompactStudioSlider(label:String,value:Float,onChange:(Float)->Unit,modifier:Modifier=Modifier,min:Float=0f,max:Float=1f,step:Float=0f){
     val p=LocalVexoPalette.current
     val change by rememberUpdatedState(onChange)
-    val safe=value.coerceIn(min,max)
+    val safe=SliderValuePolicy.safe(value,min,max,min)
+    val range=(max-min).coerceAtLeast(.0001f)
     fun fromFraction(f:Float):Float{
-        val raw=min+(max-min)*f.coerceIn(0f,1f)
+        val raw=min+range*(f.takeIf{it.isFinite()}?:0f).coerceIn(0f,1f)
         return if(step>0f)(min+((raw-min)/step).roundToInt()*step).coerceIn(min,max) else raw
     }
     Canvas(modifier.semantics{
         contentDescription=label
         progressBarRangeInfo=ProgressBarRangeInfo(safe,min..max)
-        setProgress{change(fromFraction((it-min)/(max-min)));true}
+        setProgress{change(fromFraction((it-min)/range));true}
     }.pointerInput(min,max,step,p.controlScale){
         detectTapGestures{point->
             val pad=(9f*p.controlScale).dp.toPx()
@@ -67,6 +68,6 @@ internal fun CompactStudioSlider(label:String,value:Float,onChange:(Float)->Unit
             change(fromFraction((event.position.x-pad)/(size.width-2*pad).coerceAtLeast(1f)))
         }
     }){
-        drawStudioTrack(p,(safe-min)/(max-min),scale=p.controlScale)
+        drawStudioTrack(p,(safe-min)/range,scale=p.controlScale)
     }
 }

@@ -19,6 +19,9 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.foundation.border
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -296,7 +299,7 @@ private fun VexoRootApp(vm: StudioViewModel, settings:com.vexo.studio.model.AppS
                 }
                 val destinations=listOf(NavDestination.STUDIO,NavDestination.PROJECTS,NavDestination.AUDIO,NavDestination.EXPORT,NavDestination.SETTINGS)
                 Surface(modifier=Modifier.fillMaxWidth().padding(horizontal=12.dp,vertical=4.dp),shape=palette.navShape,color=palette.glassPanel,tonalElevation=0.dp,shadowElevation=0.dp,border=androidx.compose.foundation.BorderStroke(1.dp,palette.border)){
-                    Row(Modifier.fillMaxWidth().padding(4.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(2.dp)){
+                    Row(Modifier.fillMaxWidth().selectableGroup().padding(3.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(2.dp)){
                         destinations.forEach{dest->
                             val glyph=when(dest){
                                 NavDestination.STUDIO->Icons.Outlined.Dashboard
@@ -428,8 +431,9 @@ private fun VexoRootApp(vm: StudioViewModel, settings:com.vexo.studio.model.AppS
 private fun StudioNavItem(label:String,glyph:ImageVector,active:Boolean,onClick:()->Unit){
     val p=LocalVexoPalette.current
     val fill by animateColorAsState(if(active)p.accent else Color.Transparent,label="nav selection")
-    Box(Modifier.fillMaxWidth().height(48.dp).clip(p.navShape).background(fill,p.navShape).semantics{selected=active;contentDescription=label}.clickable(onClick=onClick),contentAlignment=Alignment.Center){
-        Icon(glyph,null,tint=if(active)p.accentOn else p.textSecondary,modifier=Modifier.size(23.dp))
+    Column(Modifier.fillMaxWidth().height(48.dp).clip(p.navShape).background(fill,p.navShape).semantics{contentDescription=label}.selectable(selected=active,role=Role.Tab,onClick=onClick),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.Center){
+        Icon(glyph,null,tint=if(active)p.accentOn else p.textSecondary,modifier=Modifier.size(21.dp))
+        Text(label,style=MaterialTheme.typography.labelSmall,color=if(active)p.accentOn else p.textSecondary,maxLines=1,overflow=TextOverflow.Ellipsis)
     }
 }
 

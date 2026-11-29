@@ -19,6 +19,13 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.stateDescription
+import com.vexo.studio.ui.components.StudioLayoutPolicy
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -297,23 +304,42 @@ private fun PreviewBlock(
 ) {
     val palette = LocalVexoPalette.current
     Column(modifier=modifier.clipToBounds()){
-        Row(Modifier.fillMaxWidth().background(palette.glassPanel).horizontalScroll(rememberScrollState()).padding(horizontal=4.dp),verticalAlignment=Alignment.CenterVertically){
-            IconButton(onClick=vm::undo,enabled=uiState.canUndo,modifier=Modifier.size(32.dp)){Icon(Icons.Outlined.Undo,"Undo",modifier=Modifier.size(17.dp),tint=if(uiState.canUndo)palette.textPrimary else palette.border)}
-            IconButton(onClick=vm::redo,enabled=uiState.canRedo,modifier=Modifier.size(32.dp)){Icon(Icons.Outlined.Redo,"Redo",modifier=Modifier.size(17.dp),tint=if(uiState.canRedo)palette.textPrimary else palette.border)}
-            Row(verticalAlignment=Alignment.CenterVertically){
-                AspectRatioPreset.entries.forEach{ratio->
-                    val active=ratio==uiState.project.canvas.aspectRatio
-                    Text(ratio.label,style=MaterialTheme.typography.labelSmall,color=if(active)palette.accentOn else palette.textSecondary,modifier=Modifier.background(if(active)palette.accent else Color.Transparent,palette.shape).clickable{vm.setAspectRatio(ratio)}.padding(horizontal=8.dp,vertical=7.dp))
-                }
-            }
+        BoxWithConstraints(Modifier.fillMaxWidth().background(palette.glassPanel)){
+            val compact=StudioLayoutPolicy.compactToolbar(maxWidth.value)
+            var ratios by remember{mutableStateOf(false)}
+            var more by remember{mutableStateOf(false)}
             val selectedPreview=uiState.previewSelectedComposition&&uiState.selectedCompositionIndex!=0
-            Text(if(selectedPreview)"VIEW: C${uiState.selectedCompositionIndex}" else "VIEW: FINAL",style=MaterialTheme.typography.labelSmall,color=if(selectedPreview)palette.accentOn else palette.textSecondary,modifier=Modifier
-                .background(if(selectedPreview)palette.accent else palette.panelElevated,palette.shape)
-                .semantics{androidx.compose.ui.semantics.SemanticsProperties.ContentDescription.let{this[it]=listOf(if(selectedPreview)"Previewing selected composition ${uiState.selectedCompositionIndex}, switch to final" else "Previewing final composition")}}
-                .clickable(enabled=uiState.selectedCompositionIndex!=0){vm.toggleCompositionPreview()}.padding(horizontal=10.dp,vertical=8.dp))
-            IconButton(onClick=vm::toggleSafeAreaGuides,modifier=Modifier.size(32.dp)){Icon(Icons.Outlined.GridOn,"Safe area",tint=if(uiState.project.canvas.showSafeAreaGuides)palette.accent else palette.textSecondary,modifier=Modifier.size(16.dp))}
-            IconButton(onClick=vm::resetPreviewCamera,modifier=Modifier.size(32.dp)){Icon(Icons.Outlined.CropFree,"Reset zoom",tint=palette.textSecondary,modifier=Modifier.size(16.dp))}
-            IconButton(onClick=vm::toggleFullscreenPreview,modifier=Modifier.size(32.dp)){Icon(Icons.Outlined.Fullscreen,"Fullscreen",tint=palette.textPrimary,modifier=Modifier.size(18.dp))}
+            Row(Modifier.fillMaxWidth().padding(horizontal=2.dp),verticalAlignment=Alignment.CenterVertically){
+                IconButton(onClick=vm::undo,enabled=uiState.canUndo,modifier=Modifier.size(40.dp)){Icon(Icons.Outlined.Undo,"Undo",modifier=Modifier.size(18.dp),tint=if(uiState.canUndo)palette.textPrimary else palette.border)}
+                IconButton(onClick=vm::redo,enabled=uiState.canRedo,modifier=Modifier.size(40.dp)){Icon(Icons.Outlined.Redo,"Redo",modifier=Modifier.size(18.dp),tint=if(uiState.canRedo)palette.textPrimary else palette.border)}
+                Box(Modifier.weight(1f)){
+                    Row(Modifier.fillMaxWidth().clip(palette.buttonShape).background(palette.panelElevated).clickable{ratios=true}.padding(horizontal=6.dp,vertical=10.dp),verticalAlignment=Alignment.CenterVertically){
+                        Text(uiState.project.canvas.aspectRatio.label,style=MaterialTheme.typography.labelSmall,color=palette.accent,maxLines=1,overflow=TextOverflow.Ellipsis,modifier=Modifier.weight(1f))
+                        Icon(Icons.Default.ExpandMore,"Aspect ratio",modifier=Modifier.size(16.dp),tint=palette.textSecondary)
+                    }
+                    DropdownMenu(expanded=ratios,onDismissRequest={ratios=false}){
+                        AspectRatioPreset.entries.forEach{ratio->
+                            DropdownMenuItem(text={Text(ratio.label,color=if(ratio==uiState.project.canvas.aspectRatio)palette.accent else palette.textPrimary)},onClick={vm.setAspectRatio(ratio);ratios=false})
+                        }
+                    }
+                }
+                if(!compact){
+                    Text(if(selectedPreview)"C${uiState.selectedCompositionIndex}" else "FINAL",style=MaterialTheme.typography.labelSmall,color=if(selectedPreview)palette.accent else palette.textSecondary,
+                        modifier=Modifier.clickable(enabled=uiState.selectedCompositionIndex!=0){vm.toggleCompositionPreview()}.padding(horizontal=6.dp,vertical=12.dp))
+                    IconButton(onClick=vm::toggleSafeAreaGuides,modifier=Modifier.size(40.dp)){Icon(Icons.Outlined.GridOn,"Safe area",tint=if(uiState.project.canvas.showSafeAreaGuides)palette.accent else palette.textSecondary,modifier=Modifier.size(18.dp))}
+                    IconButton(onClick=vm::resetPreviewCamera,modifier=Modifier.size(40.dp)){Icon(Icons.Outlined.CropFree,"Reset zoom",tint=palette.textSecondary,modifier=Modifier.size(18.dp))}
+                }else{
+                    Box{
+                        IconButton(onClick={more=true},modifier=Modifier.size(40.dp)){Icon(Icons.Default.MoreVert,"Preview actions",tint=palette.textSecondary)}
+                        DropdownMenu(expanded=more,onDismissRequest={more=false}){
+                            DropdownMenuItem(enabled=uiState.selectedCompositionIndex!=0,text={Text(if(selectedPreview)"Preview final composition" else "Preview selected composition")},onClick={vm.toggleCompositionPreview();more=false})
+                            DropdownMenuItem(text={Text(if(uiState.project.canvas.showSafeAreaGuides)"Hide safe area" else "Show safe area")},onClick={vm.toggleSafeAreaGuides();more=false})
+                            DropdownMenuItem(text={Text("Reset preview zoom")},onClick={vm.resetPreviewCamera();more=false})
+                        }
+                    }
+                }
+                IconButton(onClick=vm::toggleFullscreenPreview,modifier=Modifier.size(44.dp)){Icon(Icons.Outlined.Fullscreen,"Fullscreen",tint=palette.textPrimary,modifier=Modifier.size(21.dp))}
+            }
         }
         VexoPreviewSurface(aspectRatio=uiState.project.canvas.aspectRatio,sceneSnapshot=sceneSnapshot.collectAsState().value,onTransformGesture=vm::updatePreviewTransform,modifier=Modifier.weight(1f).fillMaxWidth().clipToBounds(),targetFps=targetFps,continuousRendering=continuousRendering,renderScale=renderScale,showDiagnostics=showDiagnostics,adaptiveQuality=adaptiveQuality,glassBlurDp=glassBlurDp,onGlassFrame=onGlassFrame)
     }
@@ -378,11 +404,11 @@ private fun StudioWorkspacePanel(
 ) {
     val palette = LocalVexoPalette.current
     Column(modifier = modifier.background(if(glassBacked)Color.Transparent else palette.glassPanel).clipToBounds()) {
-        Row(Modifier.fillMaxWidth().padding(horizontal=4.dp,vertical=3.dp),horizontalArrangement=Arrangement.spacedBy(3.dp)){
+        Row(Modifier.fillMaxWidth().selectableGroup().padding(horizontal=4.dp,vertical=3.dp),horizontalArrangement=Arrangement.spacedBy(3.dp)){
             StudioTab.entries.forEach{tab->
                 val selected=uiState.studioTab==tab
                 val icon=when(tab){StudioTab.LAYERS->Icons.Outlined.Layers;StudioTab.PROPERTIES->Icons.Outlined.Tune;StudioTab.ASSETS->Icons.Outlined.Image;StudioTab.PRESETS->Icons.Outlined.Dashboard}
-                Row(Modifier.weight(1f).height(34.dp).clip(palette.buttonShape).background(if(selected)palette.accent else palette.glassElevated,palette.buttonShape).clickable{vm.selectStudioTab(tab)},horizontalArrangement=Arrangement.Center,verticalAlignment=Alignment.CenterVertically){
+                Row(Modifier.weight(1f).height(42.dp).clip(palette.buttonShape).background(if(selected)palette.accent else palette.glassElevated,palette.buttonShape).selectable(selected=selected,role=Role.Tab,onClick={vm.selectStudioTab(tab)}),horizontalArrangement=Arrangement.Center,verticalAlignment=Alignment.CenterVertically){
                     Icon(icon,tab.label,tint=if(selected)palette.accentOn else palette.textSecondary,modifier=Modifier.size(16.dp))
                     if(selected)Text(tab.label,style=MaterialTheme.typography.labelSmall,color=palette.accentOn,maxLines=1,overflow=TextOverflow.Ellipsis,modifier=Modifier.padding(start=3.dp))
                 }
@@ -694,7 +720,7 @@ private fun PropertiesTab(
     var editTarget by rememberSaveable(uiState.selectedLayerId) { mutableStateOf("LAYER") } // LAYER or PROVIDER
     val expandedSections = remember(uiState.project.id,uiState.selectedLayerId,editTarget) { mutableStateMapOf<String, Boolean>() }
     var propertyQuery by rememberSaveable(uiState.project.id,editTarget){mutableStateOf("")}
-    var undoAnchor by remember { mutableStateOf<VexoProject?>(null) }
+    var undoAnchor by remember(uiState.project.id,uiState.selectedLayerId,editTarget) { mutableStateOf<VexoProject?>(null) }
 
     fun beginDrag() {
         if (undoAnchor == null) undoAnchor = uiState.project
@@ -705,8 +731,10 @@ private fun PropertiesTab(
         undoAnchor = null
     }
 
-    val latestAnchor by rememberUpdatedState(undoAnchor)
-    DisposableEffect(uiState.project.id,uiState.selectedLayerId,editTarget){onDispose{latestAnchor?.let{vm.commitUndoSnapshot(it)}}}
+    // Capture the anchor state for this specific inspector, not the next selected layer.
+    val anchorState = remember(uiState.project.id,uiState.selectedLayerId,editTarget){mutableStateOf<VexoProject?>(null)}
+    androidx.compose.runtime.SideEffect{anchorState.value=undoAnchor}
+    DisposableEffect(anchorState){onDispose{anchorState.value?.let{vm.commitUndoSnapshot(it)}}}
     CompositionLocalProvider(LocalInspectorQuery provides propertyQuery){
     Column(
         modifier = Modifier
@@ -1872,13 +1900,14 @@ internal fun ExpandableSectionHeader(
             modifier = Modifier
                 .fillMaxWidth()
                 .background(if(opened)palette.panelElevated else Color.Transparent)
-                .clickable(onClick = onToggle)
+                .semantics{stateDescription=if(opened)"Expanded" else "Collapsed"}
+                .clickable(role=Role.Button,onClick = onToggle)
                 .padding(horizontal = 10.dp, vertical = 9.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(title, style = MaterialTheme.typography.bodyMedium, color = if (opened) palette.accent else palette.textPrimary, modifier = Modifier.weight(1f))
-            Icon(if (opened) Icons.Default.ExpandLess else Icons.Default.ExpandMore, contentDescription = if (opened) "Collapse" else "Expand", tint = palette.textSecondary, modifier = Modifier.size(20.dp))
+            Icon(if (opened) Icons.Default.ExpandLess else Icons.Default.ExpandMore, contentDescription = null, tint = palette.textSecondary, modifier = Modifier.size(20.dp))
         }
         if (opened) {
             Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)) {
