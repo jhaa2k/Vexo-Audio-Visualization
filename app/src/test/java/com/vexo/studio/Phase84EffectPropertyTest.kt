@@ -17,10 +17,12 @@ class Phase84EffectPropertyTest {
         assertEquals(b.copy(layer2Scale=0f),EffectPropertyTools.resetGlow(b))
         assertEquals(b.copy(bloomIntensity=1f),EffectPropertyTools.resetBloom(b))
         val motion=LayerConfig.MotionBlurEffect(targetCompositionIndex=8,blurAmountMeasure=m,colorArgb=0xFF123456.toInt())
-        assertEquals(4,MotionEffectStyle.entries.map{it.apply(motion)}.distinct().size)
+        assertEquals(7,MotionEffectStyle.entries.size)
+        assertEquals(MotionEffectStyle.entries.size,MotionEffectStyle.entries.map{it.apply(motion)}.distinct().size)
         assertTrue(MotionEffectStyle.entries.all{it.apply(motion).targetCompositionIndex==8&&it.apply(motion).blurAmountMeasure==m&&it.apply(motion).colorArgb==motion.colorArgb})
         val rgb=LayerConfig.RgbSplitEffect(targetCompositionIndex=8,splitMeasure=m,splitMultiplierMeasure=m)
-        assertEquals(3,RgbEffectStyle.entries.map{it.apply(rgb)}.distinct().size)
+        assertEquals(6,RgbEffectStyle.entries.size)
+        assertEquals(RgbEffectStyle.entries.size,RgbEffectStyle.entries.map{it.apply(rgb)}.distinct().size)
         assertTrue(RgbEffectStyle.entries.all{it.apply(rgb).targetCompositionIndex==8&&it.apply(rgb).splitMeasure==m&&it.apply(rgb).splitMultiplierMeasure==m})
     }
     @Test fun gpuInputGuardAndCollapsedGlow(){

@@ -64,7 +64,7 @@ class Mp4ExportDeviceTest {
             val audio = inspectTrack(output, "audio/")
             assertEquals(1280, video.width)
             assertEquals(720, video.height)
-            assertTrue("Expected approximately 24 video frames", video.samples in 23..25)
+            assertEquals("Expected exactly 24 video frames",24,video.samples)
             assertTrue("Expected AAC samples", audio.samples > 20)
             assertTrue("Video/audio end timestamps differ too much", abs(video.lastUs - audio.lastUs) < 150_000L)
             val retriever = MediaMetadataRetriever()
@@ -96,11 +96,13 @@ class Mp4ExportDeviceTest {
             val glow = com.vexo.studio.model.LayerNode(
                 com.vexo.studio.model.LayerType.BLUR_EFFECT, com.vexo.studio.model.LayerCommon(name="Glow"),
                 com.vexo.studio.model.LayerConfig.BlurEffect(sourceCompositionIndex=1,blurRadius=5f,
-                    blendModeContent=com.vexo.studio.model.BlendMode.ADD,showUnblurredContent=true))
+                    blendModeContent=com.vexo.studio.model.BlendMode.ADD,showUnblurredContent=true,
+                    bloomExtraction=com.vexo.studio.model.BloomExtraction.MAX_CHANNEL,bloomThreshold=.15f))
             val trail = com.vexo.studio.model.LayerNode(
                 com.vexo.studio.model.LayerType.MOTION_BLUR_EFFECT, com.vexo.studio.model.LayerCommon(name="Trail",opacity=.4f),
                 com.vexo.studio.model.LayerConfig.MotionBlurEffect(targetCompositionIndex=1,
-                    motionSource=com.vexo.studio.model.MotionSource.MANUAL,manualMotionX=.02f))
+                    motionSource=com.vexo.studio.model.MotionSource.MANUAL,manualMotionX=.02f,
+                    exposureMode=com.vexo.studio.model.MotionExposure.CENTERED,sampleQuality=com.vexo.studio.model.MotionSampleQuality.HIGH,shutterAngle=270f))
             val ratio=AspectRatioPreset.RATIO_9_16
             val project=com.vexo.studio.model.VexoProject(
                 canvas=com.vexo.studio.model.CanvasConfig(aspectRatio=ratio),

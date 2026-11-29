@@ -10,24 +10,28 @@ class GlShaderProgram(vertexSrc: String, fragmentSrc: String) {
     val programId: Int
 
     init {
-        val vs = compileShader(GLES20.GL_VERTEX_SHADER, vertexSrc)
-        val fs = compileShader(GLES20.GL_FRAGMENT_SHADER, fragmentSrc)
-        val id = GLES20.glCreateProgram()
-        GLES20.glAttachShader(id, vs)
-        GLES20.glAttachShader(id, fs)
-        GLES20.glLinkProgram(id)
-        val linkStatus = IntArray(1)
-        GLES20.glGetProgramiv(id, GLES20.GL_LINK_STATUS, linkStatus, 0)
-        if (linkStatus[0] == 0) {
-            val log = GLES20.glGetProgramInfoLog(id)
-            GLES20.glDeleteProgram(id)
-            GLES20.glDeleteShader(vs)
-            GLES20.glDeleteShader(fs)
-            error("GLSL link failed: $log")
+        var vs=0
+        var fs=0
+        var id=0
+        try{
+            vs=compileShader(GLES20.GL_VERTEX_SHADER,vertexSrc)
+            fs=compileShader(GLES20.GL_FRAGMENT_SHADER,fragmentSrc)
+            id=GLES20.glCreateProgram()
+            check(id!=0){"GLSL program allocation failed"}
+            GLES20.glAttachShader(id,vs)
+            GLES20.glAttachShader(id,fs)
+            GLES20.glLinkProgram(id)
+            val linkStatus=IntArray(1)
+            GLES20.glGetProgramiv(id,GLES20.GL_LINK_STATUS,linkStatus,0)
+            check(linkStatus[0]!=0){"GLSL link failed: "+GLES20.glGetProgramInfoLog(id)}
+            programId=id
+        }catch(t:Throwable){
+            if(id!=0)GLES20.glDeleteProgram(id)
+            throw t
+        }finally{
+            if(vs!=0)GLES20.glDeleteShader(vs)
+            if(fs!=0)GLES20.glDeleteShader(fs)
         }
-        GLES20.glDeleteShader(vs)
-        GLES20.glDeleteShader(fs)
-        programId = id
     }
 
     fun use() {
@@ -46,6 +50,7 @@ class GlShaderProgram(vertexSrc: String, fragmentSrc: String) {
 
     private fun compileShader(type: Int, src: String): Int {
         val shader = GLES20.glCreateShader(type)
+        check(shader!=0){"GLSL shader allocation failed"}
         GLES20.glShaderSource(shader, src)
         GLES20.glCompileShader(shader)
         val compiled = IntArray(1)
@@ -475,7 +480,7 @@ object VexoShaders {
             float weights=0.0;
             for(int i=0;i<25;i++){
                 if(i>=uSampleCount)break;
-                float phase=float(i)/float(max(uSampleCount-1,1));
+                float phase=float(i)/max(float(uSampleCount-1),1.0);
                 float t=phase;
                 if(uExposureMode==1)t=phase-0.5;
                 else if(uExposureMode==2)t=phase-1.0;

@@ -164,8 +164,13 @@ class VexoGlRenderer(
         pendingScene.set(snapshot)
     }
 
+    private var previewInitFailed=false
     override fun onSurfaceCreated(gl: GL10?, config: EGLConfig?) {
-        initGlResources()
+        previewInitFailed=false
+        try{initGlResources()}catch(e:IllegalStateException){
+            previewInitFailed=true
+            previewError=e.message?.take(240)?:"GPU shader initialization failed"
+        }
     }
 
     private fun resetSizeDependentBuffers(){
@@ -189,7 +194,11 @@ class VexoGlRenderer(
         lastFrameNs = nowNs
 
         val snap = pendingScene.get()
-        if (snap != null) {
+        if(previewInitFailed){
+            GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER,0)
+            GLES20.glViewport(0,0,viewportW,viewportH)
+            clearBackground(0xFF000000.toInt())
+        }else if (snap != null) {
             try{
                 renderScene(snap, deltaSec, targetWidth = viewportW, targetHeight = viewportH)
                 previewError=null
@@ -214,6 +223,7 @@ class VexoGlRenderer(
 
     fun initGlResources() {
         releaseGlResources()
+        try{
         colorShader = GlShaderProgram(VexoShaders.COLOR_VERTEX, VexoShaders.COLOR_FRAGMENT)
         imageShader = GlShaderProgram(VexoShaders.TEXTURE_VERTEX, VexoShaders.IMAGE_FRAGMENT)
         blurShader = GlShaderProgram(VexoShaders.TEXTURE_VERTEX, VexoShaders.BLUR_FRAGMENT)
@@ -227,6 +237,10 @@ class VexoGlRenderer(
         gpuTextureLimit=maxTexture[0].coerceAtLeast(16)
         imageDecodeLimit=TextureDecodePolicy.limit(false,lowRamDevice,highResolutionTextures,2048,gpuTextureLimit)
         ensureInternalTextures()
+        }catch(t:Throwable){
+            runCatching{releaseGlResources()}
+            throw t
+        }
     }
 
     fun releaseGlResources() {
