@@ -3,7 +3,7 @@ import com.vexo.studio.model.*
 import java.util.UUID
 
 enum class BatchLayerAction(val label:String){
-    SHOW("SHOW"),HIDE("HIDE"),LOCK("LOCK"),UNLOCK("UNLOCK"),CENTER("CENTER"),RESET_TIMING("RESET TIMING"),DUPLICATE("DUPLICATE"),DELETE("DELETE")
+    SHOW("SHOW"),HIDE("HIDE"),LOCK("LOCK"),UNLOCK("UNLOCK"),CENTER("CENTER"),ALIGN_LEFT("LEFT"),ALIGN_RIGHT("RIGHT"),ALIGN_TOP("TOP"),ALIGN_BOTTOM("BOTTOM"),CENTER_X("CENTER X"),CENTER_Y("CENTER Y"),RESET_TRANSFORM("RESET TRANSFORM"),RESET_TIMING("RESET TIMING"),DUPLICATE("DUPLICATE"),DELETE("DELETE")
 }
 object BatchLayerEdits{
     fun apply(p:VexoProject,composition:Int,ids:Set<String>,action:BatchLayerAction):VexoProject{
@@ -22,6 +22,13 @@ object BatchLayerEdits{
                     BatchLayerAction.SHOW->listOf(l.copy(common=c.copy(visible=true)))
                     BatchLayerAction.HIDE->listOf(l.copy(common=c.copy(visible=false)))
                     BatchLayerAction.CENTER->listOf(l.copy(common=c.copy(posX=.5f,posY=.5f,anchorX=AnchorMode.UNSET,anchorY=AnchorMode.UNSET)))
+                    BatchLayerAction.ALIGN_LEFT->listOf(l.copy(common=c.copy(posX=0f,anchorX=AnchorMode.UNSET)))
+                    BatchLayerAction.ALIGN_RIGHT->listOf(l.copy(common=c.copy(posX=1f,anchorX=AnchorMode.UNSET)))
+                    BatchLayerAction.ALIGN_TOP->listOf(l.copy(common=c.copy(posY=0f,anchorY=AnchorMode.UNSET)))
+                    BatchLayerAction.ALIGN_BOTTOM->listOf(l.copy(common=c.copy(posY=1f,anchorY=AnchorMode.UNSET)))
+                    BatchLayerAction.CENTER_X->listOf(l.copy(common=c.copy(posX=.5f,anchorX=AnchorMode.UNSET)))
+                    BatchLayerAction.CENTER_Y->listOf(l.copy(common=c.copy(posY=.5f,anchorY=AnchorMode.UNSET)))
+                    BatchLayerAction.RESET_TRANSFORM->listOf(l.copy(common=c.copy(posX=.5f,posY=.5f,anchorX=AnchorMode.UNSET,anchorY=AnchorMode.UNSET,alignmentX=.5f,alignmentY=.5f,scaleX=1f,scaleY=1f,scaleIsUniform=false,rotationDeg=0f)))
                     BatchLayerAction.RESET_TIMING->listOf(l.copy(common=c.copy(timing=LayerTiming())))
                     BatchLayerAction.DELETE->emptyList()
                     BatchLayerAction.DUPLICATE->{val id=UUID.randomUUID().toString();clones[c.id]=id;listOf(l,l.copy(common=c.copy(id=id,name=c.name+" Copy")))}
