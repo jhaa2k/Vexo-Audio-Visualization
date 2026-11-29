@@ -16,10 +16,10 @@ class Phase37CompatibilityTest {
     }
     @Test fun creativeCatalogUsesDistinctGeometryAndValidCompositionGraphs(){
         val all=StudioSceneCatalog.all()
-        assertEquals(64,all.size)
-        assertEquals(64,all.map{it.name}.distinct().size)
+        assertEquals(70,all.size)
+        assertEquals(70,all.map{it.name}.distinct().size)
         val signatures=all.map{p->p.compositions[1].layers.map{val b=it.config as LayerConfig.Bars;listOf(b.creativePath,b.creativeStyle,b.barCount,it.common.posX,it.common.posY,it.common.rotationDeg)}}
-        assertEquals(64,signatures.distinct().size)
+        assertEquals(70,signatures.distinct().size)
         assertTrue(all.all{!SceneGraph.resolve(it).hasCycle&&SceneGraph.missingReferences(it).isEmpty()})
         assertTrue(all.all{it.audioProviders.size==2})
     }

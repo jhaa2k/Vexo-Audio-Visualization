@@ -17,7 +17,7 @@ object StudioSceneCatalog {
         SpectrumStyleRecipe("Retro Butterfly",CreativeSpectrumPath.BUTTERFLY,CreativeSpectrumStyle.FILL,100,.30f,.7f,false,0xFFFF559A.toInt(),0xFFFFB85E.toInt(),curve=4),
         SpectrumStyleRecipe("Hyperdrive",CreativeSpectrumPath.LISSAJOUS,CreativeSpectrumStyle.DOUBLE_LINE,128,.29f,.6f,false,0xFFB4D9FF.toInt(),0xFF826DFF.toInt(),curve=5)
     )
-    fun all():List<VexoProject> = (SpectrumStyleLibrary.recipes+extra).mapIndexed(::scene)
+    fun all():List<VexoProject> = (SpectrumStyleLibrary.recipes.take(54)+extra+SpectrumStyleLibrary.recipes.drop(54)).mapIndexed(::scene)
     private fun scene(i:Int,r:SpectrumStyleRecipe):VexoProject{
         val layout=i%8
         val alternate=(i/8)%2==1

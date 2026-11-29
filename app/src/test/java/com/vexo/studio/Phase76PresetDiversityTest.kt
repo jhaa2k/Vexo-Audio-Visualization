@@ -7,16 +7,22 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class Phase76PresetDiversityTest {
-    @Test fun all64HaveDifferentSpectrumStructureAndValidSceneGraph(){
+    @Test fun all70HaveDifferentSpectrumStructureAndValidSceneGraph(){
         val all=StudioSceneCatalog.all()
-        assertEquals(64,all.size)
-        assertEquals(64,all.map(PresetDiversity::spectrumSignature).distinct().size)
+        assertEquals(70,all.size)
+        assertEquals(70,all.map(PresetDiversity::spectrumSignature).distinct().size)
         all.forEach{p->
             assertFalse(p.name,SceneGraph.resolve(p).hasCycle)
             assertTrue(p.name,SceneGraph.missingReferences(p).isEmpty())
             assertTrue(p.name,PresetDiversity.spectrumSignature(p).isNotEmpty())
             assertEquals(p,NativeVexCodec.decode(NativeVexCodec.encode(p)))
         }
+    }
+    @Test fun existingSceneOrderAndNewRecipesArePreserved(){
+        val names=StudioSceneCatalog.all().map{it.name}
+        assertEquals("Prismatic Starfall",names[54])
+        assertEquals("Hyperdrive",names[63])
+        assertEquals(listOf("Hourglass Rail","Twin Blade Ring","Bracket Circuit","Crystal Columns","Hourglass Orbit","Split Spiral"),names.takeLast(6))
     }
     @Test fun signatureIgnoresRecoloring(){
         val p=StudioSceneCatalog.all().first()
