@@ -1259,6 +1259,14 @@ private fun PropertiesTab(
                     MeasureBindingControls("Stroke pulse",cfg.strokePulse,uiState.project.audioProviders.map{it.index},::beginDrag,::endDrag){v,undo->vm.updateLayer(layer.common.id,undo){l->l.copy(config=(l.config as LayerConfig.Shape).copy(strokePulse=v))}}
                 }
                 ExpandableSectionHeader("Geometry", expandedSections["Shape_Geometry"] == true, { toggleAccordion(expandedSections, "Shape_Geometry") }) {
+                    StudioChipSelector("Creative Geometry",com.vexo.studio.model.ShapeCreativeGeometry.entries,cfg.creativeGeometry,{it.name}){v->vm.updateLayer(layer.common.id){it.copy(config=(it.config as LayerConfig.Shape).copy(creativeGeometry=v))}}
+                    StudioSlider("Aspect",cfg.aspect,.1f,4f,1f,"x",.05f,onValueChange={v->beginDrag();vm.updateLayer(layer.common.id,false){it.copy(config=(it.config as LayerConfig.Shape).copy(aspect=v))}},onCommit=::endDrag)
+                    if(cfg.creativeGeometry in listOf(com.vexo.studio.model.ShapeCreativeGeometry.RING,com.vexo.studio.model.ShapeCreativeGeometry.ARC)){
+                    StudioSlider("Inner Radius",cfg.innerRadius,.05f,.95f,.7f,"",.01f,onValueChange={v->beginDrag();vm.updateLayer(layer.common.id,false){it.copy(config=(it.config as LayerConfig.Shape).copy(innerRadius=v))}},onCommit=::endDrag)
+                    }
+                    if(cfg.creativeGeometry==com.vexo.studio.model.ShapeCreativeGeometry.ARC){
+                    StudioSlider("Arc Sweep",cfg.arcSweep,5f,359f,270f,"°",1f,onValueChange={v->beginDrag();vm.updateLayer(layer.common.id,false){it.copy(config=(it.config as LayerConfig.Shape).copy(arcSweep=v))}},onCommit=::endDrag)
+                    }
                     StudioChipSelector("Shape Kind", ShapeKind.entries, cfg.kind, { it.label }) { k ->
                         vm.updateLayer(layer.common.id) { it.copy(config = (it.config as LayerConfig.Shape).copy(kind = k)) }
                     }
@@ -1268,6 +1276,18 @@ private fun PropertiesTab(
                     }, onCommit = ::endDrag)
                 }
                 ExpandableSectionHeader("Fill & stroke", expandedSections["Shape_Fillstroke"] == true, { toggleAccordion(expandedSections, "Shape_Fillstroke") }) {
+                    StudioChipSelector("Shape Fill Mode",com.vexo.studio.model.ShapeFillMode.entries,cfg.fillMode,{it.name}){v->vm.updateLayer(layer.common.id){it.copy(config=(it.config as LayerConfig.Shape).copy(fillMode=v))}}
+                    StudioSlider("Shape Fill Opacity",cfg.fillOpacity,0f,1f,1f,"",.01f,onValueChange={v->beginDrag();vm.updateLayer(layer.common.id,false){it.copy(config=(it.config as LayerConfig.Shape).copy(fillOpacity=v))}},onCommit=::endDrag)
+                    if(cfg.fillMode==com.vexo.studio.model.ShapeFillMode.LINEAR){
+                    StudioSlider("Shape Gradient Angle",cfg.gradientAngle,-180f,180f,0f,"°",1f,onValueChange={v->beginDrag();vm.updateLayer(layer.common.id,false){it.copy(config=(it.config as LayerConfig.Shape).copy(gradientAngle=v))}},onCommit=::endDrag)
+                    }
+                    StudioSlider("Border Dash Coverage",cfg.borderDashCoverage,.05f,1f,1f,"",.01f,onValueChange={v->beginDrag();vm.updateLayer(layer.common.id,false){it.copy(config=(it.config as LayerConfig.Shape).copy(borderDashCoverage=v))}},onCommit=::endDrag)
+                    if(cfg.borderDashCoverage<.999f){
+                    StudioSlider("Border Dash Count",cfg.borderDashCount.toFloat(),1f,64f,12f,"",1f,onValueChange={v->beginDrag();vm.updateLayer(layer.common.id,false){it.copy(config=(it.config as LayerConfig.Shape).copy(borderDashCount=v.toInt()))}},onCommit=::endDrag)
+                    StudioSlider("Border Dash Phase",cfg.borderDashPhase,0f,1f,0f,"",.01f,onValueChange={v->beginDrag();vm.updateLayer(layer.common.id,false){it.copy(config=(it.config as LayerConfig.Shape).copy(borderDashPhase=v))}},onCommit=::endDrag)
+                    StudioSlider("Border Dash Speed",cfg.borderDashSpeed,-4f,4f,0f,"/s",.05f,onValueChange={v->beginDrag();vm.updateLayer(layer.common.id,false){it.copy(config=(it.config as LayerConfig.Shape).copy(borderDashSpeed=v))}},onCommit=::endDrag)
+                    }
+                    TextButton(onClick={vm.updateLayer(layer.common.id){it.copy(config=com.vexo.studio.engine.scene.ShapeCreativeMesh.resetBorder(it.config as LayerConfig.Shape))}}){Text("RESET BORDER")}
                     StudioSlider("Stroke Width", cfg.strokeWidth, 0f, 32f, 3f, "px", 0.5f, onValueChange = { v ->
                         beginDrag(); vm.updateLayer(layer.common.id, false) { it.copy(config = (it.config as LayerConfig.Shape).copy(strokeWidth = v)) }
                     }, onCommit = ::endDrag)

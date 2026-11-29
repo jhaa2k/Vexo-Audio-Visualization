@@ -215,6 +215,9 @@ enum class ShapeKind(val label: String) {
     LINE("Line")
 }
 
+@Serializable enum class ShapeCreativeGeometry { LEGACY, RING, ARC, DIAMOND, FLOWER, GEAR }
+@Serializable enum class ShapeFillMode { RADIAL, SOLID, LINEAR }
+
 @Serializable
 enum class SpawnAreaType(val aveeName: String, val label: String) {
     HORIZONTAL_LINE("HorizontalLine", "Horizontal Line"),
@@ -541,7 +544,18 @@ sealed interface LayerConfig {
         val starInnerRatio: Float = .48f,
         val spin: Float = 0f,
         val pulse: MeasureConfig = MeasureConfig(),
-        val strokePulse: MeasureConfig = MeasureConfig()
+        val strokePulse: MeasureConfig = MeasureConfig(),
+        val creativeGeometry: ShapeCreativeGeometry = ShapeCreativeGeometry.LEGACY,
+        val aspect: Float = 1f,
+        val innerRadius: Float = .7f,
+        val arcSweep: Float = 270f,
+        val fillMode: ShapeFillMode = ShapeFillMode.RADIAL,
+        val fillOpacity: Float = 1f,
+        val gradientAngle: Float = 0f,
+        val borderDashCount: Int = 12,
+        val borderDashCoverage: Float = 1f,
+        val borderDashSpeed: Float = 0f,
+        val borderDashPhase: Float = 0f
     ) : LayerConfig
 
     @Serializable

@@ -482,7 +482,7 @@ class VexoGlRenderer(
             is LayerConfig.Image -> drawImageLayer(cfg, scene, MeasureEvaluator.colorProgress(cfg.measureColorBlend,scalar("imageColor",cfg.measureColorBlend)),scalar("imageCreative",cfg.creative.audio), scalar("imageAnimation",cfg.animationSpeedMeasure), opacity, w, h, compTextures)
             is LayerConfig.Text -> drawTextLayer(cfg, scene, scalar("textAnimation",cfg.animationAudio), opacity, w, h)
             is LayerConfig.Shape -> {
-                drawShapeLayer(cfg.copy(radius=(cfg.radius+scalar("shapeRadius",cfg.pulse)*.15f).coerceIn(.005f,.8f),strokeWidth=(cfg.strokeWidth+scalar("shapeStroke",cfg.strokePulse)*12f).coerceIn(0f,32f)),opacity,w,h)
+                drawShapeLayer(cfg.copy(radius=(cfg.radius+scalar("shapeRadius",cfg.pulse)*.15f).coerceIn(.005f,.8f),strokeWidth=(cfg.strokeWidth+scalar("shapeStroke",cfg.strokePulse)*12f).coerceIn(0f,32f)),opacity,w,h,scene.trackMeta.positionMs)
             }
             is LayerConfig.Particles -> drawParticlesLayer(c.id, cfg, scene, deltaSec, opacity, w, h,scalar("particleSpeed",cfg.measureOverallSpeed))
             is LayerConfig.BlurEffect -> drawBlurEffect(cfg, scalar("blur",cfg.measureBlur), opacity, w, h, compTextures)
@@ -927,85 +927,17 @@ class VexoGlRenderer(
         GLES20.glUniform1f(shader.uniform("uReveal"),1f)
     }
 
-    private fun drawShapeLayer(
-        cfg: LayerConfig.Shape,
-        opacity: Float,
-        w: Int,
-        h: Int
-    ) {
-        val cx = w * 0.5f
-        val cy = h * 0.5f
-        val r = minOf(w, h) * cfg.radius.coerceIn(.005f,.8f)
-        val rect=if(cfg.kind==ShapeKind.RECTANGLE) ShapeGeometry.roundedSquare(r*.70710678f,cfg.cornerRadius) else null
-        val sides = when (cfg.kind) {
-            ShapeKind.RECTANGLE -> rect!!.size
-            ShapeKind.ELLIPSE -> SpectrumGeometry.quarterSegments(r)*4
-            ShapeKind.POLYGON -> cfg.sides.coerceIn(3, 24)
-            ShapeKind.STAR -> cfg.sides.coerceIn(4, 16) * 2
-            ShapeKind.LINE -> 2
+    private fun drawShapeLayer(cfg:LayerConfig.Shape,opacity:Float,w:Int,h:Int,positionMs:Long){
+        ensureColorCapacity(com.vexo.studio.engine.scene.ShapeCreativeMesh.MAX_VERTICES)
+        var vIdx=0;var cIdx=0
+        com.vexo.studio.engine.scene.ShapeCreativeMesh.emit(cfg,w,h,positionMs){x,y,argb->
+            vertexScratch[vIdx++]=x;vertexScratch[vIdx++]=y
+            colorScratch[cIdx++]=((argb ushr 16) and 255)/255f
+            colorScratch[cIdx++]=((argb ushr 8) and 255)/255f
+            colorScratch[cIdx++]=(argb and 255)/255f
+            colorScratch[cIdx++]=(argb ushr 24)/255f
         }
-
-        val needed = (sides + 2) * 18
-        if (vertexScratch.size < needed || colorScratch.size < (sides + 2)*36) {
-            vertexScratch = FloatArray(needed)
-            colorScratch = FloatArray((sides + 2) * 36)
-            vertexBuf = allocFloatBuffer(vertexScratch.size)
-            colorBuf = allocFloatBuffer(colorScratch.size)
-        }
-
-        var vIdx = 0
-        var cIdx = 0
-
-        fun pushVert(px: Float, py: Float, argb: Int) {
-            vertexScratch[vIdx++] = px
-            vertexScratch[vIdx++] = py
-            colorScratch[cIdx++] = ((argb ushr 16) and 0xFF) / 255f
-            colorScratch[cIdx++] = ((argb ushr 8) and 0xFF) / 255f
-            colorScratch[cIdx++] = (argb and 0xFF) / 255f
-            colorScratch[cIdx++] = ((argb ushr 24) and 0xFF) / 255f
-        }
-
-        val strokeW = cfg.strokeWidth.coerceIn(0f, 32f)
-        if(cfg.kind==ShapeKind.LINE){
-            if(strokeW>0f){val a=cx-r;val b=cx+r;val y0=cy-strokeW*.5f;val y1=cy+strokeW*.5f
-                pushVert(a,y0,cfg.strokeColorArgb);pushVert(b,y0,cfg.strokeColorArgb);pushVert(a,y1,cfg.strokeColorArgb)
-                pushVert(a,y1,cfg.strokeColorArgb);pushVert(b,y0,cfg.strokeColorArgb);pushVert(b,y1,cfg.strokeColorArgb)
-                drawColorVertices(vIdx/2,opacity)}
-            return
-        }
-        for (i in 0 until sides) {
-            val a0 = (i.toFloat() / sides) * 2f * PI.toFloat() + (if (cfg.kind == ShapeKind.RECTANGLE) PI.toFloat() * 0.25f else 0f)
-            val a1 = ((i + 1).toFloat() / sides) * 2f * PI.toFloat() + (if (cfg.kind == ShapeKind.RECTANGLE) PI.toFloat() * 0.25f else 0f)
-            val r0 = if (cfg.kind == ShapeKind.STAR && i % 2 == 1) r * cfg.starInnerRatio.coerceIn(.05f,.99f) else r
-            val r1 = if (cfg.kind == ShapeKind.STAR && (i + 1) % 2 == 1) r * cfg.starInnerRatio.coerceIn(.05f,.99f) else r
-
-            val x0 = cx + (rect?.get(i)?.first ?: cos(a0)*r0)
-            val y0 = cy + (rect?.get(i)?.second ?: sin(a0)*r0)
-            val x1 = cx + (rect?.get((i+1)%sides)?.first ?: cos(a1)*r1)
-            val y1 = cy + (rect?.get((i+1)%sides)?.second ?: sin(a1)*r1)
-
-            // Fill triangle
-            if ((((cfg.fillColorArgb ushr 24) or (cfg.gradientEndArgb ushr 24)) and 0xFF) > 0 && cfg.kind != ShapeKind.LINE) {
-                pushVert(cx, cy, cfg.fillColorArgb)
-                pushVert(x0, y0, cfg.gradientEndArgb)
-                pushVert(x1, y1, cfg.gradientEndArgb)
-            }
-            // Stroke edge quad
-            if(strokeW<=0f) continue
-            val scale0=(1f-strokeW/kotlin.math.hypot(x0-cx,y0-cy).coerceAtLeast(1f)).coerceAtLeast(0f)
-            val scale1=(1f-strokeW/kotlin.math.hypot(x1-cx,y1-cy).coerceAtLeast(1f)).coerceAtLeast(0f)
-            val x0i = cx + (x0-cx)*scale0
-            val y0i = cy + (y0-cy)*scale0
-            val x1i = cx + (x1-cx)*scale1
-            val y1i = cy + (y1-cy)*scale1
-            pushVert(x0i, y0i, cfg.strokeColorArgb)
-            pushVert(x0, y0, cfg.strokeColorArgb)
-            pushVert(x1, y1, cfg.strokeColorArgb)
-            pushVert(x0i, y0i, cfg.strokeColorArgb)
-            pushVert(x1, y1, cfg.strokeColorArgb)
-            pushVert(x1i, y1i, cfg.strokeColorArgb)
-        }
-        drawColorVertices(vIdx / 2, opacity)
+        if(vIdx>0)drawColorVertices(vIdx/2,opacity)
     }
 
     private val particleSpriteUv=floatArrayOf(0f,0f,1f,0f,0f,1f,0f,1f,1f,0f,1f,1f)
