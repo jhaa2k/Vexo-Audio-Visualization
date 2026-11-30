@@ -729,7 +729,7 @@ private fun AboutVexoPanel(){
         Text("Version "+com.vexo.studio.BuildConfig.VERSION_NAME+" · Android 7+",style=MaterialTheme.typography.labelSmall,color=p.textSecondary)
         Text("Native audio visualization studio for creating music-reactive videos, editing compositions, layers and effects, managing local audio, and exporting MP4.",style=MaterialTheme.typography.bodySmall,color=p.textPrimary)
         Text("Projects, presets, creator profile and settings are stored locally. Export resolution and frame rate depend on device encoder capabilities. Artwork and UI backdrop are separate from exported scenes.",style=MaterialTheme.typography.bodySmall,color=p.textSecondary)
-        Text("Native .vexo projects and .vixo presets include the scene and linked local media. Older VEX/VIXO files and supported Avee files remain importable.",style=MaterialTheme.typography.bodySmall,color=p.textSecondary)
+        Text("Native .vexo projects and .vex presets include the scene and linked local media. Older VIXO files and supported Avee files remain importable.",style=MaterialTheme.typography.bodySmall,color=p.textSecondary)
         Text("Built with Kotlin, Jetpack Compose, Media3 and OpenGL ES.",style=MaterialTheme.typography.labelSmall,color=p.textSecondary)
     }
 }
