@@ -9,6 +9,8 @@ object ParticlePhysics{
         return (v(base,6f,.1f,15f)*(1f-a+2f*a*r)).coerceIn(.1f,15f)
     }
     fun wrap(x:Float):Float=if(x.isFinite())(x.toDouble()-floor(x.toDouble())).toFloat()else .5f
+    /** Preserve the in-range axis, including the exact upper boundary. */
+    fun wrapBoundary(x:Float):Float=if(x in 0f..1f)x else wrap(x)
     fun reflect(x:Float):Float{
         if(!x.isFinite())return .5f
         val q=x.toDouble()-floor(x.toDouble()/2.0)*2.0
