@@ -21,6 +21,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.Pause
@@ -133,7 +134,7 @@ fun ProjectsScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
-                        Text(proj.name, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                        Text(proj.name, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold,maxLines=1,overflow=TextOverflow.Ellipsis)
                         Text(
                             "${proj.aspectRatio.label} · ${proj.layerCount} layers · ${fmt.format(Date(proj.updatedAtMs))}",
                             style = MaterialTheme.typography.labelSmall,
@@ -144,15 +145,17 @@ fun ProjectsScreen(
                         Text("OPEN", style = MaterialTheme.typography.labelSmall, color = palette.accent)
                         Spacer(Modifier.width(8.dp))
                     }
-                    IconButton(onClick={onExportProject(proj.id,proj.name)},modifier=Modifier.size(32.dp)){
-                        Icon(androidx.compose.material.icons.Icons.Outlined.FileUpload,"Export project .vexo",tint=palette.textSecondary,modifier=Modifier.size(17.dp))
-                    }
-                    TextButton(onClick={vm.restorePreviousProject(proj.id)}){Text("RECOVER",style=MaterialTheme.typography.labelSmall)}
-                    IconButton(onClick = { vm.duplicateProject(proj.id) }, modifier = Modifier.size(30.dp)) {
-                        Icon(Icons.Outlined.ContentCopy, "Duplicate", tint = palette.textSecondary, modifier = Modifier.size(16.dp))
-                    }
-                    IconButton(onClick = { deleteTarget = proj }, modifier = Modifier.size(30.dp)) {
-                        Icon(Icons.Outlined.Delete, "Delete", tint = palette.danger, modifier = Modifier.size(16.dp))
+                    var menuOpen by remember(proj.id){mutableStateOf(false)}
+                    Box{
+                        IconButton(onClick={menuOpen=true},modifier=Modifier.size(44.dp)){
+                            Icon(androidx.compose.material.icons.Icons.Default.MoreVert,"Project actions",tint=palette.textSecondary)
+                        }
+                        androidx.compose.material3.DropdownMenu(expanded=menuOpen,onDismissRequest={menuOpen=false}){
+                            androidx.compose.material3.DropdownMenuItem(text={Text("Export .VEXO")},onClick={menuOpen=false;onExportProject(proj.id,proj.name)})
+                            androidx.compose.material3.DropdownMenuItem(text={Text("Recover previous")},onClick={menuOpen=false;vm.restorePreviousProject(proj.id)})
+                            androidx.compose.material3.DropdownMenuItem(text={Text("Duplicate")},onClick={menuOpen=false;vm.duplicateProject(proj.id)})
+                            androidx.compose.material3.DropdownMenuItem(text={Text("Delete",color=palette.danger)},onClick={menuOpen=false;deleteTarget=proj})
+                        }
                     }
                 }
             }
@@ -245,14 +248,18 @@ fun AudioLibraryScreen(
             TextButton(enabled=playback.queue.isNotEmpty(),onClick={clearQueue=true}){Text("CLEAR QUEUE")}
         }
         if(clearQueue)AlertDialog(onDismissRequest={clearQueue=false},title={Text("CLEAR AUDIO QUEUE?")},text={Text("Removes tracks from this project, not from your device.")},confirmButton={TextButton(onClick={vm.clearProjectAudioQueue();clearQueue=false}){Text("CLEAR")}},dismissButton={TextButton(onClick={clearQueue=false}){Text("CANCEL")}})
-        val sleep by vm.sleepRemaining.collectAsState()
-        StudioChipSelector("Sleep timer" + if(sleep>0) " · "+formatDuration(sleep*1000) else "", listOf(0,15,30,60,120), if(sleep==0L) 0 else ((sleep+59)/60).toInt(), {if(it==0) "Off" else "$it min"}) { vm.setSleepTimer(it) }
         if(playback.importTotal>0){
             Text("Importing audio: ${playback.importCompleted}/${playback.importTotal}",style=MaterialTheme.typography.labelSmall,color=palette.accent)
             TextButton(onClick={vm.playbackController.cancelAudioImport()}){Text("CANCEL IMPORT")}
         }
         playback.errorMessage?.let{message->Text(message,color=palette.danger,style=MaterialTheme.typography.bodySmall)}
+        var showPlaybackOptions by remember{mutableStateOf(false)}
+        TextButton(onClick={showPlaybackOptions=!showPlaybackOptions},modifier=Modifier.fillMaxWidth()){Text(if(showPlaybackOptions)"HIDE PLAYBACK OPTIONS" else "PLAYBACK OPTIONS")}
+        if(showPlaybackOptions){
+        val sleep by vm.sleepRemaining.collectAsState()
+        StudioChipSelector("Sleep timer" + if(sleep>0) " · "+formatDuration(sleep*1000) else "", listOf(0,15,30,60,120), if(sleep==0L) 0 else ((sleep+59)/60).toInt(), {if(it==0) "Off" else "$it min"}) { vm.setSleepTimer(it) }
         StudioChipSelector("Track transition (fade, no overlap)",listOf(0,1000,2000,3000,5000),playback.transitionFadeMs,{if(it==0)"Off" else "${it/1000}s"},vm.playbackController::setTransitionFade)
+        }
         // Queue controls: shuffle, repeat, volume
         Row(
             modifier = Modifier
