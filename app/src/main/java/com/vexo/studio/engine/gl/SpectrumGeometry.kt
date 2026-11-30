@@ -51,17 +51,26 @@ object SpectrumGeometry {
         if(kotlin.math.abs(first.first-last.first)+kotlin.math.abs(first.second-last.second)<.0001f)points.removeAt(points.lastIndex)
         return points
     }
+    /** Position along a gradient axis, independent of bar rotation or sign. */
+    fun gradientFraction(x:Float,y:Float,ax:Float,ay:Float,bx:Float,by:Float):Float {
+        val dx=(bx.toDouble()-ax); val dy=(by.toDouble()-ay)
+        val length=dx*dx+dy*dy
+        if(!length.isFinite()||length<=1e-12)return .5f
+        val t=((x.toDouble()-ax)*dx+(y.toDouble()-ay)*dy)/length
+        return if(t.isFinite())t.coerceIn(0.0,1.0).toFloat() else .5f
+    }
     /** Convex rounded rectangle fan, without overlapping circle/rectangle fills. */
     fun roundedQuad(x0: Float,y0: Float,x1: Float,y1: Float,
                     x2: Float,y2: Float,x3: Float,y3: Float,roundness: Float): FloatArray {
+        if(!x0.isFinite()||!y0.isFinite()||!x1.isFinite()||!y1.isFinite()||!x2.isFinite()||!y2.isFinite()||!x3.isFinite()||!y3.isFinite())return FloatArray(0)
         val cx=(x0+x1+x2+x3)*.25f;val cy=(y0+y1+y2+y3)*.25f
         val dx=(x1+x3-x0-x2)*.5f;val dy=(y1+y3-y0-y2)*.5f
         val ex=(x2+x3-x0-x1)*.5f;val ey=(y2+y3-y0-y1)*.5f
         val width=sqrt(dx*dx+dy*dy);val height=sqrt(ex*ex+ey*ey)
-        if(width<=.0001f||height<=.0001f)return FloatArray(0)
+        if(!width.isFinite()||!height.isFinite()||width<=.0001f||height<=.0001f)return FloatArray(0)
         val ux=dx/width;val uy=dy/width;val vx=ex/height;val vy=ey/height
         val hw=width*.5f;val hh=height*.5f
-        val points=roundedContour(hw,hh,minOf(hw,hh)*roundness.coerceIn(0f,1f))
+        val points=roundedContour(hw,hh,minOf(hw,hh)*(roundness.takeIf{it.isFinite()}?.coerceIn(0f,1f)?:0f))
         val out=FloatArray(points.size*6)
         fun put(i:Int,p:Pair<Float,Float>){out[i]=cx+ux*p.first+vx*p.second;out[i+1]=cy+uy*p.first+vy*p.second}
         for(i in points.indices){val k=i*6;out[k]=cx;out[k+1]=cy;put(k+2,points[i]);put(k+4,points[(i+1)%points.size])}
