@@ -21,7 +21,18 @@ object VexArchive {
     private const val MAX_BYTES = 256L * 1024 * 1024
     private const val MAX_ENTRIES = 256
     private const val PREFIX = "vexasset:"
-    private fun isLocal(s: String) = s.startsWith("content://") || s.startsWith("file://")
+    private fun isLocal(s: String) = ArchiveIoPolicy.isDeviceLocalReference(s)
+
+    /** Ownership is restricted to a directory created by this particular read. */
+    internal class OwnedImport internal constructor(val project: VexoProject, private val mediaDirectory: File?) {
+        fun discard() { mediaDirectory?.deleteRecursively() }
+    }
+
+    internal fun readOwned(context: Context, input: InputStream, fallbackName: String): OwnedImport {
+        var directory: File? = null
+        val project = readInternal(context, input, fallbackName) { directory = it }
+        return OwnedImport(project, directory)
+    }
 
     private fun remap(project: VexoProject, map: (String) -> String): VexoProject = project.copy(
         audioUri = project.audioUri?.let(map),
@@ -38,12 +49,20 @@ object VexArchive {
     )
 
     private fun copyLimited(input: InputStream, output: OutputStream, limit: Long): Long {
+        require(limit >= 0L) { "VEX archive exceeds size limit" }
         val buf = ByteArray(32768)
         var total = 0L
         while(true) {
             val n = input.read(buf)
             if(n < 0) break
-            if(n == 0) continue
+            if(n == 0) {
+                val single = input.read()
+                if(single < 0) break
+                require(total < limit) { "VEX archive exceeds size limit" }
+                output.write(single)
+                total++
+                continue
+            }
             total += n
             require(total <= limit) { "VEX archive exceeds size limit" }
             output.write(buf, 0, n)
@@ -87,16 +106,24 @@ object VexArchive {
     /** Do not truncate the user's chosen document until all source assets have
      * been successfully packed. A destination I/O failure can still leave a partial file. */
     fun writeStaged(context:Context,project:VexoProject,destination:Uri){
+        require(ArchiveIoPolicy.validDestinationScheme(destination.scheme)) { "Choose a writable document destination" }
         val temp=File.createTempFile("vixo_stage_",".zip",context.cacheDir)
         try{
             temp.outputStream().use{write(context,project,it)}
+            val stagedSize = temp.length()
+            require(ArchiveIoPolicy.validStagedSize(stagedSize, MAX_BYTES)) { "Invalid staged VIXO archive size" }
             context.contentResolver.openOutputStream(destination,"wt")?.use{out->
-                temp.inputStream().use{copyLimited(it,out,MAX_BYTES+1024L*1024L)}
+                val copied = temp.inputStream().use{copyLimited(it,out,stagedSize)}
+                check(copied == stagedSize) { "Incomplete staged archive copy" }
+                out.flush()
             }?:error("Cannot write VIXO destination")
         }finally{temp.delete()}
     }
 
-    fun read(context: Context, input: InputStream, fallbackName: String): VexoProject {
+    fun read(context: Context, input: InputStream, fallbackName: String): VexoProject =
+        readInternal(context, input, fallbackName) {}
+
+    private fun readInternal(context: Context, input: InputStream, fallbackName: String, onDirectory: (File) -> Unit): VexoProject {
         val buffered = BufferedInputStream(input)
         buffered.mark(4)
         val a = buffered.read(); val b = buffered.read(); buffered.reset()
@@ -107,9 +134,12 @@ object VexArchive {
             val project=if(NativeVexCodec.isNative(text)) NativeVexCodec.decode(text)
                 else NativeVexCodec.validateStructure(AveeJsonCodec.importFromText(text,fallbackName))
             TemplateDiagnostics.requireNoUnpackedAssets(project)
-            return project
+            // Standalone JSON cannot safely carry references to another device's local files.
+            remap(project) { ref -> require(!isLocal(ref)) { "Local media requires a bundled archive" }; ref }
+            return project.copy(exportSettings = project.exportSettings.copy(customOutputUri = null))
         }
-        val dir = File(context.filesDir, "vex_media/${UUID.randomUUID()}").apply { mkdirs() }
+        val dir = File(context.filesDir, "vex_media/${UUID.randomUUID()}")
+        check(dir.mkdirs()) { "Cannot create archive media directory" }
         val assets = linkedMapOf<String, File>()
         var projectText: String? = null
         var legacyText: String? = null
@@ -119,6 +149,7 @@ object VexArchive {
         var total = 0L
         val entryNames=mutableSetOf<String>()
         try {
+            onDirectory(dir)
             ZipInputStream(buffered).use { zip ->
                 var count = 0
                 while(true) {
@@ -185,7 +216,11 @@ object VexArchive {
             }
             val native = projectText
             require(native==null||legacyText==null){"Archive contains both native project.json and legacy scene.json"}
-            manifest?.let{require(native!=null){"Integrity manifest requires project.json"};ArchiveIntegrity.verify(it,nativeChecks)}
+            manifest?.let{
+                require(native!=null){"Integrity manifest requires project.json"}
+                require(ArchiveIoPolicy.manifestEntriesAllowed(entryNames, nativeChecks.keys)) { "Unexpected archive entries outside integrity manifest" }
+                ArchiveIntegrity.verify(it,nativeChecks)
+            }
             if(native == null) {
                 val raw=NativeVexCodec.validateStructure(AveeJsonCodec.importFromText(legacyText ?: error("No scene.json or project.json in archive"), fallbackName))
                 val used=mutableSetOf<File>()
