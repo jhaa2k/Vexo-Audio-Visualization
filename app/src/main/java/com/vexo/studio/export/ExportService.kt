@@ -11,10 +11,12 @@ import android.os.IBinder
 import androidx.core.app.NotificationCompat
 import com.vexo.studio.VexoApplication
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -33,8 +35,18 @@ class ExportService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_CANCEL) {
-            if(activeJob!=null){_exportState.value=_exportState.value.copy(isRunning=true,statusText="Cancelling export…");activeJob?.cancel()}
-            else {pendingRequest=null;_exportState.value=ExportProgress(statusText="Cancelled");busy.set(false);stopForeground(STOP_FOREGROUND_REMOVE);stopSelf()}
+            val job = activeJob
+            if(job != null) {
+                if(!job.isCompleted) {
+                    _exportState.value=_exportState.value.copy(isRunning=true,statusText="Cancelling export…")
+                    job.cancel()
+                }
+            } else {
+                pendingRequest=null
+                if(busy.get()) _exportState.value=ExportProgress(statusText="Cancelled")
+                stopForeground(STOP_FOREGROUND_REMOVE)
+                stopSelf()
+            }
             return START_NOT_STICKY
         }
 
@@ -49,12 +61,15 @@ class ExportService : Service() {
 
         try{startForeground(NOTIF_ID, buildNotification(0, "Starting export...", 0L))}catch(e:Exception){_exportState.value=ExportProgress(statusText="Cannot start foreground export",errorMessage=e.message);busy.set(false);stopSelf();return START_NOT_STICKY}
         if (activeJob?.isActive == true) return START_NOT_STICKY
-        activeJob = scope.launch {
+        // ATOMIC ensures the cleanup block runs even when cancelled before the worker starts.
+        @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+        val job = scope.launch(start = CoroutineStart.ATOMIC) {
             var terminal:ExportProgress?=null
             var lastNotificationMs = 0L
             var lastNotificationText = ""
             val exporter = VexoVideoExporter(applicationContext)
             try {
+                kotlinx.coroutines.currentCoroutineContext().let { context -> context.ensureActive() }
                 exporter.export(
                     project = req.project,
                     audioUriStr = req.audioUri,
@@ -79,11 +94,12 @@ class ExportService : Service() {
             } catch(e:Exception){
                 terminal=ExportProgress(statusText="Export failed",errorMessage=e.message)
             } finally {
+                _exportState.value=terminal?:ExportProgress(statusText="Export failed",errorMessage="Exporter returned no terminal result")
                 stopForeground(STOP_FOREGROUND_REMOVE)
                 stopSelf()
-                _exportState.value=terminal?:ExportProgress(statusText="Export finished")
             }
         }
+        activeJob = job
         return START_NOT_STICKY
     }
 
