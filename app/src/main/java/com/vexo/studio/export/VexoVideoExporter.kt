@@ -64,6 +64,9 @@ class VexoVideoExporter(private val context: Context) {
         val (width, height) = ExportEncoderPolicy.dimensions(settings.aspectRatio.widthRatio, settings.aspectRatio.heightRatio, settings.resolution.shortSide)
         val fps = ExportEncoderPolicy.requireFrameRate(settings.fps)
         val bitrate = ExportEncoderPolicy.targetBitrate(settings)
+        require(ExportPublicationPolicy.destinationAllowed(settings.customOutputUri?.let { Uri.parse(it).scheme }, !settings.customOutputUri.isNullOrBlank(), Build.VERSION.SDK_INT)) { "Choose a writable MP4 document destination" }
+        val supported = DeviceExportCapabilities.candidates(settings)
+        check(supported.isNotEmpty()) { "No encoder supports ${width}×${height} at $fps FPS and the selected bitrate. Choose a supported combination or automatic bitrate." }
 
         val tempFile = File.createTempFile("vexo_export_", ".mp4", context.cacheDir)
 
@@ -110,10 +113,7 @@ class VexoVideoExporter(private val context: Context) {
             val requestedDurationUs = endUs - startUs
 
             // Same exact capability rules as the export screen.
-            val supported=DeviceExportCapabilities.candidates(settings)
-            check(supported.isNotEmpty()) {
-                "No encoder supports ${width}×${height} at $fps FPS and the selected bitrate. Open export settings and choose a supported combination or automatic bitrate."
-            }
+            exportContext.ensureActive()
             val required=ExportBudget.workingBytes(requestedDurationUs,supported.maxOf{it.bps},settings.audioBitrateKbps.coerceIn(96,320)*1000,sampleRate,channels)
             check(context.cacheDir.usableSpace>=required){"Not enough free cache storage. Need about %.0f MB".format(required/1_000_000.0)}
             onProgress(ExportProgress(isRunning=true,progress=.01f,statusText="Decoding audio"))
@@ -462,6 +462,7 @@ class VexoVideoExporter(private val context: Context) {
 
             verifyMp4File(tempFile,width,height,totalDurationUs,videoMime,fps,totalFrames,sampleRate,channels)
             currentCoroutineContext().ensureActive()
+            onProgress(ExportProgress(isRunning = true, progress = 0.99f, statusText = "Publishing verified MP4"))
             val publishedUri = publishVideo(tempFile, settings.outputFileName, settings.customOutputUri)
             tempFile.delete()
 
@@ -659,13 +660,17 @@ class VexoVideoExporter(private val context: Context) {
 
     private suspend fun publishVideo(tempFile: File, requestedName: String, customSafUri: String?): String {
         val fileName = ExportFileName.normalize(requestedName)
+        val expectedBytes = tempFile.length()
+        check(expectedBytes > 0L) { "Verified MP4 is empty" }
 
         if (!customSafUri.isNullOrBlank()) {
             val uri = Uri.parse(customSafUri)
             // A user-selected document may already exist. Do not delete it on failure or interrupt its final copy.
             currentCoroutineContext().ensureActive()
             context.contentResolver.openOutputStream(uri,"wt")?.use { out ->
-                tempFile.inputStream().use { it.copyTo(out) }
+                val copied = tempFile.inputStream().use { it.copyTo(out, 256 * 1024) }
+                check(ExportPublicationPolicy.completeCopy(expectedBytes, copied)) { "Incomplete MP4 document copy" }
+                out.flush()
             } ?: error("Cannot write to selected SAF destination")
             return uri.toString()
         }
@@ -683,10 +688,19 @@ class VexoVideoExporter(private val context: Context) {
 
         try {
             context.contentResolver.openOutputStream(uri)?.use { out ->
+                var copied = 0L
                 tempFile.inputStream().use { input ->
                     val buffer=ByteArray(256*1024)
-                    while(true){currentCoroutineContext().ensureActive();val n=input.read(buffer);if(n<0)break;out.write(buffer,0,n)}
+                    while(true){
+                        currentCoroutineContext().ensureActive()
+                        val n=input.read(buffer)
+                        if(n<0)break
+                        out.write(buffer,0,n)
+                        copied+=n
+                    }
                 }
+                check(ExportPublicationPolicy.completeCopy(expectedBytes, copied)) { "Incomplete MediaStore MP4 copy" }
+                out.flush()
             } ?: error("Failed writing video stream to MediaStore")
             currentCoroutineContext().ensureActive()
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
