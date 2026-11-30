@@ -177,7 +177,7 @@ class ParticleSimulator(maxPool: Int = 3000) {
                     crossedBoundary=true
                     if(cfg.boundaryMode==com.vexo.studio.model.ParticleBoundaryMode.KILL){active[i]=false;continue}
                     if(cfg.boundaryMode==com.vexo.studio.model.ParticleBoundaryMode.WRAP){
-                        x[i]=ParticlePhysics.wrap(x[i]);y[i]=ParticlePhysics.wrap(y[i])
+                        x[i]=ParticlePhysics.wrapBoundary(x[i]);y[i]=ParticlePhysics.wrapBoundary(y[i])
                     }else{
                         if(x[i]<0f||x[i]>1f){vx[i]=ParticlePhysics.bounceVelocity(x[i],vx[i],cfg.boundaryRestitution);x[i]=ParticlePhysics.reflect(x[i])}
                         if(y[i]<0f||y[i]>1f){vy[i]=ParticlePhysics.bounceVelocity(y[i],vy[i],cfg.boundaryRestitution);y[i]=ParticlePhysics.reflect(y[i])}
