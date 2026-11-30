@@ -23,7 +23,7 @@ object StudioLayoutPolicy{
         widthDp.isFinite() && widthDp>=560f && (landscape||widthDp>=720f)
     /** Respect the requested share when possible, while reserving room for both panes. */
     fun splitPreviewShare(widthDp:Float,requested:Float):Float{
-        val share=requested.takeIf{it.isFinite()}?.coerceIn(.30f,.65f)?:.41f
+        val share=requested.takeIf{it.isFinite()}?.coerceIn(.30f,.65f)?:.43f
         if(!widthDp.isFinite()||widthDp<560f)return share
         val usable=widthDp-1f
         return share.coerceIn(240f/usable,1f-280f/usable)
