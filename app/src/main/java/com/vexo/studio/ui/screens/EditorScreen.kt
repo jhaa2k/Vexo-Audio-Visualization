@@ -2064,8 +2064,8 @@ private fun PresetsTab(
                 }else{
                     SavedPresetLibraryPanel(vm)
                     Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(6.dp)){
-                        TextButton(onClick=onImportPreset,modifier=Modifier.weight(1f)){Text("OPEN PRESET")}
-                        TextButton(onClick=onExportPreset,modifier=Modifier.weight(1f)){Text("EXPORT .VIXO")}
+                        TextButton(onClick=onImportPreset,modifier=Modifier.weight(1f)){Text("IMPORT .VEX")}
+                        TextButton(onClick=onExportPreset,modifier=Modifier.weight(1f)){Text("EXPORT .VEX")}
                     }
                     LayerPresetLibrary(vm)
                 }
@@ -2297,7 +2297,7 @@ private fun LayerPresetSavePanel(vm:StudioViewModel,layer:LayerNode){
     var name by remember(layer.common.id){mutableStateOf(layer.common.name)}
     val supported=com.vexo.studio.engine.scene.SceneGraph.referencesOf(layer.config).isEmpty()
     TextButton(enabled=supported,onClick={open=true}){Text("SAVE LAYER PRESET")}
-    if(!supported)Text("Composition-dependent layers can be saved in a VIXO project instead.",style=MaterialTheme.typography.labelSmall)
+    if(!supported)Text("Composition-dependent layers can be saved in a VEXO project instead.",style=MaterialTheme.typography.labelSmall)
     if(open)AlertDialog(onDismissRequest={open=false},title={Text("SAVE LAYER STYLE")},text={
         Column{
             OutlinedTextField(name,{name=it.take(60)},label={Text("Preset name")},singleLine=true)
