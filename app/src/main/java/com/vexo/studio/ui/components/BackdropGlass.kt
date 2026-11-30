@@ -22,17 +22,27 @@ import kotlin.math.roundToInt
 /** Three separable box passes approximate Gaussian blur, with bounded pixel work on API 24+. */
 internal object BackdropBlur {
     fun apply(source:Bitmap,radiusPx:Float,maxSide:Int=640):Bitmap{
-        if(radiusPx<=0f)return source
-        val scale=(maxSide.toFloat()/maxOf(source.width,source.height)).coerceAtMost(1f)
+        val safeRadius=StudioLayoutPolicy.backdropRadius(radiusPx)
+        if(safeRadius<=0f)return source
+        val scale=(maxSide.coerceIn(1,1024).toFloat()/maxOf(source.width,source.height)).coerceAtMost(1f)
         val w=(source.width*scale).roundToInt().coerceAtLeast(1)
         val h=(source.height*scale).roundToInt().coerceAtLeast(1)
         val resized=Bitmap.createScaledBitmap(source,w,h,true)
-        val readable=if(android.os.Build.VERSION.SDK_INT>=26&&resized.config==Bitmap.Config.HARDWARE)resized.copy(Bitmap.Config.ARGB_8888,false)?:return source else resized
-        val pixels=IntArray(w*h)
-        readable.getPixels(pixels,0,w,0,0,w,h)
-        val radius=(radiusPx*scale*.58f).roundToInt().coerceIn(1,64)
-        blurPixels(pixels,w,h,radius)
-        return Bitmap.createBitmap(pixels,w,h,Bitmap.Config.ARGB_8888)
+        var readable=resized
+        try{
+            if(android.os.Build.VERSION.SDK_INT>=26&&resized.config==Bitmap.Config.HARDWARE){
+                readable=resized.copy(Bitmap.Config.ARGB_8888,false)?:return source
+            }
+            val pixels=IntArray(w*h)
+            readable.getPixels(pixels,0,w,0,0,w,h)
+            val radius=(safeRadius*scale*.58f).roundToInt().coerceIn(1,64)
+            blurPixels(pixels,w,h,radius)
+            return Bitmap.createBitmap(pixels,w,h,Bitmap.Config.ARGB_8888)
+        }finally{
+            // Never recycle a caller-owned bitmap, which may still be displayed by Compose.
+            if(readable!==resized&&readable!==source)readable.recycle()
+            if(resized!==source)resized.recycle()
+        }
     }
     internal fun blurPixels(pixels:IntArray,w:Int,h:Int,radius:Int){
         require(w>0&&h>0&&pixels.size==w*h)

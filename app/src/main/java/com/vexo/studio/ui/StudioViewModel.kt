@@ -204,11 +204,11 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
 
     fun updatePreviewTransform(zoomDelta: Float, panX: Float, panY: Float) {
         val cur = _uiState.value
-        val nextZoom = (cur.previewZoom * zoomDelta).coerceIn(0.5f, 3.5f)
+        val policy=com.vexo.studio.ui.components.StudioLayoutPolicy
         _uiState.value = cur.copy(
-            previewZoom = nextZoom,
-            previewPanX = (cur.previewPanX + panX).coerceIn(-400f, 400f),
-            previewPanY = (cur.previewPanY + panY).coerceIn(-400f, 400f)
+            previewZoom = policy.previewZoom(cur.previewZoom,zoomDelta),
+            previewPanX = policy.previewPan(cur.previewPanX,panX),
+            previewPanY = policy.previewPan(cur.previewPanY,panY)
         )
     }
 

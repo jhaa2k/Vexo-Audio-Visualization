@@ -126,9 +126,23 @@ fun VexoPreviewSurface(
             if(glView.holder.surface.isValid&&serial>0L&&serial!=capturedSerial){
                 val captured=copyGlassFrame(glView,w,h)
                 if(captured!=null){
-                    val blurred=withContext(Dispatchers.Default){runCatching{BackdropBlur.apply(captured,glassBlurDp.coerceIn(0f,48f)*density*scale,480)}.getOrNull()}
-                    if(blurred!==captured)captured.recycle()
-                    if(blurred!=null){capturedSerial=serial;callback?.invoke(blurred)}
+                    var blurred:Bitmap?=null
+                    var delivered=false
+                    try{
+                        withContext(Dispatchers.Default){
+                            blurred=runCatching{BackdropBlur.apply(captured,glassBlurDp.coerceIn(0f,48f)*density*scale,480)}.getOrNull()
+                        }
+                        val result=blurred
+                        val target=callback
+                        if(result!=null&&target!=null){
+                            capturedSerial=serial
+                            target(result)
+                            delivered=true
+                        }
+                    }finally{
+                        if(blurred!==captured||!delivered)captured.recycle()
+                        if(!delivered&&blurred!==captured)blurred?.recycle()
+                    }
                 }
             }
             delay(300)
@@ -242,13 +256,13 @@ private suspend fun copyGlassFrame(view:GLSurfaceView,w:Int,h:Int):Bitmap?=suspe
     val bitmap=Bitmap.createBitmap(w,h,Bitmap.Config.ARGB_8888)
     try{
         PixelCopy.request(view,bitmap,{result->
-            if(result==PixelCopy.SUCCESS&&continuation.isActive)continuation.resume(bitmap)
+            if(result==PixelCopy.SUCCESS&&continuation.isActive)continuation.resume(bitmap){_,value,_->value?.recycle()}
             else{
                 bitmap.recycle()
                 if(continuation.isActive)continuation.resume(null)
             }
         },Handler(Looper.getMainLooper()))
-    }catch(_:IllegalArgumentException){
+    }catch(_:RuntimeException){
         bitmap.recycle()
         if(continuation.isActive)continuation.resume(null)
     }

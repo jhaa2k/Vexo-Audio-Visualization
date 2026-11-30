@@ -2,6 +2,17 @@ package com.vexo.studio.ui.components
 
 /** Use the actual preview pane width, not screen orientation, for controls. */
 object StudioLayoutPolicy{
+    fun previewZoom(current:Float,delta:Float):Float{
+        val base=current.takeIf{it.isFinite()}?.coerceIn(.5f,3.5f)?:1f
+        val factor=delta.takeIf{it.isFinite()&&it>0f}?:1f
+        return (base.toDouble()*factor).coerceIn(.5,3.5).toFloat()
+    }
+    fun previewPan(current:Float,delta:Float):Float{
+        val base=current.takeIf{it.isFinite()}?.coerceIn(-400f,400f)?:0f
+        val change=delta.takeIf{it.isFinite()}?:0f
+        return (base.toDouble()+change).coerceIn(-400.0,400.0).toFloat()
+    }
+    fun backdropRadius(radius:Float):Float=radius.takeIf{it.isFinite()}?.coerceIn(0f,4096f)?:0f
     fun compactToolbar(widthDp:Float):Boolean = !widthDp.isFinite() || widthDp<380f
     fun overflowHistory(widthDp:Float):Boolean = !widthDp.isFinite() || widthDp<260f
     fun splitWorkspace(widthDp:Float,landscape:Boolean):Boolean =
