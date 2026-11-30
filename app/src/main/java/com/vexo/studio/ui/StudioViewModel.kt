@@ -785,7 +785,7 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
 
     fun saveCurrentProject():Boolean{
         val p=_uiState.value.project.copy(audioUri=playbackController.currentAudioUri())
-        runCatching{synchronized(saveLock){latestSave.remove(p.id);projectRepo.saveProject(p)}}.onSuccess{
+        runCatching{synchronized(saveLock){projectRepo.saveProject(p);latestSave.remove(p.id)}}.onSuccess{
             _uiState.value=_uiState.value.copy(project=p,projects=projectRepo.listProjects(),unsaved=false,statusBanner="Project saved")
         }.onFailure{_uiState.value=_uiState.value.copy(statusBanner="Save failed: "+it.message)}.let{return it.isSuccess}
     }
@@ -817,7 +817,7 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
     private fun applyPresetNow(template:VexoProject){
         val current=_uiState.value.project
         val fresh=com.vexo.studio.data.PresetDraft.create(current,template,playbackController.currentAudioUri())
-        replaceWithDraft(fresh,true)
+        if(!replaceWithDraft(fresh,true))return
         val diagnostics=com.vexo.studio.data.TemplateDiagnostics.inspect(fresh)
         _uiState.value=_uiState.value.copy(statusBanner=diagnostics.banner(fresh))
     }
@@ -849,17 +849,21 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
-    private fun replaceWithDraft(fresh:VexoProject,keepMusic:Boolean){
+    private fun replaceWithDraft(fresh:VexoProject,keepMusic:Boolean):Boolean{
         val prior=_uiState.value.project.id
-        history.clear()
         val comp=fresh.compositions.firstOrNull{it.index==1}?:fresh.compositions.first()
         synchronized(saveLock){
+            try{projectRepo.autosave(fresh)}catch(err:Exception){
+                _uiState.value=_uiState.value.copy(statusBanner="Cannot switch draft: "+err.message)
+                return false
+            }
             latestSave.remove(prior)
-            projectRepo.autosave(fresh)
+            history.clear()
             _uiState.value=_uiState.value.copy(project=fresh,selectedCompositionIndex=comp.index,selectedLayerId=comp.layers.firstOrNull()?.common?.id,selectedProviderIndex=fresh.audioProviders.first().index,previewSelectedComposition=false,previewZoom=1f,previewPanX=0f,previewPanY=0f,canUndo=false,canRedo=false,unsaved=true,navDestination=NavDestination.STUDIO,statusBanner="Unsaved draft · "+fresh.name)
         }
         if(keepMusic)playbackController.rebindProjectQueue(fresh.id)
         else playbackController.loadProjectAudio(fresh.id,fresh.audioUri)
+        return true
     }
 
     fun openProject(id:String){
@@ -872,7 +876,12 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
             _uiState.value=_uiState.value.copy(statusBanner="Project unavailable or unreadable")
             return
         }
-        synchronized(saveLock){latestSave.remove(_uiState.value.project.id);projectRepo.autosave(loaded)}
+        try{
+            synchronized(saveLock){projectRepo.autosave(loaded);latestSave.remove(_uiState.value.project.id)}
+        }catch(err:Exception){
+            _uiState.value=_uiState.value.copy(statusBanner="Cannot open project: "+err.message)
+            return
+        }
         history.clear()
         val comp = loaded.compositions.firstOrNull { it.index == 1 } ?: loaded.compositions.first()
         _uiState.value = _uiState.value.copy(
@@ -884,7 +893,6 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
             unsaved=false,previewSelectedComposition=false,previewZoom=1f,previewPanX=0f,previewPanY=0f,selectedProviderIndex=loaded.audioProviders.first().index,
             navDestination = NavDestination.STUDIO
         )
-        synchronized(saveLock){projectRepo.markActive(loaded.id)}
         playbackController.loadProjectAudio(loaded.id,loaded.audioUri)
     }
 
