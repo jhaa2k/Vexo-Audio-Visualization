@@ -32,6 +32,8 @@ internal fun SavedPresetLibraryPanel(vm:StudioViewModel,allowSave:Boolean=true){
             vm.addPresetFileToLibrary(uri,name)
         }
     }
+    var query by remember{mutableStateOf("")}
+    val filtered=entries.filter{it.name.contains(query.trim(),ignoreCase=true)}
     var deleteTarget by remember{mutableStateOf<SavedPresetEntry?>(null)}
     Column(Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(6.dp)){
         Text("SAVED VIXO PRESETS · "+entries.size,style=MaterialTheme.typography.labelMedium,color=palette.accent)
@@ -40,7 +42,9 @@ internal fun SavedPresetLibraryPanel(vm:StudioViewModel,allowSave:Boolean=true){
             TextButton(onClick={picker.launch(arrayOf("*/*"))},modifier=Modifier.weight(1f)){Text("ADD PRESET FILE")}
         }
         if(entries.isEmpty())Text("No saved presets. Add an existing VEX, VIXO or supported VIZ file.",style=MaterialTheme.typography.bodySmall,color=palette.textSecondary)
-        entries.forEach{entry->
+        if(entries.isNotEmpty())CompactStudioSearch(query,{query=it.take(80)},"Search my presets",Modifier.fillMaxWidth())
+        if(entries.isNotEmpty()&&filtered.isEmpty())Text("No matching presets",style=MaterialTheme.typography.bodySmall,color=palette.textSecondary)
+        filtered.forEach{entry->
             key(entry.id){
                 Row(Modifier.fillMaxWidth().background(palette.glassPanel,palette.shape).border(1.dp,palette.border,palette.shape).padding(horizontal=8.dp,vertical=4.dp),verticalAlignment=Alignment.CenterVertically){
                     Column(Modifier.weight(1f)){
