@@ -13,8 +13,12 @@ object StudioLayoutPolicy{
         return (base.toDouble()+change).coerceIn(-400.0,400.0).toFloat()
     }
     fun backdropRadius(radius:Float):Float=radius.takeIf{it.isFinite()}?.coerceIn(0f,4096f)?:0f
-    fun compactToolbar(widthDp:Float):Boolean = !widthDp.isFinite() || widthDp<380f
-    fun overflowHistory(widthDp:Float):Boolean = !widthDp.isFinite() || widthDp<260f
+    fun compactToolbar(widthDp:Float,fontScale:Float=1f):Boolean = !widthDp.isFinite() || widthDp<380f || (fontScale.isFinite()&&fontScale>1.25f&&widthDp<460f)
+    fun overflowHistory(widthDp:Float,fontScale:Float=1f):Boolean = !widthDp.isFinite() || widthDp<280f || (fontScale.isFinite()&&fontScale>1.25f&&widthDp<340f)
+    fun compactTransport(widthDp:Float):Boolean = !widthDp.isFinite() || widthDp<300f
+    fun compactVerticalWorkspace(heightDp:Float):Boolean = heightDp.isFinite()&&heightDp<400f
+    fun compactWorkspaceTabs(widthDp:Float,fontScale:Float):Boolean =
+        !widthDp.isFinite() || widthDp<320f || (fontScale.isFinite()&&fontScale>1.25f&&widthDp<400f)
     fun splitWorkspace(widthDp:Float,landscape:Boolean):Boolean =
         widthDp.isFinite() && widthDp>=560f && (landscape||widthDp>=720f)
     /** Respect the requested share when possible, while reserving room for both panes. */
