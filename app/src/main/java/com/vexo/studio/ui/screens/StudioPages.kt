@@ -100,7 +100,7 @@ fun ProjectsScreen(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text("PROJECTS", style = MaterialTheme.typography.labelMedium, color = palette.accent)
+            Column(Modifier.weight(1f)){Text("PROJECTS",style=MaterialTheme.typography.titleMedium,color=palette.textPrimary);Text("${uiState.projects.size} saved projects · .VEXO",style=MaterialTheme.typography.labelSmall,color=palette.textSecondary)}
             Box(
                 modifier = Modifier
                     .background(palette.accent,palette.shape)
@@ -116,12 +116,11 @@ fun ProjectsScreen(
         }
 
         Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(6.dp)){
-            TextButton(onClick=onImportProject,modifier=Modifier.weight(1f)){Text("IMPORT .VIXO")}
+            TextButton(onClick=onImportProject,modifier=Modifier.weight(1f)){Text("IMPORT .VEXO")}
             TextButton(onClick={onExportProject(uiState.project.id,uiState.project.name)},modifier=Modifier.weight(1f)){Text("EXPORT CURRENT")}
         }
         LazyColumn(Modifier.weight(1f),verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            item(key="saved-presets"){ SavedPresetLibraryPanel(vm,allowSave=false) }
-            item(key="project-heading"){ Text("SAVED PROJECTS · "+uiState.projects.size,style=MaterialTheme.typography.labelMedium,color=palette.accent) }
+            if(uiState.projects.isEmpty())item(key="empty-projects"){ Text("No saved projects yet. Create a project or import an existing .VEXO file.",style=MaterialTheme.typography.bodySmall,color=palette.textSecondary,modifier=Modifier.padding(12.dp)) }
             itemsIndexed(uiState.projects, key = { _, item -> item.id }) { _, proj ->
                 val isCurrent = proj.id == uiState.project.id
                 Row(
@@ -146,7 +145,7 @@ fun ProjectsScreen(
                         Spacer(Modifier.width(8.dp))
                     }
                     IconButton(onClick={onExportProject(proj.id,proj.name)},modifier=Modifier.size(32.dp)){
-                        Icon(androidx.compose.material.icons.Icons.Outlined.FileUpload,"Export project .vixo",tint=palette.textSecondary,modifier=Modifier.size(17.dp))
+                        Icon(androidx.compose.material.icons.Icons.Outlined.FileUpload,"Export project .vexo",tint=palette.textSecondary,modifier=Modifier.size(17.dp))
                     }
                     TextButton(onClick={vm.restorePreviousProject(proj.id)}){Text("RECOVER",style=MaterialTheme.typography.labelSmall)}
                     IconButton(onClick = { vm.duplicateProject(proj.id) }, modifier = Modifier.size(30.dp)) {
@@ -224,7 +223,7 @@ fun AudioLibraryScreen(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text("AUDIO QUEUE (${playback.queue.size})", style = MaterialTheme.typography.labelMedium, color = palette.accent)
+            Column(Modifier.weight(1f)){Text("AUDIO LIBRARY",style=MaterialTheme.typography.titleMedium,color=palette.textPrimary);Text("${playback.queue.size} tracks in project queue",style=MaterialTheme.typography.labelSmall,color=palette.textSecondary)}
             Box(
                 modifier = Modifier
                     .background(palette.accent,palette.shape)
@@ -378,6 +377,7 @@ fun ExportScreen(
             .padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
+        Text("EXPORT VIDEO",style=MaterialTheme.typography.titleMedium,color=palette.textPrimary)
         ExportPanel("OUTPUT SUMMARY"){
             Text("MP4 VIDEO / AAC AUDIO", style=MaterialTheme.typography.labelMedium,color=palette.accent)
             Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)){
@@ -600,12 +600,6 @@ fun SettingsScreen(
         StudioColorPickerRow("Custom Accent", settings.customAccentArgb) { col ->
             vm.updateSettings { it.copy(customAccentArgb = col) }
         }
-        StudioToggleRow("Glass interface", settings.glassEnabled) { value -> vm.updateSettings { it.copy(glassEnabled = value) } }
-        if (settings.glassEnabled) {
-            StudioSlider("Panel opacity", settings.glassOpacity * 100f, 30f, 100f, 62f, "%", 1f, onValueChange = { value -> vm.updateSettings { it.copy(glassOpacity = value / 100f) } })
-            StudioSlider("Artwork backdrop blur", settings.backdropBlurDp, 0f, 48f, 24f, "dp", 1f, onValueChange = { value -> vm.updateSettings { it.copy(backdropBlurDp = value) } })
-            Text("Blur uses wallpaper, album art or sampled preview frames. Lower panel opacity to reveal the glass.", style = MaterialTheme.typography.bodySmall, color = palette.textSecondary)
-        }
         StudioToggleRow("Separate corner controls",settings.separateCornerRadii){v->vm.updateSettings{it.copy(separateCornerRadii=v)}}
         if(!settings.separateCornerRadii)StudioSlider("Global corner radius", settings.cornerRadiusDp, 0f, 28f, 12f, "dp", 1f, onValueChange = { value -> vm.updateSettings { it.copy(cornerRadiusDp = value) } })
         else{
@@ -621,14 +615,14 @@ fun SettingsScreen(
         }
         ExpandableSectionHeader("Editor & performance", sections["editor"] == true, { toggleAccordion(sections,"editor") }) {
         StudioToggleRow("Portrait overlay workspace", settings.portraitOverlay) { value -> vm.updateSettings { it.copy(portraitOverlay = value) } }
-        StudioSlider("Preview area", settings.previewShare * 100f, 30f, 65f, 41f, "%", 1f, onValueChange = { value -> vm.updateSettings { it.copy(previewShare = value / 100f) } })
+        StudioSlider("Preview area", settings.previewShare * 100f, 30f, 65f, 43f, "%", 1f, onValueChange = { value -> vm.updateSettings { it.copy(previewShare = value / 100f) } })
         StudioChipSelector("Preview FPS limit", listOf(15, 24, 30, 60), settings.previewFps, { "$it FPS" }) { fps -> vm.updateSettings { it.copy(previewFps = fps) } }
         StudioChipSelector("Preview render quality",listOf(.5f,.75f,1f),settings.previewScale,{"${(it*100).toInt()}%"}){v->vm.updateSettings{it.copy(previewScale=v)}}
         StudioToggleRow("Adaptive preview quality",settings.adaptivePreview){v->vm.updateSettings{it.copy(adaptivePreview=v)}}
         StudioToggleRow("Live preview diagnostics",settings.showPreviewDiagnostics){v->vm.updateSettings{it.copy(showPreviewDiagnostics=v)}}
         Text("Reports measured render callbacks, CPU submission time and estimated texture/FBO allocation. Not total GPU memory or GPU execution time.",style=MaterialTheme.typography.labelSmall)
         Text("Lower preview resolution reduces GPU load. MP4 export resolution stays unchanged.",style=MaterialTheme.typography.labelSmall)
-        TextButton(onClick = { vm.updateSettings { current -> current.copy(themePreset = ThemePreset.LIME_STUDIO, customAccentArgb = 0xFFC5F84A.toInt(), glassEnabled = true, glassOpacity = 0.62f, backdropBlurDp = 36f, cornerRadiusDp = 12f, separateCornerRadii=false, cardRadiusDp=12f, buttonRadiusDp=12f, dialogRadiusDp=20f, navigationRadiusDp=32f, playerRadiusDp=16f, controlScale = 1f, uiTextScale = 1f, previewFps = 30, previewScale=1f, adaptivePreview=false, showPreviewDiagnostics=false, previewShare = 0.41f, portraitOverlay = false) } }) { Text("RESET INTERFACE SETTINGS") }
+        TextButton(onClick = { vm.updateSettings { current -> current.copy(themePreset = ThemePreset.LIME_STUDIO, customAccentArgb = 0xFFC5F84A.toInt(), glassEnabled = false, glassOpacity = 1f, backdropBlurDp = 36f, cornerRadiusDp = 12f, separateCornerRadii=false, cardRadiusDp=12f, buttonRadiusDp=12f, dialogRadiusDp=20f, navigationRadiusDp=32f, playerRadiusDp=16f, controlScale = 1f, uiTextScale = 1f, previewFps = 30, previewScale=1f, adaptivePreview=false, showPreviewDiagnostics=false, previewShare = 0.43f, portraitOverlay = false) } }) { Text("RESET INTERFACE SETTINGS") }
 
         }
         ExpandableSectionHeader("Audio analysis", sections["audio"] == true, { toggleAccordion(sections,"audio") }) {
@@ -698,7 +692,7 @@ private fun WallpaperSettings(vm:StudioViewModel,settings:AppSettings){
     }
     StudioSlider("Wallpaper blur",settings.wallpaperBlurDp,0f,48f,16f,"dp",1f,onValueChange={v->vm.updateSettings{it.copy(wallpaperBlurDp=v)}})
     StudioSlider("Wallpaper dim",settings.wallpaperDim*100f,25f,95f,72f,"%",1f,onValueChange={v->vm.updateSettings{it.copy(wallpaperDim=v/100f)}})
-    Text("UI only. With glass enabled, backdrop blur is also applied to wallpaper. Never enters exported video.",style=MaterialTheme.typography.labelSmall,color=p.textSecondary)
+    Text("Wallpaper affects the interface only, never the exported video.",style=MaterialTheme.typography.labelSmall,color=p.textSecondary)
 }
 @Composable
 private fun DeveloperPanel(){
@@ -728,7 +722,7 @@ private fun AboutVexoPanel(){
         Text("Version "+com.vexo.studio.BuildConfig.VERSION_NAME+" · Android 7+",style=MaterialTheme.typography.labelSmall,color=p.textSecondary)
         Text("Native audio visualization studio for creating music-reactive videos, editing compositions, layers and effects, managing local audio, and exporting MP4.",style=MaterialTheme.typography.bodySmall,color=p.textPrimary)
         Text("Projects, presets, creator profile and settings are stored locally. Export resolution and frame rate depend on device encoder capabilities. Artwork and UI backdrop are separate from exported scenes.",style=MaterialTheme.typography.bodySmall,color=p.textSecondary)
-        Text("Native .vixo archives contain the project scene and linked local media. Legacy .vex and supported Avee files can still be imported.",style=MaterialTheme.typography.bodySmall,color=p.textSecondary)
+        Text("Native .vexo projects and .vixo presets include the scene and linked local media. Older VEX/VIXO files and supported Avee files remain importable.",style=MaterialTheme.typography.bodySmall,color=p.textSecondary)
         Text("Built with Kotlin, Jetpack Compose, Media3 and OpenGL ES.",style=MaterialTheme.typography.labelSmall,color=p.textSecondary)
     }
 }
