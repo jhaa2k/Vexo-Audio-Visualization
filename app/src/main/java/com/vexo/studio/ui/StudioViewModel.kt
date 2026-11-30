@@ -35,6 +35,7 @@ import com.vexo.studio.model.VexoTemplates
 import com.vexo.studio.playback.PlaybackUiState
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -907,17 +908,29 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
 
     /** Imports into the project library under a fresh ID, without overwriting a saved project or current draft. */
     fun importProjectFromUri(uri:Uri,displayName:String){
-        viewModelScope.launch{
-            runCatching{
-                withContext(Dispatchers.IO){
-                    val imported=app.contentResolver.openInputStream(uri)?.use{VexArchive.read(app,it,displayName.substringBeforeLast('.'))}?:error("Cannot read project")
-                    val fresh=imported.copy(id=UUID.randomUUID().toString(),updatedAtMs=System.currentTimeMillis(),exportSettings=imported.exportSettings.copy(customOutputUri=null))
-                    synchronized(saveLock){projectRepo.saveProject(fresh,false)}
-                    fresh
+        viewModelScope.launch {
+            try {
+                val fresh = withContext(Dispatchers.IO) {
+                    val owned = app.contentResolver.openInputStream(uri)?.use {
+                        VexArchive.readOwned(app,it,displayName.substringBeforeLast('.'))
+                    } ?: error("Cannot read project")
+                    var saved = false
+                    try {
+                        val imported = owned.project
+                        val project = imported.copy(id=UUID.randomUUID().toString(),updatedAtMs=System.currentTimeMillis(),exportSettings=imported.exportSettings.copy(customOutputUri=null))
+                        synchronized(saveLock) { projectRepo.saveProject(project,false) }
+                        saved = true
+                        project
+                    } finally {
+                        if (!saved) owned.discard()
+                    }
                 }
-            }.onSuccess{fresh->
                 _uiState.value=_uiState.value.copy(projects=projectRepo.listProjects(),statusBanner="Imported .vixo project · "+fresh.name)
-            }.onFailure{err->_uiState.value=_uiState.value.copy(statusBanner="Project import failed: "+err.message)}
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (err: Exception) {
+                _uiState.value=_uiState.value.copy(statusBanner="Project import failed: "+err.message)
+            }
         }
     }
 
@@ -939,13 +952,18 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
         val token = presetImportGate.begin()
         val projectId = _uiState.value.project.id
         viewModelScope.launch {
+            var owned: VexArchive.OwnedImport? = null
+            var handedOff = false
             try {
-                val imported = withContext(Dispatchers.IO) {
+                withContext(Dispatchers.IO) {
                     val stream = app.contentResolver.openInputStream(uri) ?: error("Cannot open preset file")
-                    stream.use { VexArchive.read(app, it, displayName.substringBeforeLast('.')) }
+                    stream.use { owned = VexArchive.readOwned(app, it, displayName.substringBeforeLast('.')) }
                 }
+                val imported = checkNotNull(owned).project
                 val state = _uiState.value
                 if (!presetImportGate.accepts(token, projectId, state.project.id) || state.pendingProjectSwitch != null) return@launch
+                // Once the draft or confirmation dialog receives the project, it owns its assets.
+                handedOff = true
                 applyPreset(imported)
                 if (_uiState.value.pendingPreset != null) {
                     val diagnostics = com.vexo.studio.data.TemplateDiagnostics.inspect(imported)
@@ -957,6 +975,8 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
                 if (presetImportGate.accepts(token, projectId, _uiState.value.project.id)) {
                     _uiState.value = _uiState.value.copy(statusBanner = "Preset import failed: ${err.message}")
                 }
+            } finally {
+                if (!handedOff) withContext(NonCancellable + Dispatchers.IO) { owned?.discard() }
             }
         }
     }
