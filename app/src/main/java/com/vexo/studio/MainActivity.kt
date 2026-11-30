@@ -85,6 +85,13 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -134,6 +141,8 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun VexoRootApp(vm: StudioViewModel, settings:com.vexo.studio.model.AppSettings) {
     val context = LocalContext.current
+    val configuration=LocalConfiguration.current
+    val compactHeight=com.vexo.studio.ui.components.StudioLayoutPolicy.compactVerticalWorkspace(configuration.screenHeightDp.toFloat())
     val palette = LocalVexoPalette.current
     val uiState by vm.uiState.collectAsState()
     val playback by vm.playbackState.collectAsState()
@@ -248,7 +257,8 @@ private fun VexoRootApp(vm: StudioViewModel, settings:com.vexo.studio.model.AppS
                         .fillMaxWidth()
                         .background(palette.glassPanel)
                         .statusBarsPadding()
-                        .padding(horizontal = 8.dp, vertical = 2.dp),
+                        .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
+                        .padding(horizontal = 8.dp, vertical = if(compactHeight)0.dp else 2.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
@@ -269,7 +279,7 @@ private fun VexoRootApp(vm: StudioViewModel, settings:com.vexo.studio.model.AppS
                             color = palette.textSecondary,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.clickable { showRenameProject = true }
+                            modifier = Modifier.weight(1f,fill=false).clickable { showRenameProject = true }
                         )
                     }
                     Box {
@@ -294,12 +304,12 @@ private fun VexoRootApp(vm: StudioViewModel, settings:com.vexo.studio.model.AppS
         },
         bottomBar = {
             if (!uiState.isFullscreenPreview) {
-                Column(Modifier.navigationBarsPadding()) {
+                Column(Modifier.navigationBarsPadding().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))) {
                 if (uiState.navDestination!=NavDestination.STUDIO && playback.queue.isNotEmpty()) {
                     com.vexo.studio.ui.screens.CompactTransportBar(playback, {vm.playbackController.togglePlayPause()}, {vm.playbackController.previous()}, {vm.playbackController.next()}, {vm.playbackController.seekTo(it)}, {audioPicker.launch(arrayOf("audio/*"))}, Modifier.fillMaxWidth().padding(horizontal=8.dp))
                 }
                 val destinations=listOf(NavDestination.STUDIO,NavDestination.PROJECTS,NavDestination.AUDIO,NavDestination.EXPORT,NavDestination.SETTINGS)
-                Surface(modifier=Modifier.fillMaxWidth().padding(horizontal=12.dp,vertical=4.dp),shape=palette.navShape,color=palette.glassPanel,tonalElevation=0.dp,shadowElevation=0.dp,border=androidx.compose.foundation.BorderStroke(1.dp,palette.border)){
+                Surface(modifier=Modifier.fillMaxWidth().padding(horizontal=12.dp,vertical=if(compactHeight)1.dp else 4.dp),shape=palette.navShape,color=palette.glassPanel,tonalElevation=0.dp,shadowElevation=0.dp,border=androidx.compose.foundation.BorderStroke(1.dp,palette.border)){
                     BoxWithConstraints(Modifier.fillMaxWidth()){
                     val compactNav=com.vexo.studio.ui.components.StudioLayoutPolicy.compactNavigation(maxWidth.value,androidx.compose.ui.platform.LocalDensity.current.fontScale)
                     Row(Modifier.fillMaxWidth().selectableGroup().padding(3.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(2.dp)){
@@ -323,7 +333,7 @@ private fun VexoRootApp(vm: StudioViewModel, settings:com.vexo.studio.model.AppS
             }
         }
     ) { padding ->
-        Box(Modifier.fillMaxSize().padding(padding)){
+        Box(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding)){
             Column(Modifier.fillMaxSize()){
             when (uiState.navDestination) {
                 NavDestination.STUDIO -> EditorScreen(
