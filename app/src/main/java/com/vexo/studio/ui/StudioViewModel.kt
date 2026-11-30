@@ -94,6 +94,15 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
     private val settingsRepo = app.settingsRepository
     private val history = ProjectHistoryStack(50)
     private val presetImportGate = PresetImportGate()
+    private var pendingPresetMedia: VexArchive.OwnedImport? = null
+
+    /** Only unaccepted imports can be deleted; applied drafts may reference these files. */
+    private fun discardPendingPreset() {
+        val abandoned = pendingPresetMedia
+        pendingPresetMedia = null
+        if (_uiState.value.pendingPreset != null) _uiState.value = _uiState.value.copy(pendingPreset = null)
+        abandoned?.discard()
+    }
     private val pendingSaves = Channel<Unit>(Channel.CONFLATED)
     private val saveLock = Any()
     private val latestSave = java.util.concurrent.ConcurrentHashMap<String, VexoProject>()
@@ -194,6 +203,7 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     override fun onCleared() {
+        discardPendingPreset()
         pendingSaves.close()
         // Final synchronous flush only for still-pending projects when the editor is destroyed.
         synchronized(saveLock){latestSave.values.toList().forEach{p->if(p.id==_uiState.value.project.id)runCatching{projectRepo.autosave(p)}};latestSave.clear()}
@@ -780,18 +790,27 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
         }.onFailure{_uiState.value=_uiState.value.copy(statusBanner="Save failed: "+it.message)}.let{return it.isSuccess}
     }
 
-    fun applyPreset(template:VexoProject){
+    fun applyPreset(template:VexoProject) = acceptPreset(template,null)
+
+    private fun acceptPreset(template:VexoProject,owned:VexArchive.OwnedImport?){
         presetImportGate.invalidate()
+        discardPendingPreset()
         val state=_uiState.value
         // A recovered or newly created draft can be unsaved with no undo history.
-        if(state.unsaved){_uiState.value=state.copy(pendingPreset=template);return}
+        if(state.unsaved){
+            pendingPresetMedia=owned
+            _uiState.value=state.copy(pendingPreset=template)
+            return
+        }
         applyPresetNow(template)
     }
     fun resolvePresetSwitch(save:Boolean,discard:Boolean){
         val template=_uiState.value.pendingPreset?:return
         presetImportGate.invalidate()
-        if(!save&&!discard){_uiState.value=_uiState.value.copy(pendingPreset=null);return}
+        if(!save&&!discard){discardPendingPreset();return}
         if(save&&!saveCurrentProject())return
+        // The archive is retained once accepted, because autosave may already reference it.
+        pendingPresetMedia=null
         _uiState.value=_uiState.value.copy(pendingPreset=null)
         applyPresetNow(template)
     }
@@ -810,6 +829,7 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
 
     private fun requestProjectSwitch(target:ProjectSwitch){
         presetImportGate.invalidate()
+        discardPendingPreset()
         if(_uiState.value.unsaved){_uiState.value=_uiState.value.copy(pendingProjectSwitch=target);return}
         performProjectSwitch(target)
     }
@@ -822,6 +842,7 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
     }
     private fun performProjectSwitch(target:ProjectSwitch){
         presetImportGate.invalidate()
+        discardPendingPreset()
         when(target){
             is ProjectSwitch.Open->openProjectNow(target.id)
             is ProjectSwitch.Create->replaceWithDraft(target.project,false)
@@ -889,6 +910,7 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
         val remaining = projectRepo.listProjects()
         if (_uiState.value.project.id == id) {
             presetImportGate.invalidate()
+            discardPendingPreset()
             val fallback = remaining.firstOrNull()?.let { projectRepo.loadProject(it.id) }
                 ?: VexoTemplates.monochromeStudio()
             history.clear()
@@ -964,7 +986,7 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
                 if (!presetImportGate.accepts(token, projectId, state.project.id) || state.pendingProjectSwitch != null) return@launch
                 // Once the draft or confirmation dialog receives the project, it owns its assets.
                 handedOff = true
-                applyPreset(imported)
+                acceptPreset(imported,owned)
                 if (_uiState.value.pendingPreset != null) {
                     val diagnostics = com.vexo.studio.data.TemplateDiagnostics.inspect(imported)
                     _uiState.value = _uiState.value.copy(statusBanner = "Awaiting preset confirmation · " + diagnostics.banner(imported))
@@ -972,7 +994,7 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (err: Exception) {
-                if (presetImportGate.accepts(token, projectId, _uiState.value.project.id)) {
+                if (handedOff || presetImportGate.accepts(token, projectId, _uiState.value.project.id)) {
                     _uiState.value = _uiState.value.copy(statusBanner = "Preset import failed: ${err.message}")
                 }
             } finally {
