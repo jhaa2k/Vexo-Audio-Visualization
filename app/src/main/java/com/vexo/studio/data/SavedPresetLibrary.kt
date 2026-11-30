@@ -14,10 +14,11 @@ internal class SavedPresetLibrary(private val context:Context){
     private val root=File(context.filesDir,"vixo_presets")
     private val maxBytes=257L*1024*1024
     private fun entry(file:File):SavedPresetEntry?{
-        if(!file.isFile||!file.name.endsWith(".vixo")||file.length()<=0L)return null
+        val suffix=file.extension.lowercase(java.util.Locale.ROOT)
+        if(!file.isFile||suffix !in setOf("vex","vixo")||file.length()<=0L)return null
         val id=file.name.substringBefore("--")
         if(runCatching{UUID.fromString(id).toString()==id}.getOrDefault(false).not())return null
-        val name=file.name.substringAfter("--","").removeSuffix(".vixo")
+        val name=file.name.substringAfter("--","").dropLast(suffix.length+1)
         if(name.isBlank())return null
         return SavedPresetEntry(id,name,file.lastModified(),file.length())
     }
