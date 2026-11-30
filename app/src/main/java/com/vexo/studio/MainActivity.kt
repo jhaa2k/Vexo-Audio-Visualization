@@ -320,7 +320,7 @@ private fun VexoRootApp(vm: StudioViewModel, settings:com.vexo.studio.model.AppS
                                     StudioTab.PRESETS->Icons.Outlined.Dashboard
                                 }
                                 Box(Modifier.widthIn(min=78.dp,max=112.dp).width(if(tab==StudioTab.PROPERTIES)100.dp else 78.dp)){
-                                    StudioNavItem(tab.label,icon,uiState.studioTab==tab,false){vm.selectStudioTab(tab)}
+                                    StudioNavItem(tab.label,icon,uiState.studioTab==tab,false,accessibilityLabel="Studio "+tab.label){vm.selectStudioTab(tab)}
                                 }
                             }
                             Box(Modifier.width(1.dp).height(28.dp).background(palette.border))
@@ -471,10 +471,10 @@ private fun VexoRootApp(vm: StudioViewModel, settings:com.vexo.studio.model.AppS
 }
 
 @Composable
-private fun StudioNavItem(label:String,glyph:ImageVector,active:Boolean,compact:Boolean,onClick:()->Unit){
+private fun StudioNavItem(label:String,glyph:ImageVector,active:Boolean,compact:Boolean,accessibilityLabel:String=label,onClick:()->Unit){
     val p=LocalVexoPalette.current
     val fill by animateColorAsState(if(active)p.accent else Color.Transparent,label="nav selection")
-    Column(Modifier.fillMaxWidth().height(48.dp).clip(p.navShape).background(fill,p.navShape).semantics{contentDescription=label}.selectable(selected=active,role=Role.Tab,onClick=onClick),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.Center){
+    Column(Modifier.fillMaxWidth().height(48.dp).clip(p.navShape).background(fill,p.navShape).semantics{contentDescription=accessibilityLabel}.selectable(selected=active,role=Role.Tab,onClick=onClick),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.Center){
         Icon(glyph,null,tint=if(active)p.accentOn else p.textSecondary,modifier=Modifier.size(21.dp))
         if(!compact||active)Text(label,style=MaterialTheme.typography.labelSmall,color=if(active)p.accentOn else p.textSecondary,maxLines=1,overflow=TextOverflow.Ellipsis)
     }
