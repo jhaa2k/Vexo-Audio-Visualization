@@ -120,6 +120,8 @@ fun ProjectsScreen(
             TextButton(onClick={onExportProject(uiState.project.id,uiState.project.name)},modifier=Modifier.weight(1f)){Text("EXPORT CURRENT")}
         }
         LazyColumn(Modifier.weight(1f),verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            item(key="saved-presets"){ SavedPresetLibraryPanel(vm,allowSave=false) }
+            item(key="project-heading"){ Text("SAVED PROJECTS · "+uiState.projects.size,style=MaterialTheme.typography.labelMedium,color=palette.accent) }
             itemsIndexed(uiState.projects, key = { _, item -> item.id }) { _, proj ->
                 val isCurrent = proj.id == uiState.project.id
                 Row(
