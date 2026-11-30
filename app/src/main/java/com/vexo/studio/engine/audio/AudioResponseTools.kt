@@ -17,20 +17,34 @@ class SpectralOnsetDetector{
         val bias=AudioResponseTools.safe(c.onsetBassBias,.65f,0f,1f)
         val floor=AudioResponseTools.safe(c.onsetNoiseFloor,.015f,0f,.2f)
         val sens=AudioResponseTools.safe(c.beatSensitivity,1.2f,.1f,4f)
-        var flux=0.0;var weights=0.0;var peak=0f
+        var bassFlux=0.0;var otherFlux=0.0
+        var bassCount=0;var otherCount=0
+        var bassPeak=0f;var otherPeak=0f;var peak=0f
         for(i in 1 until bins.size){
             val hz=i*hzPerBin
             val v=AudioResponseTools.safe(bins[i],0f,0f,2f)
             val log=ln(1f+v*12f)
             if(hz in 20f..8000f){
-                val weight=if(hz<=250f)1f+bias*5f else 1f-bias*.8f
-                flux+=maxOf(0f,log-previous[i])*weight
-                weights+=weight
+                val rise=maxOf(0f,log-previous[i])
+                if(hz<250f){
+                    bassFlux+=rise;bassCount++;bassPeak=maxOf(bassPeak,rise)
+                }else{
+                    otherFlux+=rise;otherCount++;otherPeak=maxOf(otherPeak,rise)
+                }
                 peak=maxOf(peak,v)
             }
             previous[i]=log
         }
-        val score=(flux/weights.coerceAtLeast(1.0)).toFloat()
+        // Normalize frequency groups independently so dense high-frequency bins
+        // cannot drown out a low-frequency transient on a large FFT.
+        val bassScore=if(bassCount>0)(bassFlux/bassCount).toFloat()*.8f+bassPeak*.2f else 0f
+        val otherScore=if(otherCount>0)(otherFlux/otherCount).toFloat()*.8f+otherPeak*.2f else 0f
+        val bassWeight=.25f+.65f*bias
+        val score=when{
+            bassCount==0->otherScore
+            otherCount==0->bassScore
+            else->bassScore*bassWeight+otherScore*(1f-bassWeight)
+        }
         if(!initialized){initialized=true;baseline=0f;return false}
         cooldown=(cooldown-dt).coerceAtLeast(0f)
         val threshold=maxOf(.0015f,baseline*AudioResponseTools.safe(c.onsetThresholdRatio,2.1f,1f,5f))/sens
