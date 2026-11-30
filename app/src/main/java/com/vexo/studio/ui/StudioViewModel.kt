@@ -1062,7 +1062,7 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
                 val entries=presetLibrary.list()
                 withContext(Dispatchers.Main){
                     _savedPresets.value=entries
-                    _uiState.value=_uiState.value.copy(statusBanner=if(libraryError==null)"VIXO preset exported and saved to library" else "VIXO exported; library save failed: "+libraryError)
+                    _uiState.value=_uiState.value.copy(statusBanner=if(libraryError==null)"VEX preset exported and saved to library" else "VEX exported; library save failed: "+libraryError)
                 }
             }.onSuccess {
             }.onFailure { err ->
