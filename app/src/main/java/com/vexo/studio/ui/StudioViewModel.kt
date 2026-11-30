@@ -33,6 +33,7 @@ import com.vexo.studio.model.StudioTab
 import com.vexo.studio.model.VexoProject
 import com.vexo.studio.model.VexoTemplates
 import com.vexo.studio.playback.PlaybackUiState
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -47,6 +48,15 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.UUID
+
+/** Main-thread request generation: only the newest preset request may change the active draft. */
+internal class PresetImportGate {
+    private var generation = 0L
+    fun invalidate() { generation++ }
+    fun begin(): Long { invalidate(); return generation }
+    fun accepts(token: Long, originalProjectId: String, activeProjectId: String): Boolean =
+        token == generation && originalProjectId == activeProjectId
+}
 
 sealed interface ProjectSwitch {
     data class Open(val id:String):ProjectSwitch
@@ -82,6 +92,7 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
     private val projectRepo = app.projectRepository
     private val settingsRepo = app.settingsRepository
     private val history = ProjectHistoryStack(50)
+    private val presetImportGate = PresetImportGate()
     private val pendingSaves = Channel<Unit>(Channel.CONFLATED)
     private val saveLock = Any()
     private val latestSave = java.util.concurrent.ConcurrentHashMap<String, VexoProject>()
@@ -769,6 +780,7 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun applyPreset(template:VexoProject){
+        presetImportGate.invalidate()
         val state=_uiState.value
         // A recovered or newly created draft can be unsaved with no undo history.
         if(state.unsaved){_uiState.value=state.copy(pendingPreset=template);return}
@@ -776,6 +788,7 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
     }
     fun resolvePresetSwitch(save:Boolean,discard:Boolean){
         val template=_uiState.value.pendingPreset?:return
+        presetImportGate.invalidate()
         if(!save&&!discard){_uiState.value=_uiState.value.copy(pendingPreset=null);return}
         if(save&&!saveCurrentProject())return
         _uiState.value=_uiState.value.copy(pendingPreset=null)
@@ -795,6 +808,7 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     private fun requestProjectSwitch(target:ProjectSwitch){
+        presetImportGate.invalidate()
         if(_uiState.value.unsaved){_uiState.value=_uiState.value.copy(pendingProjectSwitch=target);return}
         performProjectSwitch(target)
     }
@@ -806,6 +820,7 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
         performProjectSwitch(target)
     }
     private fun performProjectSwitch(target:ProjectSwitch){
+        presetImportGate.invalidate()
         when(target){
             is ProjectSwitch.Open->openProjectNow(target.id)
             is ProjectSwitch.Create->replaceWithDraft(target.project,false)
@@ -872,6 +887,7 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
         playbackController.forgetProjectQueue(id)
         val remaining = projectRepo.listProjects()
         if (_uiState.value.project.id == id) {
+            presetImportGate.invalidate()
             val fallback = remaining.firstOrNull()?.let { projectRepo.loadProject(it.id) }
                 ?: VexoTemplates.monochromeStudio()
             history.clear()
@@ -920,19 +936,25 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun importPresetFromUri(uri: Uri, displayName: String) {
-        viewModelScope.launch(Dispatchers.IO) {
-            runCatching {
-                val stream = app.contentResolver.openInputStream(uri) ?: error("Cannot open preset file")
-                val imported = stream.use { s -> VexArchive.read(app, s, displayName.substringBeforeLast('.')) }
-                withContext(Dispatchers.Main) {
-                    applyPreset(imported)
-                    if(_uiState.value.pendingPreset!=null){
-                        val diagnostics=com.vexo.studio.data.TemplateDiagnostics.inspect(imported)
-                        _uiState.value=_uiState.value.copy(statusBanner="Awaiting preset confirmation · "+diagnostics.banner(imported))
-                    }
+        val token = presetImportGate.begin()
+        val projectId = _uiState.value.project.id
+        viewModelScope.launch {
+            try {
+                val imported = withContext(Dispatchers.IO) {
+                    val stream = app.contentResolver.openInputStream(uri) ?: error("Cannot open preset file")
+                    stream.use { VexArchive.read(app, it, displayName.substringBeforeLast('.')) }
                 }
-            }.onFailure { err ->
-                withContext(Dispatchers.Main) {
+                val state = _uiState.value
+                if (!presetImportGate.accepts(token, projectId, state.project.id) || state.pendingProjectSwitch != null) return@launch
+                applyPreset(imported)
+                if (_uiState.value.pendingPreset != null) {
+                    val diagnostics = com.vexo.studio.data.TemplateDiagnostics.inspect(imported)
+                    _uiState.value = _uiState.value.copy(statusBanner = "Awaiting preset confirmation · " + diagnostics.banner(imported))
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (err: Exception) {
+                if (presetImportGate.accepts(token, projectId, _uiState.value.project.id)) {
                     _uiState.value = _uiState.value.copy(statusBanner = "Preset import failed: ${err.message}")
                 }
             }
@@ -971,6 +993,7 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun attachFont(layerId:String,uri:Uri) {
+        val targetProjectId = _uiState.value.project.id
         runCatching { app.contentResolver.takePersistableUriPermission(uri,android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION) }
         viewModelScope.launch {
             val target=withContext(Dispatchers.IO) { runCatching {
@@ -986,7 +1009,8 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
                 }catch(e:Exception){file.delete();throw e}
             }}
             target.onSuccess{path->
-                val editable=_uiState.value.project.compositions.any{c->c.layers.any{it.common.id==layerId&&!it.common.locked&&it.config is LayerConfig.Text}}
+                val activeProject = _uiState.value.project
+                val editable=activeProject.id==targetProjectId&&activeProject.compositions.any{c->c.layers.any{it.common.id==layerId&&!it.common.locked&&it.config is LayerConfig.Text}}
                 if(editable)updateLayer(layerId){l->if(l.config is LayerConfig.Text&&!l.common.locked)l.copy(config=l.config.copy(fontAssetUri=path)) else l}
                 else {runCatching{Uri.parse(path).path?.let{java.io.File(it).delete()}};_uiState.value=_uiState.value.copy(statusBanner="Font target is locked or missing")}
             }
