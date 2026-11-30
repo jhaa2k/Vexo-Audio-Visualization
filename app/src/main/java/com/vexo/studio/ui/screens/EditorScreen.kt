@@ -418,19 +418,6 @@ private fun StudioWorkspacePanel(
 ) {
     val palette = LocalVexoPalette.current
     Column(modifier = modifier.background(if(glassBacked)Color.Transparent else palette.glassPanel).clipToBounds()) {
-        BoxWithConstraints(Modifier.fillMaxWidth()){
-        val compact=StudioLayoutPolicy.compactWorkspaceTabs(maxWidth.value,LocalDensity.current.fontScale)
-        Row(Modifier.fillMaxWidth().selectableGroup().padding(horizontal=4.dp,vertical=3.dp),horizontalArrangement=Arrangement.spacedBy(3.dp)){
-            StudioTab.entries.forEach{tab->
-                val selected=uiState.studioTab==tab
-                val icon=when(tab){StudioTab.LAYERS->Icons.Outlined.Layers;StudioTab.PROPERTIES->Icons.Outlined.Tune;StudioTab.ASSETS->Icons.Outlined.Image;StudioTab.PRESETS->Icons.Outlined.Dashboard}
-                Row(Modifier.weight(if(selected&&!compact)1.65f else 1f).height(44.dp).clip(palette.buttonShape).background(if(selected)palette.accent else palette.glassElevated,palette.buttonShape).selectable(selected=selected,role=Role.Tab,onClick={vm.selectStudioTab(tab)}),horizontalArrangement=Arrangement.Center,verticalAlignment=Alignment.CenterVertically){
-                    Icon(icon,tab.label,tint=if(selected)palette.accentOn else palette.textSecondary,modifier=Modifier.size(16.dp))
-                    if(selected&&!compact)Text(tab.label,style=MaterialTheme.typography.labelSmall,color=palette.accentOn,maxLines=1,overflow=TextOverflow.Ellipsis,modifier=Modifier.padding(start=3.dp))
-                }
-            }
-        }
-        }
         Box(Modifier.weight(1f).fillMaxWidth().clipToBounds()) {
         when (uiState.studioTab) {
             StudioTab.LAYERS -> LayersTab(vm = vm, uiState = uiState)
@@ -2063,8 +2050,9 @@ private fun PresetsTab(
             .padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
+        SavedPresetLibraryPanel(vm)
         LayerPresetLibrary(vm)
-        Text("VIXO PRESET LIBRARY", style = MaterialTheme.typography.labelMedium, color = palette.accent)
+        Text("VIXO FILE IMPORT / EXPORT", style = MaterialTheme.typography.labelMedium, color = palette.accent)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Box(
                 modifier = Modifier
@@ -2085,7 +2073,7 @@ private fun PresetsTab(
                     .padding(vertical = 11.dp),
                 contentAlignment = Alignment.Center
             ) {
-                Text("SAVE .VIXO", style = MaterialTheme.typography.labelSmall, color = palette.accent)
+                Text("EXPORT .VIXO", style = MaterialTheme.typography.labelSmall, color = palette.accent)
             }
         }
 
