@@ -958,7 +958,7 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
                         if (!saved) owned.discard()
                     }
                 }
-                _uiState.value=_uiState.value.copy(projects=projectRepo.listProjects(),statusBanner="Imported .vixo project · "+fresh.name)
+                _uiState.value=_uiState.value.copy(projects=projectRepo.listProjects(),statusBanner="Imported .vexo project · "+fresh.name)
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (err: Exception) {
@@ -976,7 +976,7 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
                     val project=active?:synchronized(saveLock){projectRepo.loadProject(id)}?:error("Project unavailable")
                     VexArchive.writeStaged(app,project,uri)
                 }
-            }.onSuccess{_uiState.value=_uiState.value.copy(statusBanner="VIXO project exported")}
+            }.onSuccess{_uiState.value=_uiState.value.copy(statusBanner="VEXO project exported")}
             .onFailure{err->_uiState.value=_uiState.value.copy(statusBanner="Project export failed: "+err.message)}
         }
     }
