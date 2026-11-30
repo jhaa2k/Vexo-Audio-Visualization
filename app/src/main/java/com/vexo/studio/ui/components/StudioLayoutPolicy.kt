@@ -14,7 +14,7 @@ object StudioLayoutPolicy{
     }
     fun backdropRadius(radius:Float):Float=radius.takeIf{it.isFinite()}?.coerceIn(0f,4096f)?:0f
     fun compactToolbar(widthDp:Float,fontScale:Float=1f):Boolean = !widthDp.isFinite() || widthDp<380f || (fontScale.isFinite()&&fontScale>1.25f&&widthDp<460f)
-    fun overflowHistory(widthDp:Float,fontScale:Float=1f):Boolean = !widthDp.isFinite() || widthDp<280f || (fontScale.isFinite()&&fontScale>1.25f&&widthDp<340f)
+    fun overflowHistory(widthDp:Float,fontScale:Float=1f):Boolean = !widthDp.isFinite() || widthDp<260f || (fontScale.isFinite()&&fontScale>1.25f&&widthDp<340f)
     fun compactTransport(widthDp:Float):Boolean = !widthDp.isFinite() || widthDp<300f
     fun compactVerticalWorkspace(heightDp:Float):Boolean = heightDp.isFinite()&&heightDp<400f
     fun compactWorkspaceTabs(widthDp:Float,fontScale:Float):Boolean =
