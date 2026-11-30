@@ -310,6 +310,34 @@ private fun VexoRootApp(vm: StudioViewModel, settings:com.vexo.studio.model.AppS
                 }
                 val destinations=listOf(NavDestination.STUDIO,NavDestination.PROJECTS,NavDestination.AUDIO,NavDestination.EXPORT,NavDestination.SETTINGS)
                 Surface(modifier=Modifier.fillMaxWidth().padding(horizontal=12.dp,vertical=if(compactHeight)1.dp else 4.dp),shape=palette.navShape,color=palette.glassPanel,tonalElevation=0.dp,shadowElevation=0.dp,border=androidx.compose.foundation.BorderStroke(1.dp,palette.border)){
+                    if(uiState.navDestination==NavDestination.STUDIO){
+                        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).selectableGroup().padding(3.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(3.dp)){
+                            StudioTab.entries.forEach{tab->
+                                val icon=when(tab){
+                                    StudioTab.LAYERS->Icons.Outlined.Layers
+                                    StudioTab.PROPERTIES->Icons.Outlined.Tune
+                                    StudioTab.ASSETS->Icons.Outlined.Image
+                                    StudioTab.PRESETS->Icons.Outlined.Dashboard
+                                }
+                                Box(Modifier.widthIn(min=78.dp,max=112.dp).width(if(tab==StudioTab.PROPERTIES)100.dp else 78.dp)){
+                                    StudioNavItem(tab.label,icon,uiState.studioTab==tab,false){vm.selectStudioTab(tab)}
+                                }
+                            }
+                            Box(Modifier.width(1.dp).height(28.dp).background(palette.border))
+                            destinations.filter{it!=NavDestination.STUDIO}.forEach{dest->
+                                val icon=when(dest){
+                                    NavDestination.PROJECTS->Icons.Outlined.FolderOpen
+                                    NavDestination.AUDIO->Icons.Outlined.LibraryMusic
+                                    NavDestination.EXPORT->Icons.Outlined.FileUpload
+                                    NavDestination.SETTINGS->Icons.Outlined.Settings
+                                    else->Icons.Outlined.Dashboard
+                                }
+                                Box(Modifier.width(78.dp)){
+                                    StudioNavItem(dest.label,icon,false,false){vm.navigateTo(dest)}
+                                }
+                            }
+                        }
+                    }else{
                     BoxWithConstraints(Modifier.fillMaxWidth()){
                     val compactNav=com.vexo.studio.ui.components.StudioLayoutPolicy.compactNavigation(maxWidth.value,androidx.compose.ui.platform.LocalDensity.current.fontScale)
                     Row(Modifier.fillMaxWidth().selectableGroup().padding(3.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(2.dp)){
@@ -326,6 +354,7 @@ private fun VexoRootApp(vm: StudioViewModel, settings:com.vexo.studio.model.AppS
                                 StudioNavItem(dest.label,glyph,uiState.navDestination==dest,compactNav){vm.navigateTo(dest)}
                             }
                         }
+                    }
                     }
                     }
                 }
