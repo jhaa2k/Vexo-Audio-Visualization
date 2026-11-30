@@ -1,10 +1,10 @@
 package com.vexo.studio.data
 
-/** .vixo is the public suffix of the existing versioned, portable VEX archive.
- * Decoding remains content-based so legacy .vex and supported Avee imports still work.
+/** .vex is the preset suffix and .vexo is the project suffix.
+ * Decoding remains content-based, including older .vixo archives and supported Avee imports.
  */
 object VixoFileName {
-    const val EXTENSION = ".vixo"
+    const val EXTENSION = ".vex"
     fun create(raw:String):String = withExtension(raw,EXTENSION,"Vexo Project")
     fun project(raw:String):String = withExtension(raw,".vexo","Vexo Project")
     private fun withExtension(raw:String,extension:String,fallback:String):String {
