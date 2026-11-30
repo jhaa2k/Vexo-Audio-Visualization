@@ -42,6 +42,40 @@ class VixoArchiveDeviceTest{
         assertEquals(ParticleBoundaryMode.BOUNCE,(layers[2].config as LayerConfig.Particles).boundaryMode)
         assertNotEquals(uri,restored)
     }
+    @Test fun savedPresetLibrarySurvivesRestartAndKeepsMedia()=withFiles{context,dir->
+        val source=File(dir,"media.bin").apply{writeBytes(byteArrayOf(5,4,3,2,1))}
+        val uri=Uri.fromFile(source).toString()
+        val p=VexoProject(name="My Custom Preset",audioUri=uri,
+            compositions=listOf(CompositionNode(index=0,layers=listOf(
+                LayerNode(LayerType.IMAGE,LayerCommon(),LayerConfig.Image(sourceType=ImageSourceType.IMPORTED,customUri=uri))
+            ))))
+        val library=SavedPresetLibrary(context)
+        val entry=library.save(p)
+        source.delete()
+        val reopened=SavedPresetLibrary(context)
+        assertEquals(listOf(entry),reopened.list())
+        val restored=context.contentResolver.openInputStream(checkNotNull(reopened.uri(entry.id)))!!.use{VexArchive.read(context,it,"Fallback")}
+        assertEquals(p.name,restored.name)
+        val media=File(checkNotNull(Uri.parse(checkNotNull(restored.audioUri)).path))
+        assertArrayEquals(byteArrayOf(5,4,3,2,1),media.readBytes())
+        assertTrue(reopened.delete(entry.id))
+        assertTrue(reopened.list().isEmpty())
+        assertTrue(media.exists())
+    }
+
+    @Test fun existingPresetCanBeAddedAndInvalidFileIsNotListed()=withFiles{context,dir->
+        val preset=File(dir,"old.vex")
+        preset.outputStream().use{VexArchive.write(context,VexoProject(name="Old preset"),it)}
+        val library=SavedPresetLibrary(context)
+        val added=library.add(Uri.fromFile(preset),"old.vex")
+        assertEquals("old",added.name)
+        val invalid=File(dir,"invalid.vex").apply{writeText("not an archive")}
+        assertTrue(runCatching{library.add(Uri.fromFile(invalid),"invalid.vex")}.isFailure)
+        assertEquals(listOf(added),library.list())
+        assertTrue(library.delete(added.id))
+        assertTrue(preset.exists())
+    }
+
     @Test fun invalidArchiveCleansExtractedFiles()=withFiles{context,dir->
         val p=VexoProject(audioUri="asset:unresolved")
         val out=ByteArrayOutputStream()
