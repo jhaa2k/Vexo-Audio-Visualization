@@ -78,7 +78,8 @@ fun VexoPreviewSurface(
     var effectiveScale by remember(controller){mutableStateOf(controller.scale)}
     val currentPlaying by rememberUpdatedState(sceneSnapshot?.isPlaying==true)
     LaunchedEffect(showDiagnostics,controller,resumed,continuousRendering){
-        renderer.diagnosticsEnabled=showDiagnostics||adaptiveQuality
+        renderer.diagnosticsEnabled=resumed&&(showDiagnostics||adaptiveQuality)
+        if(!resumed)return@LaunchedEffect
         var last:PreviewDiagnostics?=renderer.diagnostics
         while(true){
             val d=renderer.diagnostics
@@ -102,13 +103,10 @@ fun VexoPreviewSurface(
             setEGLConfigChooser(PreviewEglConfigChooser(
                 (context.getSystemService(android.content.Context.ACTIVITY_SERVICE) as? android.app.ActivityManager)?.isLowRamDevice==true
             ))
-            preserveEGLContextOnPause = true
+            preserveEGLContextOnPause = !lowRamPreview
             setRenderer(renderer)
-            renderMode = if (continuousRendering) {
-                GLSurfaceView.RENDERMODE_CONTINUOUSLY
-            } else {
-                GLSurfaceView.RENDERMODE_WHEN_DIRTY
-            }
+            // Rendering is paced by the coroutine; never briefly run uncapped.
+            renderMode = GLSurfaceView.RENDERMODE_WHEN_DIRTY
         }
     }
 
@@ -117,7 +115,8 @@ fun VexoPreviewSurface(
     val density=LocalDensity.current.density
     LaunchedEffect(glView,resumed,glassBlurDp,viewSize,density,onGlassFrame!=null){
         if(!resumed||glassBlurDp==null||onGlassFrame==null||viewSize.width<=0||viewSize.height<=0){callback?.invoke(null);return@LaunchedEffect}
-        val scale=(480f/maxOf(viewSize.width,viewSize.height)).coerceAtMost(1f)
+        val captureLimit=PreviewResourcePolicy.glassCaptureLimit(lowRamPreview)
+        val scale=(captureLimit.toFloat()/maxOf(viewSize.width,viewSize.height)).coerceAtMost(1f)
         val w=(viewSize.width*scale).toInt().coerceAtLeast(1)
         val h=(viewSize.height*scale).toInt().coerceAtLeast(1)
         var capturedSerial=-1L
@@ -130,7 +129,7 @@ fun VexoPreviewSurface(
                     var delivered=false
                     try{
                         withContext(Dispatchers.Default){
-                            blurred=runCatching{BackdropBlur.apply(captured,glassBlurDp.coerceIn(0f,48f)*density*scale,480)}.getOrNull()
+                            blurred=runCatching{BackdropBlur.apply(captured,glassBlurDp.coerceIn(0f,48f)*density*scale,captureLimit)}.getOrNull()
                         }
                         val result=blurred
                         val target=callback
@@ -145,7 +144,7 @@ fun VexoPreviewSurface(
                     }
                 }
             }
-            delay(300)
+            delay(PreviewResourcePolicy.glassIntervalMs(lowRamPreview))
         }
     }
     LaunchedEffect(viewSize,effectiveScale){
@@ -163,7 +162,7 @@ fun VexoPreviewSurface(
     }
 
     // Publish the newest snapshot immediately; request frames at the selected cadence.
-    LaunchedEffect(sceneSnapshot){if(sceneSnapshot!=null)renderer.submitSnapshot(sceneSnapshot)}
+    LaunchedEffect(sceneSnapshot,resumed){if(resumed&&sceneSnapshot!=null)renderer.submitSnapshot(sceneSnapshot)}
     val currentSnapshot by rememberUpdatedState(sceneSnapshot)
     LaunchedEffect(sceneSnapshot,continuousRendering,glView,resumed){
         if(resumed&&!continuousRendering&&sceneSnapshot!=null){renderer.submitSnapshot(sceneSnapshot);glView.requestRender()}
@@ -173,10 +172,13 @@ fun VexoPreviewSurface(
         val intervalNs=1_000_000_000L/targetFps.coerceIn(15,60)
         var nextRequest=System.nanoTime()
         var last:RenderSceneSnapshot?=null
+        var lastRequestedSerial=-1L
+        var lastRequestNs=0L
         while(true){
             val snap=currentSnapshot
-            if(snap!=null&&(continuousRendering||snap!==last)){
-                renderer.submitSnapshot(snap);glView.requestRender();last=snap
+            val serial=renderer.previewFrameSerial
+            if(snap!=null&&(continuousRendering||snap!==last)&&PreviewResourcePolicy.shouldRequestFrame(serial,lastRequestedSerial,System.nanoTime()-lastRequestNs)){
+                renderer.submitSnapshot(snap);glView.requestRender();last=snap;lastRequestedSerial=serial;lastRequestNs=System.nanoTime()
             }
             val now=System.nanoTime()
             nextRequest+=intervalNs
