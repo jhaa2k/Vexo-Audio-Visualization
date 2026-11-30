@@ -36,7 +36,7 @@ internal fun SavedPresetLibraryPanel(vm:StudioViewModel,allowSave:Boolean=true){
     val filtered=entries.filter{it.name.contains(query.trim(),ignoreCase=true)}
     var deleteTarget by remember{mutableStateOf<SavedPresetEntry?>(null)}
     Column(Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(6.dp)){
-        Text("SAVED VIXO PRESETS · "+entries.size,style=MaterialTheme.typography.labelMedium,color=palette.accent)
+        Text("SAVED PRESETS · "+entries.size,style=MaterialTheme.typography.labelMedium,color=palette.accent)
         Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(4.dp)){
             if(allowSave)TextButton(onClick=vm::savePresetToLibrary,modifier=Modifier.weight(1f)){Text("SAVE TO LIBRARY")}
             TextButton(onClick={picker.launch(arrayOf("*/*"))},modifier=Modifier.weight(1f)){Text("ADD PRESET FILE")}
@@ -49,7 +49,7 @@ internal fun SavedPresetLibraryPanel(vm:StudioViewModel,allowSave:Boolean=true){
                 Row(Modifier.fillMaxWidth().background(palette.glassPanel,palette.shape).border(1.dp,palette.border,palette.shape).padding(horizontal=8.dp,vertical=4.dp),verticalAlignment=Alignment.CenterVertically){
                     Column(Modifier.weight(1f)){
                         Text(entry.name,style=MaterialTheme.typography.bodyMedium,maxLines=1,overflow=TextOverflow.Ellipsis)
-                        Text("VIXO · "+java.text.DecimalFormat("0.##").format(entry.bytes/1048576.0)+" MB",style=MaterialTheme.typography.labelSmall,color=palette.textSecondary)
+                        Text("PRESET · "+java.text.DecimalFormat("0.##").format(entry.bytes/1048576.0)+" MB",style=MaterialTheme.typography.labelSmall,color=palette.textSecondary)
                     }
                     TextButton(onClick={vm.applySavedPreset(entry.id)}){Text("APPLY")}
                     IconButton(onClick={deleteTarget=entry},modifier=Modifier.size(40.dp)){
