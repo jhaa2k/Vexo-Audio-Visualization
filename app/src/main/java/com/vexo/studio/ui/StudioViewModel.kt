@@ -91,6 +91,9 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
     private val app = application as VexoApplication
     val playbackController = app.playbackController
     private val projectRepo = app.projectRepository
+    private val presetLibrary = com.vexo.studio.data.SavedPresetLibrary(app)
+    private val _savedPresets = MutableStateFlow(presetLibrary.list())
+    val savedPresets = _savedPresets.asStateFlow()
     private val settingsRepo = app.settingsRepository
     private val history = ProjectHistoryStack(50)
     private val presetImportGate = PresetImportGate()
@@ -1011,15 +1014,57 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
+    private fun currentPresetSnapshot() = _uiState.value.project.let{it.copy(audioUri=playbackController.currentAudioUri()?:it.audioUri)}
+
+    fun savePresetToLibrary(){
+        val project=currentPresetSnapshot()
+        editPresetLibrary("Preset saved to library"){presetLibrary.save(project)}
+    }
+
+    fun addPresetFileToLibrary(uri:Uri,name:String){
+        editPresetLibrary("Preset added to library"){presetLibrary.add(uri,name)}
+    }
+
+    fun applySavedPreset(id:String){
+        val uri=presetLibrary.uri(id)?:run{
+            _uiState.value=_uiState.value.copy(statusBanner="Saved preset is unavailable")
+            return
+        }
+        val name=_savedPresets.value.firstOrNull{it.id==id}?.name?:"Saved preset"
+        importPresetFromUri(uri,name)
+    }
+
+    fun deleteSavedPreset(id:String){
+        editPresetLibrary("Preset removed from library"){check(presetLibrary.delete(id)){"Preset is unavailable"}}
+    }
+
+    private fun editPresetLibrary(success:String,operation:()->Unit){
+        viewModelScope.launch{
+            try{
+                withContext(Dispatchers.IO){operation()}
+                _savedPresets.value=withContext(Dispatchers.IO){presetLibrary.list()}
+                _uiState.value=_uiState.value.copy(statusBanner=success)
+            }catch(cancelled:CancellationException){throw cancelled}
+            catch(err:Exception){
+                _uiState.value=_uiState.value.copy(statusBanner="Preset library failed: "+err.message)
+            }
+        }
+    }
+
     fun exportPresetToUri(uri: Uri) {
         val project = _uiState.value.project.let{it.copy(audioUri=playbackController.currentAudioUri()?:it.audioUri)}
         viewModelScope.launch(Dispatchers.IO) {
             runCatching {
-                VexArchive.writeStaged(app,project,uri)
-            }.onSuccess {
-                withContext(Dispatchers.Main) {
-                    _uiState.value = _uiState.value.copy(statusBanner = "VIXO preset exported")
+                var libraryError:String?=null
+                VexArchive.writeStaged(app,project,uri){archive->
+                    runCatching{presetLibrary.saveArchive(project.name,archive)}.onFailure{libraryError=it.message?:"Unknown error"}
                 }
+                val entries=presetLibrary.list()
+                withContext(Dispatchers.Main){
+                    _savedPresets.value=entries
+                    _uiState.value=_uiState.value.copy(statusBanner=if(libraryError==null)"VIXO preset exported and saved to library" else "VIXO exported; library save failed: "+libraryError)
+                }
+            }.onSuccess {
             }.onFailure { err ->
                 withContext(Dispatchers.Main) {
                     _uiState.value = _uiState.value.copy(statusBanner = "Preset export failed: ${err.message}")
