@@ -58,7 +58,10 @@ class StudioJourneyDeviceTest {
     @Test fun realActivityNavigationAndFullscreenControls(){
         permission()
         ActivityScenario.launch(MainActivity::class.java).use{
-            await("Studio did not load",30000L){visible("Settings")}
+            await("Studio did not load",30000L){visible("Layers")}
+            tap("Properties")
+            tap("Layers")
+            tap("Studio menu")
             tap("Settings")
             await("Creator profile missing"){visible("CREATOR PROFILE")}
             tap("Projects")
@@ -68,7 +71,7 @@ class StudioJourneyDeviceTest {
             tap("Fullscreen")
             await("Fullscreen controls missing"){visible("Exit fullscreen")&&visible("Rotate fullscreen manually")}
             tap("Exit fullscreen")
-            await("Studio navigation did not return"){visible("Settings")}
+            await("Studio navigation did not return"){visible("Layers")&&visible("Properties")}
         }
     }
 
@@ -78,7 +81,7 @@ class StudioJourneyDeviceTest {
         writeTone(wav)
         try{
             ActivityScenario.launch(MainActivity::class.java).use{
-                await("Studio did not load",30000L){visible("Settings")}
+                await("Studio did not load",30000L){visible("Layers")}
                 inst.runOnMainSync{
                     app.playbackController.clearQueue()
                     app.playbackController.importTracks(listOf(Uri.fromFile(wav)),playFirstImmediately=true)
