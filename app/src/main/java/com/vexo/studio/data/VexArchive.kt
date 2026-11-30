@@ -226,7 +226,9 @@ object VexArchive {
                 val used=mutableSetOf<File>()
                 fun linked(value:String?):String? {
                     val name=LegacyAssetReferences.match(value,legacyAssets.keys) ?: return null
-                    val file=legacyAssets.getValue(name);used.add(file)
+                    val file=legacyAssets.getValue(name)
+                    require(file.isFile&&file.length()>0L){"Empty or unreadable bundled media: "+name.take(120)}
+                    used.add(file)
                     return Uri.fromFile(file).toString()
                 }
                 fun safe(value:String):String {
@@ -241,7 +243,7 @@ object VexArchive {
                             val reference=original?:c.customUri
                             val resolved=linked(reference)
                             require(resolved!=null||reference==null||(!reference.startsWith("local:")&&!reference.startsWith("asset:"))){"Missing bundled image: $reference"}
-                            if(resolved!=null)c.copy(sourceType=com.vexo.studio.model.ImageSourceType.IMPORTED,customUri=resolved,maskImage=safe(c.maskImage),videoEnabled=LegacyAssetReferences.isVideo(original.orEmpty()))
+                            if(resolved!=null)c.copy(sourceType=com.vexo.studio.model.ImageSourceType.IMPORTED,customUri=resolved,maskImage=safe(c.maskImage),videoEnabled=LegacyAssetReferences.isVideo(resolved))
                             else if(c.sourceType==com.vexo.studio.model.ImageSourceType.IMPORTED)c.copy(sourceType=com.vexo.studio.model.ImageSourceType.ALBUM_ART,customUri=null,maskImage=safe(c.maskImage))
                             else c.copy(maskImage=safe(c.maskImage))
                         }
@@ -258,6 +260,8 @@ object VexArchive {
                     layer.copy(config=cfg)
                 })})
                 TemplateDiagnostics.requireNoUnpackedAssets(project)
+                // A legacy scene cannot introduce a device-local audio path from another installation.
+                require(project.audioUri?.let(::isLocal)!=true){"Legacy audio must be selected again on this device"}
                 (assets.values+legacyAssets.values).filter{it !in used}.forEach{it.delete()}
                 if(used.isEmpty())dir.deleteRecursively()
                 return project
