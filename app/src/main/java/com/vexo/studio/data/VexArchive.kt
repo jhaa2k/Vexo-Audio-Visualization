@@ -105,7 +105,7 @@ object VexArchive {
 
     /** Do not truncate the user's chosen document until all source assets have
      * been successfully packed. A destination I/O failure can still leave a partial file. */
-    fun writeStaged(context:Context,project:VexoProject,destination:Uri){
+    fun writeStaged(context:Context,project:VexoProject,destination:Uri,onPublished:((File)->Unit)?=null){
         require(ArchiveIoPolicy.validDestinationScheme(destination.scheme)) { "Choose a writable document destination" }
         val temp=File.createTempFile("vixo_stage_",".zip",context.cacheDir)
         try{
@@ -117,6 +117,7 @@ object VexArchive {
                 check(copied == stagedSize) { "Incomplete staged archive copy" }
                 out.flush()
             }?:error("Cannot write VIXO destination")
+            onPublished?.invoke(temp)
         }finally{temp.delete()}
     }
 
