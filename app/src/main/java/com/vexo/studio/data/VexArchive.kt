@@ -197,10 +197,10 @@ object VexArchive {
                                         }
                                         bytes.copyOf(n)
                                     }
-                                    val ext=LegacyAssetReferences.imageExtension(header)
+                                    val ext=LegacyAssetReferences.mediaExtension(header)
                                     if(ext==null)file.delete() else {
                                         val typed=File(dir,"legacy_${count}.$ext")
-                                        check(file.renameTo(typed)){"Cannot store bundled image"}
+                                        check(file.renameTo(typed)){"Cannot store bundled media"}
                                         legacyAssets[name]=typed
                                     }
                                 }else legacyAssets[name]=file
