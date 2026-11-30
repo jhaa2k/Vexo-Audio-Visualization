@@ -27,6 +27,21 @@ object EffectPropertyTools {
 
     fun finite(value:Float,default:Float,min:Float,max:Float)=
         (value.takeIf{it.isFinite()}?:default).coerceIn(min,max)
+    /** Convert screen-down movement to the input texture's UV orientation. */
+    fun textureStep(x:Float,y:Float,width:Int,height:Int,sourceIsFbo:Boolean):Pair<Float,Float> =
+        finite(x,0f,-1f,1f)/width.coerceAtLeast(1) to
+            finite(y,0f,-1f,1f)/height.coerceAtLeast(1)*(if(sourceIsFbo)-1f else 1f)
+
+    /** Only fixed sampling changes invalidate the history; animated gain is excluded. */
+    fun motionHistorySignature(c:LayerConfig.MotionBlurEffect):List<Any> = listOf(
+        c.targetCompositionIndex,c.motionSource,c.relativeMotionMode,c.includeRotationAndZoom,
+        c.exposureMode,c.sampleQuality,c.edgeMode,
+        finite(c.shutterAngle,180f,0f,360f),
+        finite(c.motionPivotX,.5f,0f,1f),finite(c.motionPivotY,.5f,0f,1f)
+    ) + if(c.motionSource==MotionSource.MANUAL)listOf(
+        finite(c.manualMotionX,0f,-1f,1f),finite(c.manualMotionY,0f,-1f,1f),
+        finite(c.manualRotationDeg,0f,-360f,360f),finite(c.manualZoom,0f,-2f,2f)
+    )else emptyList()
     /** A collapsed or transparent glow cannot contribute to the framebuffer. */
     fun visibleGlow(scale:Float,ratio:Float,color:Int):Boolean{
         val (x,y)=LegacyGlowMath.axes(scale,ratio)
