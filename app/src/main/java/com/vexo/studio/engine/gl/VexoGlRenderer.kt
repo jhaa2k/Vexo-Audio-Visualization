@@ -1677,6 +1677,17 @@ class VexoGlRenderer(
     }
     private fun trimTextureCache(){
         val budget=if(isExportRenderer&&highResolutionTextures&&!lowRamDevice)128L*1024*1024 else if(lowRamDevice)32L*1024*1024 else 48L*1024*1024
+        // Most frames reuse an unchanged cache. Avoid building and sorting entry
+        // objects on every render when both budget limits are already satisfied.
+        if(textureCache.size<=48){
+            var bytes=0L
+            for(id in textureCache.values){
+                val size=bitmapSizes[id]?:continue
+                bytes+=size.first.toLong()*size.second*4L
+                if(bytes>budget)break
+            }
+            if(bytes<=budget)return
+        }
         val remove=TextureCacheBudget.evictions(cacheEntries(),budget,48,activeStaticTextures)
         if(remove.isNotEmpty())removeCachedTextures{it in remove}
     }
