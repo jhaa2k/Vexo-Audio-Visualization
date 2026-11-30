@@ -8,6 +8,12 @@ class VixoFileNameTest{
         assertEquals("My Project.vixo",VixoFileName.create("My Project.vixo"))
         assertEquals("My Project.vixo",VixoFileName.create("My Project.vix"))
     }
+    @Test fun separatesProjectAndPresetExtensions(){
+        assertEquals("Scene.vexo",VixoFileName.project("Scene"))
+        assertEquals("Scene.vexo",VixoFileName.project("Scene.vixo"))
+        assertEquals("Scene.vexo",VixoFileName.project("Scene.VEXO"))
+        assertEquals("Scene.vixo",VixoFileName.create("Scene.vexo"))
+    }
     @Test fun preservesUnicodeAndRejectsPathSeparators(){
         assertEquals("ସଙ୍ଗୀତ.vixo",VixoFileName.create("ସଙ୍ଗୀତ"))
         assertFalse(VixoFileName.create("../project").contains('/'))
