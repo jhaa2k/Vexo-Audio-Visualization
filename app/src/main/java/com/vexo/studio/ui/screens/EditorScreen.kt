@@ -100,6 +100,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -306,8 +307,9 @@ private fun PreviewBlock(
     val palette = LocalVexoPalette.current
     Column(modifier=modifier.clipToBounds()){
         BoxWithConstraints(Modifier.fillMaxWidth().background(palette.glassPanel)){
-            val compact=StudioLayoutPolicy.compactToolbar(maxWidth.value)
-            val overflowHistory=StudioLayoutPolicy.overflowHistory(maxWidth.value)
+            val fontScale=LocalDensity.current.fontScale
+            val compact=StudioLayoutPolicy.compactToolbar(maxWidth.value,fontScale)
+            val overflowHistory=StudioLayoutPolicy.overflowHistory(maxWidth.value,fontScale)
             var ratios by remember{mutableStateOf(false)}
             var more by remember{mutableStateOf(false)}
             val selectedPreview=uiState.previewSelectedComposition&&uiState.selectedCompositionIndex!=0
@@ -370,11 +372,14 @@ fun CompactTransportBar(
     val pos=(scrub?:playback.positionMs.toFloat()).coerceIn(0f,maxDur)
     val enabled=playback.durationMs>0
     val seek by rememberUpdatedState(onSeek)
-    Column(modifier.padding(horizontal=3.dp,vertical=3.dp) .clip(palette.playerShape).background(if(glassBacked)Color.Transparent else palette.glassPanel,palette.playerShape).border(1.dp,palette.border.copy(alpha=.8f),palette.playerShape).padding(horizontal=10.dp,vertical=4.dp)){
+    val shortWorkspace=StudioLayoutPolicy.compactVerticalWorkspace(LocalConfiguration.current.screenHeightDp.toFloat())
+    BoxWithConstraints(modifier){
+    val compact=StudioLayoutPolicy.compactTransport(maxWidth.value)||shortWorkspace
+    Column(Modifier.fillMaxWidth().padding(horizontal=3.dp,vertical=if(compact)1.dp else 3.dp).clip(palette.playerShape).background(if(glassBacked)Color.Transparent else palette.glassPanel,palette.playerShape).border(1.dp,palette.border.copy(alpha=.8f),palette.playerShape).padding(horizontal=if(compact)5.dp else 10.dp,vertical=if(compact)1.dp else 4.dp)){
         Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
             Column(Modifier.weight(1f)){
                 Text(if(playback.importTotal>0)"Importing ${playback.importCompleted}/${playback.importTotal}" else if(playback.queue.isEmpty())"Import music" else playback.trackMeta.title,style=MaterialTheme.typography.bodySmall,fontWeight=FontWeight.SemiBold,color=palette.textPrimary,maxLines=1,overflow=TextOverflow.Ellipsis)
-                Text(if(playback.queue.isEmpty())"Select audio" else playback.trackMeta.artist,style=MaterialTheme.typography.labelSmall,color=palette.textSecondary,maxLines=1,overflow=TextOverflow.Ellipsis)
+                if(!compact)Text(if(playback.queue.isEmpty())"Select audio" else playback.trackMeta.artist,style=MaterialTheme.typography.labelSmall,color=palette.textSecondary,maxLines=1,overflow=TextOverflow.Ellipsis)
             }
             IconButton(onClick=onPickAudio,modifier=Modifier.size(36.dp)){Icon(Icons.Outlined.FolderOpen,"Import audio",tint=palette.accent,modifier=Modifier.size(18.dp))}
             IconButton(onClick=onPrev,enabled=playback.queue.isNotEmpty(),modifier=Modifier.size(36.dp)){Icon(Icons.Default.SkipPrevious,"Previous",tint=palette.textPrimary,modifier=Modifier.size(20.dp))}
@@ -383,7 +388,7 @@ fun CompactTransportBar(
         }
         Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){
             Text(formatDuration(pos.toLong()),style=MaterialTheme.typography.labelSmall,color=palette.accent)
-            Canvas(Modifier.weight(1f).height(24.dp).semantics{
+            Canvas(Modifier.weight(1f).height(if(compact)22.dp else 28.dp).semantics{
                 progressBarRangeInfo=ProgressBarRangeInfo(pos,0f..maxDur)
                 if(enabled)setProgress{v->seek(v.coerceIn(0f,maxDur).toLong());true}
             }.pointerInput(enabled,maxDur){
@@ -395,6 +400,7 @@ fun CompactTransportBar(
             }
             Text(formatDuration(playback.durationMs),style=MaterialTheme.typography.labelSmall,color=palette.textSecondary)
         }
+    }
     }
 }
 
@@ -412,15 +418,18 @@ private fun StudioWorkspacePanel(
 ) {
     val palette = LocalVexoPalette.current
     Column(modifier = modifier.background(if(glassBacked)Color.Transparent else palette.glassPanel).clipToBounds()) {
+        BoxWithConstraints(Modifier.fillMaxWidth()){
+        val compact=StudioLayoutPolicy.compactWorkspaceTabs(maxWidth.value,LocalDensity.current.fontScale)
         Row(Modifier.fillMaxWidth().selectableGroup().padding(horizontal=4.dp,vertical=3.dp),horizontalArrangement=Arrangement.spacedBy(3.dp)){
             StudioTab.entries.forEach{tab->
                 val selected=uiState.studioTab==tab
                 val icon=when(tab){StudioTab.LAYERS->Icons.Outlined.Layers;StudioTab.PROPERTIES->Icons.Outlined.Tune;StudioTab.ASSETS->Icons.Outlined.Image;StudioTab.PRESETS->Icons.Outlined.Dashboard}
-                Row(Modifier.weight(if(selected)1.65f else 1f).height(44.dp).clip(palette.buttonShape).background(if(selected)palette.accent else palette.glassElevated,palette.buttonShape).selectable(selected=selected,role=Role.Tab,onClick={vm.selectStudioTab(tab)}),horizontalArrangement=Arrangement.Center,verticalAlignment=Alignment.CenterVertically){
+                Row(Modifier.weight(if(selected&&!compact)1.65f else 1f).height(44.dp).clip(palette.buttonShape).background(if(selected)palette.accent else palette.glassElevated,palette.buttonShape).selectable(selected=selected,role=Role.Tab,onClick={vm.selectStudioTab(tab)}),horizontalArrangement=Arrangement.Center,verticalAlignment=Alignment.CenterVertically){
                     Icon(icon,tab.label,tint=if(selected)palette.accentOn else palette.textSecondary,modifier=Modifier.size(16.dp))
-                    if(selected)Text(tab.label,style=MaterialTheme.typography.labelSmall,color=palette.accentOn,maxLines=1,overflow=TextOverflow.Ellipsis,modifier=Modifier.padding(start=3.dp))
+                    if(selected&&!compact)Text(tab.label,style=MaterialTheme.typography.labelSmall,color=palette.accentOn,maxLines=1,overflow=TextOverflow.Ellipsis,modifier=Modifier.padding(start=3.dp))
                 }
             }
+        }
         }
         Box(Modifier.weight(1f).fillMaxWidth().clipToBounds()) {
         when (uiState.studioTab) {
