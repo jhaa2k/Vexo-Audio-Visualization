@@ -83,6 +83,7 @@ import androidx.compose.material3.SliderDefaults
 import com.vexo.studio.ui.theme.StudioText as Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.key
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.DisposableEffect
@@ -158,7 +159,7 @@ fun EditorScreen(
     val palette = LocalVexoPalette.current
     val configuration = LocalConfiguration.current
     val isLandscape=StudioLayoutPolicy.splitWorkspace(configuration.screenWidthDp.toFloat(),configuration.orientation==Configuration.ORIENTATION_LANDSCAPE)
-    val requestedShare=settings.previewShare.takeIf{it.isFinite()}?.coerceIn(.30f,.65f)?:.41f
+    val requestedShare=settings.previewShare.takeIf{it.isFinite()}?.coerceIn(.30f,.65f)?:.43f
     val previewShare=if(isLandscape)StudioLayoutPolicy.splitPreviewShare(configuration.screenWidthDp.toFloat(),requestedShare)else requestedShare
 
     if (uiState.isFullscreenPreview) {
@@ -1981,7 +1982,8 @@ private fun AssetsTab(
             .padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        Text("IMAGE & TEXTURE ASSETS", style = MaterialTheme.typography.labelMedium, color = palette.accent)
+        Text("ASSET LIBRARY", style = MaterialTheme.typography.titleMedium, color = palette.textPrimary)
+        Text("Import media, manage linked files and choose textures.",style=MaterialTheme.typography.labelSmall,color=palette.textSecondary)
         Box(
             modifier = Modifier
                 .fillMaxWidth()
@@ -1998,6 +2000,7 @@ private fun AssetsTab(
             )
         }
 
+        Text("PROJECT MEDIA",style=MaterialTheme.typography.labelMedium,color=palette.accent)
         ProjectAssetInventory(vm,uiState)
         if (selected?.type == LayerType.IMAGE && selected.common.locked)Text("Unlock this layer before replacing its media.",style=MaterialTheme.typography.labelSmall,color=palette.danger)
         if (selected?.type == LayerType.IMAGE && !selected.common.locked) {
@@ -2042,43 +2045,32 @@ private fun PresetsTab(
     onImportPreset: () -> Unit,
     onExportPreset: () -> Unit
 ) {
-    val palette = LocalVexoPalette.current
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(12.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
-    ) {
-        SavedPresetLibraryPanel(vm)
-        LayerPresetLibrary(vm)
-        Text("VIXO FILE IMPORT / EXPORT", style = MaterialTheme.typography.labelMedium, color = palette.accent)
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .background(palette.accent,palette.shape)
-                    .clickable(onClick = onImportPreset)
-                    .padding(vertical = 11.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                Text("OPEN .VIXO", style = MaterialTheme.typography.labelSmall, color = palette.accentOn)
-            }
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .border(1.dp, palette.accent, palette.shape)
-                    .background(palette.glassPanel, palette.shape)
-                    .clickable(onClick = onExportPreset)
-                    .padding(vertical = 11.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                Text("EXPORT .VIXO", style = MaterialTheme.typography.labelSmall, color = palette.accent)
+    val palette=LocalVexoPalette.current
+    var mine by rememberSaveable{mutableStateOf(false)}
+    val saved by vm.savedPresets.collectAsState()
+    Column(Modifier.fillMaxSize().padding(horizontal=10.dp,vertical=6.dp),verticalArrangement=Arrangement.spacedBy(6.dp)){
+        Text("PRESETS",style=MaterialTheme.typography.titleMedium,color=palette.textPrimary)
+        Row(Modifier.fillMaxWidth().background(palette.panelElevated,palette.shape).padding(3.dp).selectableGroup(),horizontalArrangement=Arrangement.spacedBy(3.dp)){
+            listOf(false to "DEFAULT PRESETS",true to "MY PRESETS").forEach{(custom,label)->
+                Box(Modifier.weight(1f).height(42.dp).clip(palette.buttonShape).background(if(mine==custom)palette.accent else Color.Transparent,palette.buttonShape).selectable(selected=mine==custom,role=Role.Tab,onClick={mine=custom}),contentAlignment=Alignment.Center){
+                    Text(label,style=MaterialTheme.typography.labelSmall,color=if(mine==custom)palette.accentOn else palette.textSecondary,maxLines=1)
+                }
             }
         }
-
-        CreativePresetBrowser(vm)
-
+        key(mine){
+            Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)){
+                if(!mine){
+                    CreativePresetBrowser(vm)
+                }else{
+                    SavedPresetLibraryPanel(vm)
+                    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(6.dp)){
+                        TextButton(onClick=onImportPreset,modifier=Modifier.weight(1f)){Text("OPEN PRESET")}
+                        TextButton(onClick=onExportPreset,modifier=Modifier.weight(1f)){Text("EXPORT .VIXO")}
+                    }
+                    LayerPresetLibrary(vm)
+                }
+            }
+        }
     }
 }
 
