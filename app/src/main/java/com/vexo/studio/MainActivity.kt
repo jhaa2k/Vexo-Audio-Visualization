@@ -210,7 +210,7 @@ private fun VexoRootApp(vm: StudioViewModel, settings:com.vexo.studio.model.AppS
     }
 
     val projectImportPicker=rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()){uri->
-        if(uri!=null){val name=DocumentFile.fromSingleUri(context,uri)?.name?:"project.vixo";vm.importProjectFromUri(uri,name)}
+        if(uri!=null){val name=DocumentFile.fromSingleUri(context,uri)?.name?:"project.vexo";vm.importProjectFromUri(uri,name)}
     }
     var exportProjectId by rememberSaveable{mutableStateOf("")}
     val projectExportPicker=rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")){uri->
@@ -382,7 +382,7 @@ private fun VexoRootApp(vm: StudioViewModel, settings:com.vexo.studio.model.AppS
                     onExportPreset = { presetExportPicker.launch(com.vexo.studio.data.VixoFileName.create(uiState.project.name)) },
                     onSceneGlass={sceneGlass=it}
                 )
-                NavDestination.PROJECTS -> ProjectsScreen(vm=vm,uiState=uiState,onImportProject={projectImportPicker.launch(arrayOf("*/*"))},onExportProject={id,name->exportProjectId=id;projectExportPicker.launch(com.vexo.studio.data.VixoFileName.create(name))})
+                NavDestination.PROJECTS -> ProjectsScreen(vm=vm,uiState=uiState,onImportProject={projectImportPicker.launch(arrayOf("*/*"))},onExportProject={id,name->exportProjectId=id;projectExportPicker.launch(com.vexo.studio.data.VixoFileName.project(name))})
                 NavDestination.AUDIO -> AudioLibraryScreen(
                     vm = vm,
                     playback = playback,
