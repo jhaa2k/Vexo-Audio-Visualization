@@ -1,5 +1,9 @@
 package com.vexo.studio
 
+import android.content.ContentValues
+import android.content.Context
+import android.os.Build
+import android.provider.MediaStore
 import android.media.MediaExtractor
 import android.media.MediaFormat
 import android.media.MediaMetadataRetriever
@@ -31,7 +35,10 @@ class Mp4ExportDeviceTest {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val wav = File.createTempFile("export_test_", ".wav", context.cacheDir)
         val output = File.createTempFile("export_test_", ".mp4", context.cacheDir)
+        var published:Uri?=null
         try {
+            org.junit.Assume.assumeTrue("MediaStore test requires API 29+",Build.VERSION.SDK_INT>=29)
+            published=createDestination(context)
             writeTone(wav, 44100, 2)
             val base = VexoTemplates.monochromeStudio()
             val project = base.copy(
@@ -41,7 +48,7 @@ class Mp4ExportDeviceTest {
                     resolution = VideoResolution.HD_720,
                     fps = 24, videoBitrateMbps = 4, audioBitrateKbps = 128,
                     trimStartMs = 500L, trimEndMs = 1500L,
-                    useHevcIfSupported = false, customOutputUri = Uri.fromFile(output).toString()
+                    useHevcIfSupported = false, customOutputUri = published.toString()
                 )
             )
             var progress = ExportProgress()
@@ -58,7 +65,8 @@ class Mp4ExportDeviceTest {
             }
             assertFalse(progress.isRunning)
             assertNull(progress.errorMessage)
-            assertNotNull(progress.publishedUri)
+            assertEquals(published.toString(),progress.publishedUri)
+            copyPublished(context,checkNotNull(published),output)
             assertTrue(output.length() > 0)
             val video = inspectTrack(output, "video/")
             val audio = inspectTrack(output, "audio/")
@@ -75,6 +83,7 @@ class Mp4ExportDeviceTest {
                 frame?.recycle()
             } finally { retriever.release() }
         } finally {
+            published?.let{context.contentResolver.delete(it,null,null)}
             wav.delete()
             output.delete()
         }
@@ -84,7 +93,10 @@ class Mp4ExportDeviceTest {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val wav = File.createTempFile("wave_effect_", ".wav", context.cacheDir)
         val output = File.createTempFile("wave_effect_", ".mp4", context.cacheDir)
+        var published:Uri?=null
         try {
+            org.junit.Assume.assumeTrue("MediaStore test requires API 29+",Build.VERSION.SDK_INT>=29)
+            published=createDestination(context)
             writeTone(wav,44100,2)
             val bars = com.vexo.studio.model.LayerNode(
                 com.vexo.studio.model.LayerType.BARS, com.vexo.studio.model.LayerCommon(name="Test waveform"),
@@ -115,11 +127,12 @@ class Mp4ExportDeviceTest {
                     com.vexo.studio.model.CompositionNode(index=1,layers=listOf(bars))),
                 exportSettings=com.vexo.studio.model.ExportSettings(aspectRatio=ratio,
                     resolution=VideoResolution.HD_720,fps=24,videoBitrateMbps=4,adaptiveVideoBitrate=true,
-                    trimEndMs=1000L,customOutputUri=Uri.fromFile(output).toString()))
+                    trimEndMs=1000L,customOutputUri=published.toString()))
             withTimeout(180_000L) {
                 VexoVideoExporter(context).export(project,Uri.fromFile(wav).toString(),
                     TrackMetadataSnapshot(title="Wave effect",durationMs=2000L)){}
             }
+            copyPublished(context,checkNotNull(published),output)
             val video=inspectTrack(output,"video/")
             assertEquals(if(supportedPortrait)720 else 1280,video.width)
             assertEquals(if(supportedPortrait)1280 else 720,video.height)
@@ -137,7 +150,7 @@ class Mp4ExportDeviceTest {
                     assertTrue("Wave/effects output must not be entirely black",bright>20)
                 } finally { frame.recycle() }
             } finally { retriever.release() }
-        } finally { wav.delete();output.delete() }
+        } finally { published?.let{context.contentResolver.delete(it,null,null)};wav.delete();output.delete() }
     }
 
     @Test fun supportedHighFrameRateExportsExactFrames():Unit=runBlocking{
@@ -153,20 +166,42 @@ class Mp4ExportDeviceTest {
         val selected=checkNotNull(choice)
         val wav=File.createTempFile("high_fps_",".wav",context.cacheDir)
         val output=File.createTempFile("high_fps_",".mp4",context.cacheDir)
+        var published:Uri?=null
         try{
+            org.junit.Assume.assumeTrue("MediaStore test requires API 29+",Build.VERSION.SDK_INT>=29)
+            published=createDestination(context)
             writeTone(wav,44100,2)
             val project=base.copy(canvas=base.canvas.copy(aspectRatio=selected.aspectRatio),
-                exportSettings=selected.copy(customOutputUri=Uri.fromFile(output).toString()))
+                exportSettings=selected.copy(customOutputUri=published.toString()))
             withTimeout(180_000L){
                 VexoVideoExporter(context).export(project,Uri.fromFile(wav).toString(),TrackMetadataSnapshot(title="High FPS",durationMs=2000L)){}
             }
+            copyPublished(context,checkNotNull(published),output)
             val video=inspectTrack(output,"video/")
             val audio=inspectTrack(output,"audio/")
             assertEquals(selected.fps/2,video.samples)
             assertEquals(1280,video.width);assertEquals(720,video.height)
             assertTrue(audio.samples>10)
             assertTrue(abs(video.lastUs-audio.lastUs)<150_000L)
-        }finally{wav.delete();output.delete()}
+        }finally{published?.let{context.contentResolver.delete(it,null,null)};wav.delete();output.delete()}
+    }
+
+    /** Use an actual writable content URI, not a file:// path forbidden by production policy. */
+    private fun createDestination(context:Context):Uri {
+        val values=ContentValues().apply{
+            put(MediaStore.Video.Media.DISPLAY_NAME,"vexo_test_"+java.util.UUID.randomUUID()+".mp4")
+            put(MediaStore.Video.Media.MIME_TYPE,"video/mp4")
+            put(MediaStore.Video.Media.RELATIVE_PATH,"Movies/VexoTest")
+            put(MediaStore.Video.Media.IS_PENDING,1)
+        }
+        return checkNotNull(context.contentResolver.insert(MediaStore.Video.Media.EXTERNAL_CONTENT_URI,values))
+    }
+
+    private fun copyPublished(context:Context,uri:Uri,file:File){
+        val bytes=checkNotNull(context.contentResolver.openInputStream(uri)).use{input->
+            file.outputStream().use{input.copyTo(it)}
+        }
+        assertTrue("Published content URI must contain actual MP4 data",bytes>0L)
     }
 
     private data class Track(val samples: Int, val lastUs: Long, val width: Int, val height: Int)
