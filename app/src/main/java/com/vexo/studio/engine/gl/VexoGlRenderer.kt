@@ -95,8 +95,7 @@ class VexoGlRenderer(
     private var motionShader: GlShaderProgram? = null
     private val previousMotion=mutableMapOf<String,com.vexo.studio.engine.scene.MotionPose>()
     private val measureFilter=com.vexo.studio.engine.scene.ReactiveMeasureFilter()
-    private data class MotionHistoryKey(val target:Int,val source:com.vexo.studio.model.MotionSource,val relative:Boolean,val rotationZoom:Boolean,val exposure:com.vexo.studio.model.MotionExposure,val quality:com.vexo.studio.model.MotionSampleQuality,val edges:com.vexo.studio.model.EffectEdgeMode)
-    private val previousMotionTarget=mutableMapOf<String,MotionHistoryKey>()
+    private val previousMotionTarget=mutableMapOf<String,List<Any>>()
     private var particleUv = allocFloatBuffer(12)
     private val fonts = mutableMapOf<String,Typeface>()
 
@@ -1116,7 +1115,8 @@ class VexoGlRenderer(
             GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
             GLES20.glBindTexture(GLES20.GL_TEXTURE_2D,tex)
             GLES20.glUniform1i(shader.uniform("uTex"),0)
-            GLES20.glUniform2f(shader.uniform("uDirection"),stepX/iw,stepY/ih)
+            val uvStep=com.vexo.studio.engine.scene.EffectPropertyTools.textureStep(stepX,stepY,iw,ih,flip)
+            GLES20.glUniform2f(shader.uniform("uDirection"),uvStep.first,uvStep.second)
             GLES20.glUniform1f(shader.uniform("uRadius"),radius)
             GLES20.glUniform1i(shader.uniform("uFilterMode"),kind)
             GLES20.glUniform2f(shader.uniform("uBoxStep"),.5f/iw,.5f/ih)
@@ -1312,7 +1312,11 @@ class VexoGlRenderer(
         h: Int,
         compTextures: Map<Int, Int>
     ) {
-        val srcTex = compTextures[cfg.targetCompositionIndex] ?: return
+        val srcTex = compTextures[cfg.targetCompositionIndex] ?: run {
+            fboPool.release("trail_$layerId")
+            previousMotion.remove(layerId);previousMotionTarget.remove(layerId)
+            return
+        }
         if(!cfg.blurAmountMultiplier.isFinite()||cfg.blurAmountMultiplier<=0f){
             // Zero gain is a clean, tinted source pass, not a full-size history buffer.
             fboPool.release("trail_$layerId")
@@ -1329,14 +1333,16 @@ class VexoGlRenderer(
             if(cfg.showUnblurredContent)drawEffectSource(srcTex,opacity,w,h,cfg.blendModeContent)
             return
         }
+        val img = imageShader ?: return
         val trailFbo = fboPool.obtain("trail_$layerId", w, h)
         val savedFbo = IntArray(1)
+        val savedViewport = IntArray(4)
         GLES20.glGetIntegerv(GLES20.GL_FRAMEBUFFER_BINDING, savedFbo, 0)
-
-        val img = imageShader ?: return
+        GLES20.glGetIntegerv(GLES20.GL_VIEWPORT, savedViewport, 0)
         resetImageState(img)
 
         // Accumulate into trail FBO
+        try {
         GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, trailFbo.fboId)
         GLES20.glViewport(0, 0, trailFbo.width, trailFbo.height)
         applyBlendMode(BlendMode.ALPHA)
@@ -1348,7 +1354,7 @@ class VexoGlRenderer(
         GLES20.glUniform1i(img.uniform("uColorKeyEnabled"), 0)
         GLES20.glUniform1f(img.uniform("uSaturation"), 1f)
         GLES20.glUniform4f(img.uniform("uTint"), 1f, 1f, 1f, 1f)
-        val motionKey=MotionHistoryKey(cfg.targetCompositionIndex,cfg.motionSource,cfg.relativeMotionMode,cfg.includeRotationAndZoom,cfg.exposureMode,cfg.sampleQuality,cfg.edgeMode)
+        val motionKey=com.vexo.studio.engine.scene.EffectPropertyTools.motionHistorySignature(cfg)
         val previousTarget = previousMotionTarget.put(layerId,motionKey)
         val firstFrame = previousTarget != motionKey || !previousMotion.containsKey(layerId)
         if(firstFrame) clearBackground(0x00000000)
@@ -1389,11 +1395,18 @@ class VexoGlRenderer(
             GLES20.glUniform1f(img.uniform("uOpacity"),1f-persist)
             drawTexturedQuad(img,0f,0f,w.toFloat(),h.toFloat(),flipV=true)
         }
+        } catch (e: Exception) {
+            // Failed accumulation must never be reused as a valid temporal frame.
+            previousMotion.remove(layerId);previousMotionTarget.remove(layerId)
+            throw e
+        } finally {
+            GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, savedFbo[0])
+            GLES20.glViewport(savedViewport[0],savedViewport[1],savedViewport[2],savedViewport[3])
+            applyBlendMode(cfg.blendModeContent)
+        }
         resetImageState(img)
 
         // Draw trail FBO back to target
-        GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, savedFbo[0])
-        GLES20.glViewport(0, 0, w, h)
         applyBlendMode(cfg.blendModeContent)
         GLES20.glUniformMatrix4fv(img.uniform("uMvp"), 1, false, mvpMatrix, 0)
         if (cfg.showUnblurredContentUnder) {
