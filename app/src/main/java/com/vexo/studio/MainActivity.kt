@@ -196,7 +196,7 @@ private fun VexoRootApp(vm: StudioViewModel, settings:com.vexo.studio.model.AppS
         ActivityResultContracts.OpenDocument()
     ) { uri ->
         if (uri != null) {
-            val name = DocumentFile.fromSingleUri(context, uri)?.name ?: "project.vixo"
+            val name = DocumentFile.fromSingleUri(context, uri)?.name ?: "preset.vex"
             vm.importPresetFromUri(uri, name)
         }
     }
