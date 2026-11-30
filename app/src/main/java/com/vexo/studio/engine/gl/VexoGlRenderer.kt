@@ -579,8 +579,9 @@ class VexoGlRenderer(
         fun emitQuad(
             x0: Float, y0: Float, x1: Float, y1: Float,
             x2: Float, y2: Float, x3: Float, y3: Float,
-            argb0: Int, argb1: Int
+            argb0: Int, argb1: Int, gradientAcross: Boolean = false
         ) {
+            if(!x0.isFinite()||!y0.isFinite()||!x1.isFinite()||!y1.isFinite()||!x2.isFinite()||!y2.isFinite()||!x3.isFinite()||!y3.isFinite())return
             val r0 = ((argb0 ushr 16) and 0xFF) / 255f
             val g0 = ((argb0 ushr 8) and 0xFF) / 255f
             val b0 = (argb0 and 0xFF) / 255f
@@ -594,13 +595,18 @@ class VexoGlRenderer(
             if (cfg.segment1 == BarsSegmentType.ROUND_BARS && cfg.roundness > 0f) {
                 val mesh = SpectrumGeometry.roundedQuad(x0,y0,x1,y1,x2,y2,x3,y3,cfg.roundness)
                 ensureColorCapacity(vIdx/2+mesh.size/2)
+                val ax=if(gradientAcross)(x0+x2)*.5f else (x0+x1)*.5f
+                val ay=if(gradientAcross)(y0+y2)*.5f else (y0+y1)*.5f
+                val bx=if(gradientAcross)(x1+x3)*.5f else (x2+x3)*.5f
+                val by=if(gradientAcross)(y1+y3)*.5f else (y2+y3)*.5f
                 for (i in mesh.indices step 2) {
+                    val t=SpectrumGeometry.gradientFraction(mesh[i],mesh[i+1],ax,ay,bx,by)
                     vertexScratch[vIdx++] = mesh[i]
                     vertexScratch[vIdx++] = mesh[i+1]
-                    colorScratch[cIdx++] = (r0+r1)*0.5f
-                    colorScratch[cIdx++] = (g0+g1)*0.5f
-                    colorScratch[cIdx++] = (b0+b1)*0.5f
-                    colorScratch[cIdx++] = (a0+a1)*0.5f
+                    colorScratch[cIdx++] = r0+(r1-r0)*t
+                    colorScratch[cIdx++] = g0+(g1-g0)*t
+                    colorScratch[cIdx++] = b0+(b1-b0)*t
+                    colorScratch[cIdx++] = a0+(a1-a0)*t
                 }
                 return
             }
@@ -618,8 +624,13 @@ class VexoGlRenderer(
                 colorScratch[cIdx++] = r; colorScratch[cIdx++] = g
                 colorScratch[cIdx++] = b; colorScratch[cIdx++] = a
             }
-            pushColor(r0, g0, b0, a0); pushColor(r0, g0, b0, a0); pushColor(r1, g1, b1, a1)
-            pushColor(r1, g1, b1, a1); pushColor(r0, g0, b0, a0); pushColor(r1, g1, b1, a1)
+            if(gradientAcross){
+                pushColor(r0,g0,b0,a0);pushColor(r1,g1,b1,a1);pushColor(r0,g0,b0,a0)
+                pushColor(r0,g0,b0,a0);pushColor(r1,g1,b1,a1);pushColor(r1,g1,b1,a1)
+            }else{
+                pushColor(r0, g0, b0, a0); pushColor(r0, g0, b0, a0); pushColor(r1, g1, b1, a1)
+                pushColor(r1, g1, b1, a1); pushColor(r0, g0, b0, a0); pushColor(r1, g1, b1, a1)
+            }
         }
 
         val barColor0 = cfg.colorFromArgb
@@ -664,7 +675,7 @@ class VexoGlRenderer(
                     val cx = w * 0.5f
                     val leftX = if (cfg.mirror) cx - magPx * 0.5f else cx
                     val rightX = if (cfg.mirror) cx + magPx * 0.5f else cx + magPx
-                    emitQuad(leftX, cy - bh * 0.5f, rightX, cy - bh * 0.5f, leftX, cy + bh * 0.5f, rightX, cy + bh * 0.5f, barColor0, gradColor)
+                    emitQuad(leftX, cy - bh * 0.5f, rightX, cy - bh * 0.5f, leftX, cy + bh * 0.5f, rightX, cy + bh * 0.5f, barColor0, gradColor, gradientAcross=true)
                     if(peakPx!=null){val xx=cx+peakPx*(if(cfg.mirror).5f else 1f);emitQuad(xx,cy-bh*.5f,xx+marker,cy-bh*.5f,xx,cy+bh*.5f,xx+marker,cy+bh*.5f,gradColor,gradColor)}
                 }
                 BarsShapePath.CIRCLE, BarsShapePath.SIDED_POLYGON -> {
