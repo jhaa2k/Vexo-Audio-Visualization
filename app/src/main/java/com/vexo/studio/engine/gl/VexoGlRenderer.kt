@@ -492,20 +492,23 @@ class VexoGlRenderer(
             com.vexo.studio.model.AnchorMode.CENTER -> value
             com.vexo.studio.model.AnchorMode.END -> value+.5f
         }
-        val tx = (anchored(c.posX,c.anchorX) + dPos.x) * w
-        val ty = (anchored(c.posY,c.anchorY) + dPos.y) * h
-        val sx = c.scaleX + dScale.x
-        val sy = if (c.scaleIsUniform) sx else (c.scaleY + dScale.y)
+        val transform=com.vexo.studio.engine.scene.TransformAnimation
+        val tx = transform.safePosition(anchored(c.posX,c.anchorX),dPos.x) * w
+        val ty = transform.safePosition(anchored(c.posY,c.anchorY),dPos.y) * h
+        val sx = transform.safeScale(c.scaleX,dScale.x)
+        val sy = if (c.scaleIsUniform) sx else transform.safeScale(c.scaleY,dScale.y)
         val shape=layer.config as? LayerConfig.Shape
-        val rot = c.rotationDeg + dRot * 20f + ((scene.trackMeta.positionMs/1000.0*(shape?.spin?:0f))%360.0).toFloat()
-        val opacity = (c.opacity + dOpacity).coerceIn(0f, 1f)*com.vexo.studio.engine.scene.LayerTimingMath.opacity(c.timing,scene.trackMeta.positionMs,scene.trackMeta.durationMs)
+        val spin=shape?.spin?.takeIf{it.isFinite()}?:0f
+        val spinAngle=((scene.trackMeta.positionMs/1000.0*spin)%360.0).toFloat()
+        val rot = transform.safeRotation(transform.safeRotation(c.rotationDeg,dRot*20f),spinAngle)
+        val opacity = transform.safeOpacity(c.opacity,dOpacity)*com.vexo.studio.engine.scene.LayerTimingMath.opacity(c.timing,scene.trackMeta.positionMs,scene.trackMeta.durationMs)
         if(opacity<=0f)return
 
         Matrix.setIdentityM(tempMatrix, 0)
         Matrix.translateM(tempMatrix, 0, tx, ty, 0f)
         if (rot != 0f) Matrix.rotateM(tempMatrix, 0, rot, 0f, 0f, 1f)
         if (sx != 1f || sy != 1f) Matrix.scaleM(tempMatrix, 0, sx, sy, 1f)
-        Matrix.translateM(tempMatrix, 0, -c.alignmentX * w, -c.alignmentY * h, 0f)
+        Matrix.translateM(tempMatrix, 0, -transform.safeAlignment(c.alignmentX) * w, -transform.safeAlignment(c.alignmentY) * h, 0f)
         Matrix.multiplyMM(mvpMatrix, 0, orthoMatrix, 0, tempMatrix, 0)
 
         applyBlendMode(c.blendMode)
@@ -527,7 +530,7 @@ class VexoGlRenderer(
                 measured("rgbMultiplier",cfg.splitMultiplierMeasure).x,opacity,w,h,compTextures)
             is LayerConfig.MotionBlurEffect -> {
                 val gain=scalar("motionAmount",cfg.blurAmountMeasure)
-                drawMotionBlurEffect(c.id,cfg.copy(blurAmountMultiplier=(cfg.blurAmountMultiplier+gain).coerceIn(0f,3f)), com.vexo.studio.engine.scene.MotionPose(tx/w,ty/h,rot,sx,sy), deltaSec, opacity, w, h, compTextures)
+                drawMotionBlurEffect(c.id,cfg.copy(blurAmountMultiplier=(cfg.blurAmountMultiplier+gain).coerceIn(0f,3f)), com.vexo.studio.engine.scene.MotionPose(tx/w,ty/h,rot,sx,sy), deltaSec, opacity, w, h, compTextures,com.vexo.studio.engine.scene.EffectPropertyTools.motionHistorySignature(layer.config as LayerConfig.MotionBlurEffect))
             }
             is LayerConfig.MirrorEffect -> drawMirrorEffect(cfg, opacity, w, h, compTextures)
         }
@@ -1310,7 +1313,8 @@ class VexoGlRenderer(
         opacity: Float,
         w: Int,
         h: Int,
-        compTextures: Map<Int, Int>
+        compTextures: Map<Int, Int>,
+        motionKey:List<Any>
     ) {
         val srcTex = compTextures[cfg.targetCompositionIndex] ?: run {
             fboPool.release("trail_$layerId")
@@ -1354,7 +1358,7 @@ class VexoGlRenderer(
         GLES20.glUniform1i(img.uniform("uColorKeyEnabled"), 0)
         GLES20.glUniform1f(img.uniform("uSaturation"), 1f)
         GLES20.glUniform4f(img.uniform("uTint"), 1f, 1f, 1f, 1f)
-        val motionKey=com.vexo.studio.engine.scene.EffectPropertyTools.motionHistorySignature(cfg)
+        // Use the underlying editor configuration, not interpolated per-frame properties.
         val previousTarget = previousMotionTarget.put(layerId,motionKey)
         val firstFrame = previousTarget != motionKey || !previousMotion.containsKey(layerId)
         if(firstFrame) clearBackground(0x00000000)
