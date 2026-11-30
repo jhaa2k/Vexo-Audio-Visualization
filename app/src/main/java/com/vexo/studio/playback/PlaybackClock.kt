@@ -1,5 +1,6 @@
 package com.vexo.studio.playback
 object PlaybackClock{
+    fun pollIntervalMs(playWhenReady:Boolean,isPlaying:Boolean):Long=if(playWhenReady||isPlaying)32L else 250L
     fun remainingSeconds(deadline:Long,now:Long):Long{
         if(deadline<=now||deadline<=0)return 0L
         val remain=deadline-now

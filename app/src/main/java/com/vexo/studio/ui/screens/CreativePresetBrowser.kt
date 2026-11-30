@@ -88,7 +88,7 @@ private fun AnimatedPresetPreview(project:VexoProject,modifier:Modifier){
     var time by remember(project.id){mutableStateOf(0f)}
     LaunchedEffect(project.id){while(true){delay(50);time+=.05f}}
     val snapshot=remember(project,time){
-        RenderSceneSnapshot(project,project.audioProviders.associate{it.index to PresetPreviewData.sample(it.index,it.sampleOutCount,time)},TrackMetadataSnapshot(title="DEMO TRACK",artist="VEXO STUDIO",positionMs=(time*1000).toLong(),durationMs=3600000),true,time,time)
+        RenderSceneSnapshot(project,project.audioProviders.associate{it.index to PresetPreviewData.sample(it,time)},TrackMetadataSnapshot(title="DEMO TRACK",artist="VEXO STUDIO",positionMs=(time*1000).toLong(),durationMs=3600000),true,time,time)
     }
     VexoPreviewSurface(project.canvas.aspectRatio,snapshot,{_,_,_->},modifier,targetFps=20,renderScale=.75f)
 }
@@ -112,16 +112,20 @@ private fun renderThumbnail(project:VexoProject):Bitmap{
     val canvas=android.graphics.Canvas(bmp)
     canvas.drawColor(project.canvas.backgroundColorArgb)
     val paint=Paint(Paint.ANTI_ALIAS_FLAG).apply{color=android.graphics.Color.WHITE}
-    for(comp in project.compositions){
+    for(comp in SceneGraph.resolveOutput(project,0).order){
         for(layer in comp.layers){
             val cfg=layer.config as? LayerConfig.Bars?:continue
             if(!layer.common.visible)continue
             val common=layer.common
-            val sample=PresetPreviewData.sample(cfg.audioProviderIndex,cfg.barCount.coerceIn(12,96),.12f)
+            val provider=project.audioProviders.firstOrNull{it.index==cfg.audioProviderIndex}?:continue
+            val sample=PresetPreviewData.sample(provider,.12f)
             val coords=ArrayList<Float>();val colors=ArrayList<Int>()
             fun draw(b:LayerConfig.Bars){
                 coords.clear();colors.clear()
-                SpectrumStudioMesh.emit(b,if(b.signedWaveform)sample.waveform else sample.bars,sample.peakBars,w,h){x,y,col->
+                val evaluated=DynamicSpectrum.evaluate(b,sample,120L)
+                val values=SpectrumCreativeControls.resample(evaluated,if(b.signedWaveform)sample.waveform else sample.bars)
+                val peaks=if(!b.signedWaveform&&b.showPeaks)SpectrumCreativeControls.resampleSpectrum(sample.peakBars,values.size,b.spectrumSampling)else null
+                SpectrumStudioMesh.emit(evaluated,values,peaks,w,h){x,y,col->
                     coords.add(x);coords.add(y)
                     colors.add((col and 0xFFFFFF) or (((col ushr 24)*common.opacity.coerceIn(0f,1f)).toInt() shl 24))
                 }

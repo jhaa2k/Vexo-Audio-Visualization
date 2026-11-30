@@ -17,7 +17,7 @@ object StudioSceneCatalog {
         SpectrumStyleRecipe("Retro Butterfly",CreativeSpectrumPath.BUTTERFLY,CreativeSpectrumStyle.FILL,100,.30f,.7f,false,0xFFFF559A.toInt(),0xFFFFB85E.toInt(),curve=4),
         SpectrumStyleRecipe("Hyperdrive",CreativeSpectrumPath.LISSAJOUS,CreativeSpectrumStyle.DOUBLE_LINE,128,.29f,.6f,false,0xFFB4D9FF.toInt(),0xFF826DFF.toInt(),curve=5)
     )
-    fun all():List<VexoProject> = (SpectrumStyleLibrary.recipes+extra).mapIndexed(::scene)
+    fun all():List<VexoProject> = (SpectrumStyleLibrary.recipes.take(54)+extra+SpectrumStyleLibrary.recipes.drop(54)).mapIndexed(::scene)
     private fun scene(i:Int,r:SpectrumStyleRecipe):VexoProject{
         val layout=i%8
         val alternate=(i/8)%2==1
@@ -34,7 +34,7 @@ object StudioSceneCatalog {
             AudioProviderConfig(index=2,tag="Detail / mids",sampleOutCount=144,lowerHz=180f,higherHz=14000f,outputMultiplier=6f,attackMs=8f,releaseMs=90f,preSmooth=.2f,filterStrength=.3f,adaptiveBeat=true,transientBeat=true,enhancedBands=true,beatPulseDurationMs=140)
         )
         val tunedProviders=providers.map{p->
-            when(layout){
+            val tuned=when(layout){
                 0->p.copy(attackMs=4f,releaseMs=48f,beatPulseDurationMs=110)
                 1->p.copy(attackMs=9f,releaseMs=110f,preSmooth=.24f)
                 2->p.copy(lowerHz=if(p.index==1)25f else 800f,higherHz=if(p.index==1)450f else 16000f,releaseMs=70f)
@@ -44,10 +44,16 @@ object StudioSceneCatalog {
                 6->p.copy(sampleOutCount=192,attackMs=10f,releaseMs=120f)
                 else->p.copy(sampleOutCount=192,lowerHz=40f,higherHz=if(p.index==1)6000f else 16000f,preSmooth=.08f)
             }
+            tuned.copy(onsetMode=AudioOnsetMode.SPECTRAL_FLUX,onsetBassBias=if(p.index==1).85f else .25f,
+                bassBoost=if(p.index==1)1.35f else 1f,trebleBoost=if(p.index==2)1.2f else 1f,
+                bandAttackMs=if(layout in listOf(1,3,6))20f else 6f,bandReleaseMs=if(layout in listOf(1,3,6))150f else 65f)
         }
         fun bars(name:String,cfg:LayerConfig.Bars,x:Float=.5f,y:Float=.5f,sx:Float=1f,sy:Float=sx,angle:Float=0f)=LayerNode(
             LayerType.BARS,LayerCommon(name=name,posX=x,posY=y,scaleX=sx,scaleY=sy,rotationDeg=angle,measureScale=MeasureConfig(MeasureWhat.BEAT,.035f,.035f)),cfg)
-        val base=r.apply(LayerConfig.Bars()).copy(audioProviderIndex=1,heightScale=r.gain*1.35f,minHeightScale=.004f,reactiveColorMix=.14f,reactiveColorArgb=0xFFFFFFFF.toInt(),reactiveSource=SpectrumReactiveSource.BASS)
+        val base=r.apply(LayerConfig.Bars()).copy(audioProviderIndex=1,heightScale=r.gain*1.35f,minHeightScale=.004f,reactiveColorMix=.14f,reactiveColorArgb=0xFFFFFFFF.toInt(),reactiveSource=SpectrumReactiveSource.BASS,
+            spectrumSampling=if(layout in listOf(1,3,6))SpectrumSampling.RMS else SpectrumSampling.PEAK,
+            preserveWavePeaks=r.waveform,limitWaveOvershoot=r.curve>1,
+            reactiveHeight=if(layout in listOf(0,2,4,5)).22f else .08f)
         val detail=base.copy(audioProviderIndex=2,colorFromArgb=to,colorToArgb=from,showPeaks=false,segment2=BarsSegmentType.NONE)
         val bus=if(alternate)when(layout){
             0->listOf(bars("Wide centerpiece",base,.5f,.46f,.88f,.7f),bars("Lower waveform",detail.copy(creativePath=CreativeSpectrumPath.LEGACY,creativeStyle=CreativeSpectrumStyle.LINE,signedWaveform=true,curveSubdivisions=3,heightScale=.35f),.5f,.82f,.72f,.4f))
@@ -82,10 +88,12 @@ object StudioSceneCatalog {
             final+=LayerNode(LayerType.IMAGE,LayerCommon(name="Soft album artwork",opacity=.22f),LayerConfig.Image(sourceType=ImageSourceType.ALBUM_ART,keepAspectRatioAndCropToFit=true,saturation=.45f,blurEnabled=true,blurRadius=24))
         }
         if(layout in listOf(1,4,5,7)){
-            final+=LayerNode(LayerType.PARTICLES,LayerCommon(name="Rhythmic particles",blendMode=BlendMode.ADD,opacity=.65f),LayerConfig.Particles(emitter=if(layout==4)ParticleEmitter.LINE else if(layout==5)ParticleEmitter.BOX else ParticleEmitter.RING,countLimit=180,spawnTimeSec=.04f,burstCount=18,burstThreshold=.45f,burstProvider=1,burstSource=ParticleBurstSource.BEAT_PULSE,turbulence=if(variation%2==0).4f else 1.1f,centerForce=when(variation%3){0->-.3f;1->.25f;else->0f},burstSpeedMultiplier=1.4f,reactiveEmission=.6f,colorFromArgb=from,colorToArgb=to,trailLength=if(layout==5).3f else 0f))
+            final+=LayerNode(LayerType.PARTICLES,LayerCommon(name="Rhythmic particles",blendMode=BlendMode.ADD,opacity=.65f),LayerConfig.Particles(emitter=if(layout==4)ParticleEmitter.LINE else if(layout==5)ParticleEmitter.BOX else ParticleEmitter.RING,countLimit=180,spawnTimeSec=.04f,burstCount=18,burstThreshold=.45f,burstProvider=1,burstSource=ParticleBurstSource.BEAT_PULSE,turbulence=if(variation%2==0).4f else 1.1f,centerForce=when(variation%3){0->-.3f;1->.25f;else->0f},burstSpeedMultiplier=1.4f,reactiveEmission=.6f,colorFromArgb=from,colorToArgb=to,trailLength=if(layout==5).3f else 0f,
+                particleShape=when(layout){1->ParticleShape.SPARKLE;4->ParticleShape.DIAMOND;5->ParticleShape.TEXTURE;else->ParticleShape.CIRCLE},
+                reactiveSize=.35f,randomRotation=layout==1||layout==4,spinDegreesPerSecond=if(layout==4)45f else 0f))
         }
         if(layout in listOf(0,1,3,5,6)){
-            final+=LayerNode(LayerType.BLUR_EFFECT,LayerCommon(name="Spectrum bloom",blendMode=BlendMode.ADD),LayerConfig.BlurEffect(sourceCompositionIndex=1,blurRadius=if(variation%2==0)3.5f else 5f,blurMultiplier=3f,bloomThreshold=if(variation%3==0).15f else 0f,bloomIntensity=1.15f,blurCrossAxis=if(variation==5).2f else 1f,blurAngleDeg=if(variation==5)35f else 0f,layer1ColorArgb=0xAAFFFFFF.toInt(),layer2Scale=1.02f,layer2ColorArgb=0x44FFFFFF,blendModeContent=BlendMode.ADD,showUnblurredContent=true,showUnblurredContentUnder=false,unblurredBlendMode=BlendMode.PRE_MUL_ALPHA))
+            final+=LayerNode(LayerType.BLUR_EFFECT,LayerCommon(name="Spectrum bloom",blendMode=BlendMode.ADD),LayerConfig.BlurEffect(sourceCompositionIndex=1,blurRadius=if(variation%2==0)3.5f else 5f,blurMultiplier=3f,bloomThreshold=if(variation%3==0).15f else 0f,bloomIntensity=1.15f,bloomExtraction=BloomExtraction.MAX_CHANNEL,blurEdgeMode=EffectEdgeMode.TRANSPARENT,blurCrossAxis=if(variation==5).2f else 1f,blurAngleDeg=if(variation==5)35f else 0f,layer1ColorArgb=0xAAFFFFFF.toInt(),layer2Scale=1.02f,layer2ColorArgb=0x44FFFFFF,blendModeContent=BlendMode.ADD,showUnblurredContent=true,showUnblurredContentUnder=false,unblurredBlendMode=BlendMode.PRE_MUL_ALPHA))
         }else{
             final+=LayerNode(LayerType.IMAGE,LayerCommon(name="Spectrum bus"),LayerConfig.Image(sourceType=ImageSourceType.COMPOSITION,sourceCompositionIndex=1,keepAspectRatio=false))
         }

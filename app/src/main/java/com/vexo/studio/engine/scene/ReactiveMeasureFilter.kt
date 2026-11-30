@@ -20,7 +20,8 @@ class ReactiveMeasureFilter {
         val prior=history[k]?.takeIf{it.config==c}?.pair?:safe
         val dt=deltaSec.takeIf{it.isFinite()}?.coerceIn(0f,.25f)?:0f
         val amount=1f-exp(-dt/(.01f+.29f*smoothing*smoothing))
-        val pair=EvaluatedPair(prior.x+(safe.x-prior.x)*amount,prior.y+(safe.y-prior.y)*amount)
+        fun interpolate(a:Float,b:Float):Float = (a.toDouble()+(b.toDouble()-a.toDouble())*amount).toFloat()
+        val pair=EvaluatedPair(interpolate(prior.x,safe.x),interpolate(prior.y,safe.y))
         history[k]=Entry(c,pair)
         return pair
     }

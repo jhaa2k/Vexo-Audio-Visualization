@@ -18,6 +18,17 @@ object LegacyAssetReferences {
             else -> null
         }
     }
+    /** Numeric Avee members have no extension; recognize common image and font headers. */
+    fun mediaExtension(bytes:ByteArray):String? {
+        imageExtension(bytes)?.let{return it}
+        fun b(i:Int)=bytes.getOrNull(i)?.toInt()?.and(255)?:-1
+        return when {
+            bytes.size>=12&&b(0)==66&&b(1)==77 -> "bmp"
+            bytes.size>=12&&b(0)==0&&b(1)==1&&b(2)==0&&b(3)==0 -> "ttf"
+            bytes.size>=12&&String(bytes,0,4,Charsets.US_ASCII)=="OTTO" -> "otf"
+            else -> null
+        }
+    }
     fun isVideo(name:String)=name.substringAfterLast('.',"").lowercase() in video
     fun rawValue(raw:String?):String? = runCatching {
         val el=Json.parseToJsonElement(raw ?: return null)
@@ -27,6 +38,9 @@ object LegacyAssetReferences {
         val name=ref?.trim()?.removePrefix("local:")?.removePrefix("asset:")?.removePrefix("./") ?: return null
         if(name.isBlank()||name.startsWith("internalres:")||name.startsWith("composition:")||name.contains("://")||name.startsWith("/")||name.split('/').any{it==".."})return null
         if(name in names)return name
+        val pathMatch=names.filter{it.equals(name,true)}
+        if(pathMatch.size==1)return pathMatch.single()
+        if(pathMatch.size>1)return null
         val base=name.substringAfterLast('/')
         return names.filter{it.substringAfterLast('/').equals(base,true)}.singleOrNull()
     }

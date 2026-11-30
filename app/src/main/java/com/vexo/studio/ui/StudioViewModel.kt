@@ -33,7 +33,9 @@ import com.vexo.studio.model.StudioTab
 import com.vexo.studio.model.VexoProject
 import com.vexo.studio.model.VexoTemplates
 import com.vexo.studio.playback.PlaybackUiState
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -47,6 +49,15 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.UUID
+
+/** Main-thread request generation: only the newest preset request may change the active draft. */
+internal class PresetImportGate {
+    private var generation = 0L
+    fun invalidate() { generation++ }
+    fun begin(): Long { invalidate(); return generation }
+    fun accepts(token: Long, originalProjectId: String, activeProjectId: String): Boolean =
+        token == generation && originalProjectId == activeProjectId
+}
 
 sealed interface ProjectSwitch {
     data class Open(val id:String):ProjectSwitch
@@ -80,8 +91,21 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
     private val app = application as VexoApplication
     val playbackController = app.playbackController
     private val projectRepo = app.projectRepository
+    private val presetLibrary = com.vexo.studio.data.SavedPresetLibrary(app)
+    private val _savedPresets = MutableStateFlow(presetLibrary.list())
+    val savedPresets = _savedPresets.asStateFlow()
     private val settingsRepo = app.settingsRepository
     private val history = ProjectHistoryStack(50)
+    private val presetImportGate = PresetImportGate()
+    private var pendingPresetMedia: VexArchive.OwnedImport? = null
+
+    /** Only unaccepted imports can be deleted; applied drafts may reference these files. */
+    private fun discardPendingPreset() {
+        val abandoned = pendingPresetMedia
+        pendingPresetMedia = null
+        if (_uiState.value.pendingPreset != null) _uiState.value = _uiState.value.copy(pendingPreset = null)
+        abandoned?.discard()
+    }
     private val pendingSaves = Channel<Unit>(Channel.CONFLATED)
     private val saveLock = Any()
     private val latestSave = java.util.concurrent.ConcurrentHashMap<String, VexoProject>()
@@ -149,13 +173,7 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     private fun startAnalysisLoop() {
-        viewModelScope.launch(Dispatchers.Main) {
-            while (isActive) {
-                playbackController.pollPosition()
-                delay(32L)
-            }
-        }
-
+        // The application-scoped playback controller owns the transport clock.
         realtimeFftEngine.start(
             providersProvider = {
                 val ui = _uiState.value
@@ -166,7 +184,7 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
             onFrameProcessed = { snapshots, deltaSec ->
                 val pState = playbackState.value
                 val ui = _uiState.value
-                totalTimeSec += deltaSec
+                if(pState.isPlaying||appSettings.value.pauseBehavior!=PauseBehavior.FREEZE)totalTimeSec += deltaSec
                 if (pState.isPlaying) {
                     playingTimeSec += deltaSec
                 }
@@ -188,6 +206,7 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     override fun onCleared() {
+        discardPendingPreset()
         pendingSaves.close()
         // Final synchronous flush only for still-pending projects when the editor is destroyed.
         synchronized(saveLock){latestSave.values.toList().forEach{p->if(p.id==_uiState.value.project.id)runCatching{projectRepo.autosave(p)}};latestSave.clear()}
@@ -210,11 +229,11 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
 
     fun updatePreviewTransform(zoomDelta: Float, panX: Float, panY: Float) {
         val cur = _uiState.value
-        val nextZoom = (cur.previewZoom * zoomDelta).coerceIn(0.5f, 3.5f)
+        val policy=com.vexo.studio.ui.components.StudioLayoutPolicy
         _uiState.value = cur.copy(
-            previewZoom = nextZoom,
-            previewPanX = (cur.previewPanX + panX).coerceIn(-400f, 400f),
-            previewPanY = (cur.previewPanY + panY).coerceIn(-400f, 400f)
+            previewZoom = policy.previewZoom(cur.previewZoom,zoomDelta),
+            previewPanX = policy.previewPan(cur.previewPanX,panX),
+            previewPanY = policy.previewPan(cur.previewPanY,panY)
         )
     }
 
@@ -350,6 +369,31 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
         val edited=track.copy(keyframes=(track.keyframes.filterNot{it.timeMs==oldTime}+frame.copy(timeMs=t)).sortedBy{it.timeMs})
         commitProjectChange(p.copy(keyframes=p.keyframes.map{if(it==track)edited else it}))
         return true
+    }
+
+    private var keyframeClipboard:Pair<String,List<com.vexo.studio.model.Keyframe>>?=null
+    fun copyKeyframes(layerId:String,key:String,time:Long?){
+        val track=_uiState.value.project.keyframes.firstOrNull{it.targetLayerId==layerId&&it.propertyKey==com.vexo.studio.engine.scene.LayerPropertyAnimation.trackKey(key)}?:return
+        val frames=com.vexo.studio.engine.scene.KeyframeTrackEdits.clean(track.keyframes.filter{time==null||it.timeMs==time})
+        if(frames.isEmpty())return
+        keyframeClipboard=key to frames
+        _uiState.value=_uiState.value.copy(statusBanner="Copied ${frames.size} keyframes")
+    }
+    fun editKeyframeTrack(layerId:String,key:String,action:String,anchor:Long=0L,factor:Float=1f){
+        val p=_uiState.value.project
+        val layer=p.compositions.flatMap{it.layers}.firstOrNull{it.common.id==layerId&&!it.common.locked}?:return
+        if(key !in com.vexo.studio.engine.scene.LayerPropertyAnimation.keys(layer))return
+        val property=com.vexo.studio.engine.scene.LayerPropertyAnimation.trackKey(key)
+        val existing=p.keyframes.firstOrNull{it.targetLayerId==layerId&&it.propertyKey==property}?.keyframes.orEmpty()
+        val next=when(action){
+            "paste"->keyframeClipboard?.takeIf{it.first==key}?.let{com.vexo.studio.engine.scene.KeyframeTrackEdits.paste(existing,it.second,anchor,key)}
+            "reverse"->com.vexo.studio.engine.scene.KeyframeTrackEdits.reverse(existing)
+            "retime"->com.vexo.studio.engine.scene.KeyframeTrackEdits.retime(existing,factor)
+            else->null
+        }
+        if(next.isNullOrEmpty()){_uiState.value=_uiState.value.copy(statusBanner="Keyframe edit unavailable: incompatible property, time collision or limit");return}
+        commitProjectChange(p.copy(keyframes=p.keyframes.filterNot{it.targetLayerId==layerId&&it.propertyKey==property}+com.vexo.studio.model.KeyframeTrack(layerId,property,next)))
+        _uiState.value=_uiState.value.copy(statusBanner="Keyframes updated")
     }
 
     fun removeTransformKeyframe(layerId:String,key:String,time:Long?){
@@ -514,7 +558,10 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
     fun batchEditLayers(ids:Set<String>,action:com.vexo.studio.engine.scene.BatchLayerAction){
         val p=_uiState.value.project
         val next=com.vexo.studio.engine.scene.BatchLayerEdits.apply(p,_uiState.value.selectedCompositionIndex,ids,action)
-        if(next==p)return
+        if(next==p){
+            if(action==com.vexo.studio.engine.scene.BatchLayerAction.SHOW)_uiState.value=_uiState.value.copy(statusBanner="No change: locked layers or unsafe composition route")
+            return
+        }
         commitProjectChange(next)
         val comp=next.compositions.first{it.index==_uiState.value.selectedCompositionIndex}
         _uiState.value=_uiState.value.copy(selectedLayerId=comp.layers.firstOrNull{it.common.id==_uiState.value.selectedLayerId}?.common?.id?:comp.layers.firstOrNull()?.common?.id,statusBanner="Batch edit applied")
@@ -565,25 +612,28 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
         _uiState.value = _uiState.value.copy(selectedLayerId = remaining?.firstOrNull()?.common?.id)
     }
 
+    private fun applyCompositionEdit(result:com.vexo.studio.engine.scene.CompositionEdits.Result){
+        if(result.error!=null){_uiState.value=_uiState.value.copy(statusBanner=result.error);return}
+        commitProjectChange(result.project)
+        _uiState.value=_uiState.value.copy(selectedCompositionIndex=result.selectedComposition,selectedLayerId=result.selectedLayer,
+            previewSelectedComposition=_uiState.value.previewSelectedComposition&&result.selectedComposition!=0,statusBanner="Composition edit applied")
+    }
+    fun labelLayers(ids:Set<String>,name:String){
+        val s=_uiState.value
+        commitProjectChange(com.vexo.studio.engine.scene.CompositionEdits.label(s.project,s.selectedCompositionIndex,ids,name))
+    }
+    fun moveSelectedLayers(ids:Set<String>,target:Int){
+        val s=_uiState.value
+        applyCompositionEdit(com.vexo.studio.engine.scene.CompositionEdits.move(s.project,s.selectedCompositionIndex,target,ids))
+    }
+    fun precomposeLayers(ids:Set<String>,name:String){
+        val s=_uiState.value
+        applyCompositionEdit(com.vexo.studio.engine.scene.CompositionEdits.precompose(s.project,s.selectedCompositionIndex,ids,name))
+    }
     fun moveLayerToComposition(layerId:String,target:Int){
         val p=_uiState.value.project
         val source=p.compositions.firstOrNull{c->c.layers.any{it.common.id==layerId}}?:return
-        if(source.index==target||p.compositions.none{it.index==target})return
-        val layer=source.layers.first{it.common.id==layerId}
-        if(layer.common.locked)return
-        val next=p.copy(compositions=p.compositions.map{c->when(c.index){
-            source.index->c.copy(layers=c.layers.filterNot{it.common.id==layerId})
-            target->c.copy(layers=c.layers+layer)
-            else->c
-        }})
-        // Validate even hidden references, so enabling a hidden layer cannot introduce a cycle.
-        val allVisible=next.copy(compositions=next.compositions.map{c->c.copy(layers=c.layers.map{it.copy(common=it.common.copy(visible=true))})})
-        if(com.vexo.studio.engine.scene.SceneGraph.resolve(allVisible).hasCycle){
-            _uiState.value=_uiState.value.copy(statusBanner="Cannot move: circular composition reference")
-            return
-        }
-        commitProjectChange(next)
-        _uiState.value=_uiState.value.copy(selectedCompositionIndex=target,selectedLayerId=layerId,statusBanner="Layer moved")
+        applyCompositionEdit(com.vexo.studio.engine.scene.CompositionEdits.move(p,source.index,target,setOf(layerId)))
     }
 
     fun moveLayer(layerId: String, direction: Int) {
@@ -617,7 +667,8 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
             val old=p.compositions.flatMap{it.layers}.firstOrNull{it.common.id==layerId}
             val changed=next.compositions.flatMap{it.layers}.firstOrNull{it.common.id==layerId}
             if(old!=null&&changed!=null && (com.vexo.studio.engine.scene.SceneGraph.referencesOf(old.config)!=com.vexo.studio.engine.scene.SceneGraph.referencesOf(changed.config)||old.common.visible!=changed.common.visible)){
-                if(com.vexo.studio.engine.scene.SceneGraph.resolve(next).hasCycle&&!com.vexo.studio.engine.scene.SceneGraph.resolve(p).hasCycle){_uiState.value=_uiState.value.copy(statusBanner="Circular composition reference blocked");return}
+                val problem=com.vexo.studio.engine.scene.SceneGraph.introducedRouteProblem(p,next)
+                if(problem!=null){_uiState.value=_uiState.value.copy(statusBanner=problem);return}
             }
         }
         if (recordUndo) {
@@ -737,28 +788,39 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
 
     fun saveCurrentProject():Boolean{
         val p=_uiState.value.project.copy(audioUri=playbackController.currentAudioUri())
-        runCatching{synchronized(saveLock){latestSave.remove(p.id);projectRepo.saveProject(p)}}.onSuccess{
+        runCatching{synchronized(saveLock){projectRepo.saveProject(p);latestSave.remove(p.id)}}.onSuccess{
             _uiState.value=_uiState.value.copy(project=p,projects=projectRepo.listProjects(),unsaved=false,statusBanner="Project saved")
         }.onFailure{_uiState.value=_uiState.value.copy(statusBanner="Save failed: "+it.message)}.let{return it.isSuccess}
     }
 
-    fun applyPreset(template:VexoProject){
+    fun applyPreset(template:VexoProject) = acceptPreset(template,null)
+
+    private fun acceptPreset(template:VexoProject,owned:VexArchive.OwnedImport?){
+        presetImportGate.invalidate()
+        discardPendingPreset()
         val state=_uiState.value
         // A recovered or newly created draft can be unsaved with no undo history.
-        if(state.unsaved){_uiState.value=state.copy(pendingPreset=template);return}
+        if(state.unsaved){
+            pendingPresetMedia=owned
+            _uiState.value=state.copy(pendingPreset=template)
+            return
+        }
         applyPresetNow(template)
     }
     fun resolvePresetSwitch(save:Boolean,discard:Boolean){
         val template=_uiState.value.pendingPreset?:return
-        if(!save&&!discard){_uiState.value=_uiState.value.copy(pendingPreset=null);return}
+        presetImportGate.invalidate()
+        if(!save&&!discard){discardPendingPreset();return}
         if(save&&!saveCurrentProject())return
+        // The archive is retained once accepted, because autosave may already reference it.
+        pendingPresetMedia=null
         _uiState.value=_uiState.value.copy(pendingPreset=null)
         applyPresetNow(template)
     }
     private fun applyPresetNow(template:VexoProject){
         val current=_uiState.value.project
         val fresh=com.vexo.studio.data.PresetDraft.create(current,template,playbackController.currentAudioUri())
-        replaceWithDraft(fresh,true)
+        if(!replaceWithDraft(fresh,true))return
         val diagnostics=com.vexo.studio.data.TemplateDiagnostics.inspect(fresh)
         _uiState.value=_uiState.value.copy(statusBanner=diagnostics.banner(fresh))
     }
@@ -769,6 +831,8 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     private fun requestProjectSwitch(target:ProjectSwitch){
+        presetImportGate.invalidate()
+        discardPendingPreset()
         if(_uiState.value.unsaved){_uiState.value=_uiState.value.copy(pendingProjectSwitch=target);return}
         performProjectSwitch(target)
     }
@@ -780,23 +844,29 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
         performProjectSwitch(target)
     }
     private fun performProjectSwitch(target:ProjectSwitch){
+        presetImportGate.invalidate()
+        discardPendingPreset()
         when(target){
             is ProjectSwitch.Open->openProjectNow(target.id)
             is ProjectSwitch.Create->replaceWithDraft(target.project,false)
         }
     }
 
-    private fun replaceWithDraft(fresh:VexoProject,keepMusic:Boolean){
+    private fun replaceWithDraft(fresh:VexoProject,keepMusic:Boolean):Boolean{
         val prior=_uiState.value.project.id
-        history.clear()
         val comp=fresh.compositions.firstOrNull{it.index==1}?:fresh.compositions.first()
         synchronized(saveLock){
+            try{projectRepo.autosave(fresh)}catch(err:Exception){
+                _uiState.value=_uiState.value.copy(statusBanner="Cannot switch draft: "+err.message)
+                return false
+            }
             latestSave.remove(prior)
-            projectRepo.autosave(fresh)
+            history.clear()
             _uiState.value=_uiState.value.copy(project=fresh,selectedCompositionIndex=comp.index,selectedLayerId=comp.layers.firstOrNull()?.common?.id,selectedProviderIndex=fresh.audioProviders.first().index,previewSelectedComposition=false,previewZoom=1f,previewPanX=0f,previewPanY=0f,canUndo=false,canRedo=false,unsaved=true,navDestination=NavDestination.STUDIO,statusBanner="Unsaved draft · "+fresh.name)
         }
         if(keepMusic)playbackController.rebindProjectQueue(fresh.id)
         else playbackController.loadProjectAudio(fresh.id,fresh.audioUri)
+        return true
     }
 
     fun openProject(id:String){
@@ -809,7 +879,12 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
             _uiState.value=_uiState.value.copy(statusBanner="Project unavailable or unreadable")
             return
         }
-        synchronized(saveLock){latestSave.remove(_uiState.value.project.id);projectRepo.autosave(loaded)}
+        try{
+            synchronized(saveLock){projectRepo.autosave(loaded);latestSave.remove(_uiState.value.project.id)}
+        }catch(err:Exception){
+            _uiState.value=_uiState.value.copy(statusBanner="Cannot open project: "+err.message)
+            return
+        }
         history.clear()
         val comp = loaded.compositions.firstOrNull { it.index == 1 } ?: loaded.compositions.first()
         _uiState.value = _uiState.value.copy(
@@ -821,7 +896,6 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
             unsaved=false,previewSelectedComposition=false,previewZoom=1f,previewPanX=0f,previewPanY=0f,selectedProviderIndex=loaded.audioProviders.first().index,
             navDestination = NavDestination.STUDIO
         )
-        synchronized(saveLock){projectRepo.markActive(loaded.id)}
         playbackController.loadProjectAudio(loaded.id,loaded.audioUri)
     }
 
@@ -846,6 +920,8 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
         playbackController.forgetProjectQueue(id)
         val remaining = projectRepo.listProjects()
         if (_uiState.value.project.id == id) {
+            presetImportGate.invalidate()
+            discardPendingPreset()
             val fallback = remaining.firstOrNull()?.let { projectRepo.loadProject(it.id) }
                 ?: VexoTemplates.monochromeStudio()
             history.clear()
@@ -863,37 +939,132 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
-    fun importPresetFromUri(uri: Uri, displayName: String) {
-        viewModelScope.launch(Dispatchers.IO) {
-            runCatching {
-                val stream = app.contentResolver.openInputStream(uri) ?: error("Cannot open preset file")
-                val imported = stream.use { s -> VexArchive.read(app, s, displayName.substringBeforeLast('.')) }
-                withContext(Dispatchers.Main) {
-                    applyPreset(imported)
-                    if(_uiState.value.pendingPreset!=null){
-                        val diagnostics=com.vexo.studio.data.TemplateDiagnostics.inspect(imported)
-                        _uiState.value=_uiState.value.copy(statusBanner="Awaiting preset confirmation · "+diagnostics.banner(imported))
+    /** Imports into the project library under a fresh ID, without overwriting a saved project or current draft. */
+    fun importProjectFromUri(uri:Uri,displayName:String){
+        viewModelScope.launch {
+            try {
+                val fresh = withContext(Dispatchers.IO) {
+                    val owned = app.contentResolver.openInputStream(uri)?.use {
+                        VexArchive.readOwned(app,it,displayName.substringBeforeLast('.'))
+                    } ?: error("Cannot read project")
+                    var saved = false
+                    try {
+                        val imported = owned.project
+                        val project = imported.copy(id=UUID.randomUUID().toString(),updatedAtMs=System.currentTimeMillis(),exportSettings=imported.exportSettings.copy(customOutputUri=null))
+                        synchronized(saveLock) { projectRepo.saveProject(project,false) }
+                        saved = true
+                        project
+                    } finally {
+                        if (!saved) owned.discard()
                     }
                 }
-            }.onFailure { err ->
-                withContext(Dispatchers.Main) {
+                _uiState.value=_uiState.value.copy(projects=projectRepo.listProjects(),statusBanner="Imported .vexo project · "+fresh.name)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (err: Exception) {
+                _uiState.value=_uiState.value.copy(statusBanner="Project import failed: "+err.message)
+            }
+        }
+    }
+
+    fun exportSavedProjectToUri(id:String,uri:Uri){
+        val current=_uiState.value.project
+        val active=if(current.id==id)current.copy(audioUri=playbackController.currentAudioUri()?:current.audioUri) else null
+        viewModelScope.launch{
+            runCatching{
+                withContext(Dispatchers.IO){
+                    val project=active?:synchronized(saveLock){projectRepo.loadProject(id)}?:error("Project unavailable")
+                    VexArchive.writeStaged(app,project,uri)
+                }
+            }.onSuccess{_uiState.value=_uiState.value.copy(statusBanner="VEXO project exported")}
+            .onFailure{err->_uiState.value=_uiState.value.copy(statusBanner="Project export failed: "+err.message)}
+        }
+    }
+
+    fun importPresetFromUri(uri: Uri, displayName: String) {
+        val token = presetImportGate.begin()
+        val projectId = _uiState.value.project.id
+        viewModelScope.launch {
+            var owned: VexArchive.OwnedImport? = null
+            var handedOff = false
+            try {
+                withContext(Dispatchers.IO) {
+                    val stream = app.contentResolver.openInputStream(uri) ?: error("Cannot open preset file")
+                    stream.use { owned = VexArchive.readOwned(app, it, displayName.substringBeforeLast('.')) }
+                }
+                val imported = checkNotNull(owned).project
+                val state = _uiState.value
+                if (!presetImportGate.accepts(token, projectId, state.project.id) || state.pendingProjectSwitch != null) return@launch
+                // Once the draft or confirmation dialog receives the project, it owns its assets.
+                handedOff = true
+                acceptPreset(imported,owned)
+                if (_uiState.value.pendingPreset != null) {
+                    val diagnostics = com.vexo.studio.data.TemplateDiagnostics.inspect(imported)
+                    _uiState.value = _uiState.value.copy(statusBanner = "Awaiting preset confirmation · " + diagnostics.banner(imported))
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (err: Exception) {
+                if (handedOff || presetImportGate.accepts(token, projectId, _uiState.value.project.id)) {
                     _uiState.value = _uiState.value.copy(statusBanner = "Preset import failed: ${err.message}")
                 }
+            } finally {
+                if (!handedOff) withContext(NonCancellable + Dispatchers.IO) { owned?.discard() }
+            }
+        }
+    }
+
+    private fun currentPresetSnapshot() = _uiState.value.project.let{it.copy(audioUri=playbackController.currentAudioUri()?:it.audioUri)}
+
+    fun savePresetToLibrary(){
+        val project=currentPresetSnapshot()
+        editPresetLibrary("Preset saved to library"){presetLibrary.save(project)}
+    }
+
+    fun addPresetFileToLibrary(uri:Uri,name:String){
+        editPresetLibrary("Preset added to library"){presetLibrary.add(uri,name)}
+    }
+
+    fun applySavedPreset(id:String){
+        val uri=presetLibrary.uri(id)?:run{
+            _uiState.value=_uiState.value.copy(statusBanner="Saved preset is unavailable")
+            return
+        }
+        val name=_savedPresets.value.firstOrNull{it.id==id}?.name?:"Saved preset"
+        importPresetFromUri(uri,name)
+    }
+
+    fun deleteSavedPreset(id:String){
+        editPresetLibrary("Preset removed from library"){check(presetLibrary.delete(id)){"Preset is unavailable"}}
+    }
+
+    private fun editPresetLibrary(success:String,operation:()->Unit){
+        viewModelScope.launch{
+            try{
+                withContext(Dispatchers.IO){operation()}
+                _savedPresets.value=withContext(Dispatchers.IO){presetLibrary.list()}
+                _uiState.value=_uiState.value.copy(statusBanner=success)
+            }catch(cancelled:CancellationException){throw cancelled}
+            catch(err:Exception){
+                _uiState.value=_uiState.value.copy(statusBanner="Preset library failed: "+err.message)
             }
         }
     }
 
     fun exportPresetToUri(uri: Uri) {
-        val project = _uiState.value.project.copy(audioUri = playbackController.currentAudioUri())
+        val project = _uiState.value.project.let{it.copy(audioUri=playbackController.currentAudioUri()?:it.audioUri)}
         viewModelScope.launch(Dispatchers.IO) {
             runCatching {
-                app.contentResolver.openOutputStream(uri, "wt")?.use { out ->
-                    VexArchive.write(app, project, out)
-                } ?: error("Cannot write to target URI")
-            }.onSuccess {
-                withContext(Dispatchers.Main) {
-                    _uiState.value = _uiState.value.copy(statusBanner = "VEX project exported")
+                var libraryError:String?=null
+                VexArchive.writeStaged(app,project,uri){archive->
+                    runCatching{presetLibrary.saveArchive(project.name,archive)}.onFailure{libraryError=it.message?:"Unknown error"}
                 }
+                val entries=presetLibrary.list()
+                withContext(Dispatchers.Main){
+                    _savedPresets.value=entries
+                    _uiState.value=_uiState.value.copy(statusBanner=if(libraryError==null)"VEX preset exported and saved to library" else "VEX exported; library save failed: "+libraryError)
+                }
+            }.onSuccess {
             }.onFailure { err ->
                 withContext(Dispatchers.Main) {
                     _uiState.value = _uiState.value.copy(statusBanner = "Preset export failed: ${err.message}")
@@ -917,6 +1088,7 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun attachFont(layerId:String,uri:Uri) {
+        val targetProjectId = _uiState.value.project.id
         runCatching { app.contentResolver.takePersistableUriPermission(uri,android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION) }
         viewModelScope.launch {
             val target=withContext(Dispatchers.IO) { runCatching {
@@ -932,7 +1104,8 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
                 }catch(e:Exception){file.delete();throw e}
             }}
             target.onSuccess{path->
-                val editable=_uiState.value.project.compositions.any{c->c.layers.any{it.common.id==layerId&&!it.common.locked&&it.config is LayerConfig.Text}}
+                val activeProject = _uiState.value.project
+                val editable=activeProject.id==targetProjectId&&activeProject.compositions.any{c->c.layers.any{it.common.id==layerId&&!it.common.locked&&it.config is LayerConfig.Text}}
                 if(editable)updateLayer(layerId){l->if(l.config is LayerConfig.Text&&!l.common.locked)l.copy(config=l.config.copy(fontAssetUri=path)) else l}
                 else {runCatching{Uri.parse(path).path?.let{java.io.File(it).delete()}};_uiState.value=_uiState.value.copy(statusBanner="Font target is locked or missing")}
             }
@@ -946,7 +1119,7 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
         updateLayer(layerId){layer->layer.copy(config=when(val c=layer.config){
             is LayerConfig.Image -> if(role=="mask")c.copy(maskImage=uri.toString()) else c
             is LayerConfig.BlurEffect -> if(role=="mask")c.copy(maskImage=uri.toString()) else c
-            is LayerConfig.Particles -> if(role=="particle")c.copy(customImage=uri.toString()) else c
+            is LayerConfig.Particles -> if(role=="particle")c.copy(customImage=uri.toString(),particleShape=com.vexo.studio.model.ParticleShape.TEXTURE) else c
             else -> layer.config
         })}
     }
@@ -993,7 +1166,7 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
         commitProjectChange(p.copy(exportSettings = transform(p.exportSettings)))
     }
 
-    fun startVideoExport() {
+    fun startVideoExport(requestedName:String = "") {
         if(playbackState.value.importTotal>0){_uiState.value=_uiState.value.copy(statusBanner="Finish audio import before exporting");return}
         val audioUri = playbackController.currentAudioUri()
         if (exportState.value.isRunning) return
@@ -1016,15 +1189,37 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
         ExportService.startExport(
             app,
             ExportService.ExportRequest(
-                project = _uiState.value.project,
+                project = _uiState.value.project.copy(exportSettings=exp.copy(outputFileName=com.vexo.studio.export.ExportFileName.normalize(requestedName.ifBlank{exp.outputFileName}))),
                 audioUri = audioUri,
                 trackMeta = playbackState.value.trackMeta
             )
         )
+        // A SAF document is a single-use output destination, not a reusable folder.
+        if(exp.customOutputUri!=null)updateExportSettings{it.copy(customOutputUri=null)}
     }
 
     fun cancelVideoExport() {
         ExportService.cancelExport(app)
+    }
+
+    fun setProfilePhoto(uri:Uri){
+        runCatching{app.contentResolver.takePersistableUriPermission(uri,android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)}
+        viewModelScope.launch {
+            val saved=withContext(Dispatchers.IO){com.vexo.studio.data.CreatorProfilePhoto.save(app,uri)}
+            if(saved!=null){
+                var previous=""
+                settingsRepo.update{previous=it.profilePhotoUri;it.copy(profilePhotoUri=saved)}
+                withContext(Dispatchers.IO){com.vexo.studio.data.CreatorProfilePhoto.remove(app,previous)}
+            } else _uiState.value=_uiState.value.copy(statusBanner="Profile image could not be opened")
+        }
+    }
+
+    fun removeProfilePhoto(){
+        viewModelScope.launch{
+            var previous=""
+            settingsRepo.update{previous=it.profilePhotoUri;it.copy(profilePhotoUri="")}
+            withContext(Dispatchers.IO){com.vexo.studio.data.CreatorProfilePhoto.remove(app,previous)}
+        }
     }
 
     fun setWallpaper(uri:Uri){
@@ -1033,6 +1228,32 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
             val valid=withContext(Dispatchers.IO){com.vexo.studio.data.UiWallpaper.decode(app,uri.toString())!=null}
             if(valid)settingsRepo.update{it.copy(wallpaperUri=uri.toString())}
             else _uiState.value=_uiState.value.copy(statusBanner="Wallpaper image could not be opened")
+        }
+    }
+
+    fun replaceSharedAsset(projectId:String,oldUri:String,newUri:Uri){
+        viewModelScope.launch{
+            val mime=withContext(Dispatchers.IO){
+                runCatching{
+                    app.contentResolver.takePersistableUriPermission(newUri,android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                }
+                runCatching{
+                    check(app.contentResolver.openInputStream(newUri)?.use{it.read()>=0}==true)
+                    app.contentResolver.getType(newUri).orEmpty()
+                }.getOrNull()
+            }
+            if(mime==null){_uiState.value=_uiState.value.copy(statusBanner="Replacement file unavailable");return@launch}
+            val p=_uiState.value.project
+            if(p.id!=projectId)return@launch
+            val roles=when{
+                mime.startsWith("image/")->setOf("Image","Video","Image mask","Blur mask","Particle texture")
+                mime.startsWith("video/")->setOf("Image","Video")
+                mime.startsWith("font/")||mime in setOf("application/x-font-ttf","application/x-font-otf","application/font-sfnt","application/vnd.ms-opentype")->setOf("Font")
+                else->emptySet()
+            }
+            val next=com.vexo.studio.data.ProjectAssets.replaceShared(p,oldUri,newUri.toString(),mime.startsWith("video/"),roles)
+            if(next!=p){commitProjectChange(next);_uiState.value=_uiState.value.copy(statusBanner="Compatible unlocked asset links replaced")}
+            else _uiState.value=_uiState.value.copy(statusBanner="No compatible unlocked asset links found")
         }
     }
 

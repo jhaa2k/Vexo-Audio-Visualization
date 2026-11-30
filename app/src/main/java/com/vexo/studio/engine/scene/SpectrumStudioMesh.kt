@@ -77,8 +77,8 @@ object SpectrumStudioMesh {
             val color=MeasureEvaluator.blendArgb(c.colorFromArgb,c.colorToArgb,when(c.barGradientMode){
                 SpectrumGradientMode.PATH->blend
                 SpectrumGradientMode.HEIGHT->0f
-                SpectrumGradientMode.AMPLITUDE->amplitude.coerceIn(0f,1f)
-                SpectrumGradientMode.ALTERNATING->if(i%2==0)0f else 1f
+                SpectrumGradientMode.AMPLITUDE->SpectrumCreativeControls.gradient(c,amplitude.coerceIn(0f,1f))
+                SpectrumGradientMode.ALTERNATING->SpectrumCreativeControls.gradient(c,if(i%2==0)0f else 1f)
             })
             samples.add(Sample(origin,tangent,tangent.normal(),size,base,base+length,peak,color,amplitude))
         }
@@ -115,7 +115,7 @@ object SpectrumStudioMesh {
             fun dot(a:P,b:P)=a.x*b.x+a.y*b.y
             fun fillColor(p:P):Int{
                 val fraction=if(abs(s.tip-s.base)>.0001f)((dot(p-s.origin,s.normal)-s.base)/(s.tip-s.base)).coerceIn(0f,1f) else 0f
-                val col=if(c.barGradientMode==SpectrumGradientMode.HEIGHT)MeasureEvaluator.blendArgb(c.colorFromArgb,c.colorToArgb,fraction) else s.color
+                val col=if(c.barGradientMode==SpectrumGradientMode.HEIGHT)MeasureEvaluator.blendArgb(c.colorFromArgb,c.colorToArgb,SpectrumCreativeControls.gradient(c,fraction)) else s.color
                 return alpha(col,c.barFillOpacity)
             }
             var inner=points
@@ -146,8 +146,10 @@ object SpectrumStudioMesh {
             fun curve(p0:P,p1:P,p2:P,p3:P,t:Float):P {
                 if(divisions==1)return p1+(p2-p1)*t
                 val t2=t*t;val t3=t2*t;val tension=c.waveCurveTension.coerceIn(0f,1f)
-                return p1*(2f*t3-3f*t2+1f)+(p2-p0)*(tension*(t3-2f*t2+t))+
+                val q=p1*(2f*t3-3f*t2+1f)+(p2-p0)*(tension*(t3-2f*t2+t))+
                     p2*(-2f*t3+3f*t2)+(p3-p1)*(tension*(t3-t2))
+                return P(SpectrumCreativeControls.limitCurve(q.x,p1.x,p2.x,c.limitWaveOvershoot),
+                    SpectrumCreativeControls.limitCurve(q.y,p1.y,p2.y,c.limitWaveOvershoot))
             }
             fun at(i:Int,t:Float,offset:(Sample)->Float):P{
                 fun p(index:Int):P{val s=sampleAt(index);return s.p(0f,offset(s))}
@@ -159,7 +161,8 @@ object SpectrumStudioMesh {
                 val ratio=c.waveDashRatio.coerceIn(.05f,1f)
                 if(ratio>=.999f){line(a,b,stroke,ca,cb);return}
                 val repeat=c.waveDashCount.coerceIn(1,64).toFloat()
-                val start=(i+aT)/segments*repeat;val end=(i+bT)/segments*repeat
+                val phase=SpectrumCreativeControls.wrap(c.waveDashPhase.toDouble())
+                val start=(i+aT)/segments*repeat+phase;val end=(i+bT)/segments*repeat+phase
                 if(end-start<.000001f)return
                 for(k in floor(start).toInt()..floor(end).toInt()){
                     val lo=maxOf(start,k.toFloat());val hi=minOf(end,k+ratio)
@@ -284,6 +287,20 @@ object SpectrumStudioMesh {
                 CreativeSpectrumStyle.FAN->if(styled)shape(s.p(0f,base),s.p(-q*1.5f,tip),s.p(q*1.5f,tip))else tri(s.p(0f,base),s.p(-q*1.5f,tip),s.p(q*1.5f,tip),c0)
                 CreativeSpectrumStyle.TICKS->localLine(-q,tip,q,tip)
                 CreativeSpectrumStyle.PEAKS->{peakMarker();rect(base,s.mix(.2f),q*.4f)}
+                CreativeSpectrumStyle.HOURGLASS->{
+                    val mid=s.mix(.5f)
+                    shape(s.p(-q,base),s.p(q,base),s.p(q*.13f,mid),s.p(-q*.13f,mid))
+                    shape(s.p(-q*.13f,mid),s.p(q*.13f,mid),s.p(q,tip),s.p(-q,tip))
+                }
+                CreativeSpectrumStyle.SPLIT_COLUMN->{
+                    shape(s.p(-q,base),s.p(-q*.22f,base),s.p(-q*.22f,tip),s.p(-q,tip))
+                    shape(s.p(q*.22f,base),s.p(q,base),s.p(q,tip),s.p(q*.22f,tip))
+                }
+                CreativeSpectrumStyle.BRACKET->{
+                    localLine(-q,base,-q,tip);localLine(-q,tip,-q*.15f,tip)
+                    localLine(q,base,q,tip);localLine(q,tip,q*.15f,tip)
+                }
+                CreativeSpectrumStyle.HEX_CRYSTAL->shape(s.p(0f,base),s.p(q,s.mix(.24f)),s.p(q,s.mix(.76f)),s.p(0f,tip),s.p(-q,s.mix(.76f)),s.p(-q,s.mix(.24f)))
                 else->if(n==1)rect(base,tip)
             }
             if(c.showPeaks&&peaks!=null&&style!=CreativeSpectrumStyle.PEAKS)peakMarker()

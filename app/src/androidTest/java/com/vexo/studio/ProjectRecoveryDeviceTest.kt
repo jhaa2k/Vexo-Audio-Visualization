@@ -34,6 +34,18 @@ class ProjectRecoveryDeviceTest {
         assertEquals("Saved",reopened.loadProject(original.id)?.name)
     }
 
+    @Test fun interruptedSaveRecoversNewerPrimaryInsteadOfStaleDraft()=withRepository{repo,dir->
+        val original=VexoTemplates.monochromeStudio().copy(name="Old saved project")
+        repo.saveProject(original)
+        repo.autosave(original.copy(name="Stale draft"))
+        // Force the new primary's timestamp to be strictly newer than the stale autosave.
+        android.os.SystemClock.sleep(30L)
+        repo.saveProject(original.copy(name="New primary"),markActive=false)
+        val context=InstrumentationRegistry.getInstrumentation().targetContext
+        val reopened=ProjectRepository(object:ContextWrapper(context){override fun getFilesDir():File=dir})
+        assertEquals("New primary",reopened.recoverAutosaveOrDefault().name)
+    }
+
     @Test fun corruptPrimaryFallsBackToPreviousVersion()=withRepository{repo,dir->
         val p=VexoTemplates.monochromeStudio().copy(name="First")
         repo.saveProject(p)

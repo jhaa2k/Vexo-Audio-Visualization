@@ -62,8 +62,11 @@ class VexoVideoExporter(private val context: Context) {
         val audioUri = Uri.parse(audioUriStr)
         val settings = project.exportSettings
         val (width, height) = ExportEncoderPolicy.dimensions(settings.aspectRatio.widthRatio, settings.aspectRatio.heightRatio, settings.resolution.shortSide)
-        val fps = settings.fps.coerceIn(24, 60)
+        val fps = ExportEncoderPolicy.requireFrameRate(settings.fps)
         val bitrate = ExportEncoderPolicy.targetBitrate(settings)
+        require(ExportPublicationPolicy.destinationAllowed(settings.customOutputUri?.let { Uri.parse(it).scheme }, !settings.customOutputUri.isNullOrBlank(), Build.VERSION.SDK_INT)) { "Choose a writable MP4 document destination" }
+        val supported = DeviceExportCapabilities.candidates(settings)
+        check(supported.isNotEmpty()) { "No encoder supports ${width}×${height} at $fps FPS and the selected bitrate. Choose a supported combination or automatic bitrate." }
 
         val tempFile = File.createTempFile("vexo_export_", ".mp4", context.cacheDir)
 
@@ -100,28 +103,17 @@ class VexoVideoExporter(private val context: Context) {
             val srcAudioFormat = extractor.getTrackFormat(audioTrackIndex)
             val sampleRate = srcAudioFormat.getInteger(MediaFormat.KEY_SAMPLE_RATE)
             val channels = srcAudioFormat.getInteger(MediaFormat.KEY_CHANNEL_COUNT)
-            val durationUsRaw = if (srcAudioFormat.containsKey(MediaFormat.KEY_DURATION)) {
-                srcAudioFormat.getLong(MediaFormat.KEY_DURATION)
-            } else {
-                trackMeta.durationMs.coerceAtLeast(5000L) * 1000L
-            }
-
-            val startUs = (settings.trimStartMs.coerceAtLeast(0L)) * 1000L
-            val endUs = if (settings.trimEndMs > settings.trimStartMs) {
-                minOf(durationUsRaw, settings.trimEndMs * 1000L)
-            } else {
-                durationUsRaw
-            }
-            require(startUs < endUs && endUs <= durationUsRaw) { "Invalid audio trim range" }
+            val declaredDuration=if(srcAudioFormat.containsKey(MediaFormat.KEY_DURATION))srcAudioFormat.getLong(MediaFormat.KEY_DURATION)else 0L
+            val metadataDuration=trackMeta.durationMs.takeIf{it in 1L..86_400_000L}?.times(1000L)?:0L
+            val durationUsRaw=declaredDuration.takeIf{it>0L}?:metadataDuration.takeIf{it>0L}
+                ?:error("Audio duration unavailable. Choose a seekable audio file with a known duration.")
+            val (startUs,endUs)=ExportClock.trimRange(durationUsRaw,settings.trimStartMs,settings.trimEndMs)
             require(channels in 1..2) { "Export currently supports mono or stereo audio" }
             require(sampleRate in 8000..192000) {"Unsupported audio sample rate: $sampleRate"}
             val requestedDurationUs = endUs - startUs
 
             // Same exact capability rules as the export screen.
-            val supported=DeviceExportCapabilities.candidates(settings)
-            check(supported.isNotEmpty()) {
-                "No encoder supports ${width}×${height} at $fps FPS and the selected bitrate. Open export settings and choose a supported combination or automatic bitrate."
-            }
+            exportContext.ensureActive()
             val required=ExportBudget.workingBytes(requestedDurationUs,supported.maxOf{it.bps},settings.audioBitrateKbps.coerceIn(96,320)*1000,sampleRate,channels)
             check(context.cacheDir.usableSpace>=required){"Not enough free cache storage. Need about %.0f MB".format(required/1_000_000.0)}
             onProgress(ExportProgress(isRunning=true,progress=.01f,statusText="Decoding audio"))
@@ -150,6 +142,7 @@ class VexoVideoExporter(private val context: Context) {
             val decodedFrames = pcmDecoded / (channels * 2L)
             val totalDurationUs = ExportClock.sampleTimeUs(decodedFrames, sampleRate)
             check(kotlin.math.abs(totalDurationUs - requestedDurationUs) <= maxOf(250_000L, requestedDurationUs / 100)) { "Decoded audio duration differs from selected trim. Check the source audio." }
+            require(totalDurationUs in 1L..86_400_000_000L){"Export duration must be within 24 hours"}
             val totalFrames = ExportClock.frameCount(totalDurationUs, fps)
 
             // Treat encoder startup and EGL binding as one candidate attempt.
@@ -422,6 +415,9 @@ class VexoVideoExporter(private val context: Context) {
                     playingTimeSec = timeSec
                 )
 
+                // Drain pending output before submitting another surface frame.
+                // This reduces backpressure on devices with a small encoder queue.
+                drainVideo(endOfStream = false)
                 renderer.renderScene(scene, 1f / fps, width, height)
                 check(EGLExt.eglPresentationTimeANDROID(eglDisplay, eglSurface, frameTimeNs)) { "Encoder presentation timestamp failed" }
                 check(EGL14.eglSwapBuffers(eglDisplay, eglSurface)) { "Encoder surface swap failed" }
@@ -464,9 +460,10 @@ class VexoVideoExporter(private val context: Context) {
 
             onProgress(ExportProgress(isRunning = true, progress = 0.98f, statusText = "Verifying & publishing MP4"))
 
-            verifyMp4File(tempFile,width,height,totalDurationUs,videoMime,fps)
+            verifyMp4File(tempFile,width,height,totalDurationUs,videoMime,fps,totalFrames,sampleRate,channels)
             currentCoroutineContext().ensureActive()
-            val publishedUri = publishVideo(tempFile, project.name, settings.customOutputUri)
+            onProgress(ExportProgress(isRunning = true, progress = 0.99f, statusText = "Publishing verified MP4"))
+            val publishedUri = publishVideo(tempFile, settings.outputFileName, settings.customOutputUri)
             tempFile.delete()
 
             onProgress(
@@ -595,7 +592,7 @@ class VexoVideoExporter(private val context: Context) {
         return bytesWritten
     }
 
-    private fun verifyMp4File(file: File,width:Int,height:Int,expectedDurationUs:Long,videoMime:String,fps:Int) {
+    private suspend fun verifyMp4File(file: File,width:Int,height:Int,expectedDurationUs:Long,videoMime:String,fps:Int,expectedFrames:Int,sampleRate:Int,channels:Int) {
         if (!file.exists() || file.length() <= 0L) {
             error("Exported MP4 file is empty")
         }
@@ -616,6 +613,31 @@ class VexoVideoExporter(private val context: Context) {
                 check(extractor.sampleTrackIndex==index && extractor.sampleTime>=0L){"MP4 contains an empty media track"}
                 extractor.unselectTrack(index)
             }
+            // Inspect encoded video sample timestamps, not the container's
+            // nominal frame-rate tag. B-frame decode order is allowed.
+            val audit=ExportFrameAudit(expectedFrames,fps)
+            extractor.selectTrack(videoIndex)
+            extractor.seekTo(0L,MediaExtractor.SEEK_TO_PREVIOUS_SYNC)
+            var scanned=0
+            while(extractor.sampleTrackIndex==videoIndex&&extractor.sampleTime>=0L){
+                if(scanned++%256==0)currentCoroutineContext().ensureActive()
+                audit.record(extractor.sampleTime)
+                if(!extractor.advance())break
+            }
+            extractor.unselectTrack(videoIndex)
+            check(audit.complete()){"MP4 frame verification failed: "+audit.report()}
+            check(audio.getInteger(MediaFormat.KEY_SAMPLE_RATE)==sampleRate&&audio.getInteger(MediaFormat.KEY_CHANNEL_COUNT)==channels){"MP4 audio format differs from decoded source"}
+            val audioAudit=ExportAudioAudit(expectedDurationUs,sampleRate)
+            extractor.selectTrack(audioIndex)
+            extractor.seekTo(0L,MediaExtractor.SEEK_TO_PREVIOUS_SYNC)
+            var audioScanned=0
+            while(extractor.sampleTrackIndex==audioIndex&&extractor.sampleTime>=0L){
+                if(audioScanned++%256==0)currentCoroutineContext().ensureActive()
+                audioAudit.record(extractor.sampleTime)
+                if(!extractor.advance())break
+            }
+            extractor.unselectTrack(audioIndex)
+            check(audioAudit.complete()){"MP4 audio timestamp verification failed: "+audioAudit.report()}
             if(video.containsKey(MediaFormat.KEY_DURATION)&&audio.containsKey(MediaFormat.KEY_DURATION)){
                 val vd=video.getLong(MediaFormat.KEY_DURATION)
                 val ad=audio.getLong(MediaFormat.KEY_DURATION)
@@ -636,16 +658,19 @@ class VexoVideoExporter(private val context: Context) {
         }
     }
 
-    private suspend fun publishVideo(tempFile: File, projectName: String, customSafUri: String?): String {
-        val safeName = projectName.replace(Regex("[^A-Za-z0-9_-]"), "_").ifBlank { "Vexo_Export" }
-        val fileName = "${safeName}_${System.currentTimeMillis()}.mp4"
+    private suspend fun publishVideo(tempFile: File, requestedName: String, customSafUri: String?): String {
+        val fileName = ExportFileName.normalize(requestedName)
+        val expectedBytes = tempFile.length()
+        check(expectedBytes > 0L) { "Verified MP4 is empty" }
 
         if (!customSafUri.isNullOrBlank()) {
             val uri = Uri.parse(customSafUri)
             // A user-selected document may already exist. Do not delete it on failure or interrupt its final copy.
             currentCoroutineContext().ensureActive()
             context.contentResolver.openOutputStream(uri,"wt")?.use { out ->
-                tempFile.inputStream().use { it.copyTo(out) }
+                val copied = tempFile.inputStream().use { it.copyTo(out, 256 * 1024) }
+                check(ExportPublicationPolicy.completeCopy(expectedBytes, copied)) { "Incomplete MP4 document copy" }
+                out.flush()
             } ?: error("Cannot write to selected SAF destination")
             return uri.toString()
         }
@@ -663,10 +688,19 @@ class VexoVideoExporter(private val context: Context) {
 
         try {
             context.contentResolver.openOutputStream(uri)?.use { out ->
+                var copied = 0L
                 tempFile.inputStream().use { input ->
                     val buffer=ByteArray(256*1024)
-                    while(true){currentCoroutineContext().ensureActive();val n=input.read(buffer);if(n<0)break;out.write(buffer,0,n)}
+                    while(true){
+                        currentCoroutineContext().ensureActive()
+                        val n=input.read(buffer)
+                        if(n<0)break
+                        out.write(buffer,0,n)
+                        copied+=n
+                    }
                 }
+                check(ExportPublicationPolicy.completeCopy(expectedBytes, copied)) { "Incomplete MediaStore MP4 copy" }
+                out.flush()
             } ?: error("Failed writing video stream to MediaStore")
             currentCoroutineContext().ensureActive()
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {

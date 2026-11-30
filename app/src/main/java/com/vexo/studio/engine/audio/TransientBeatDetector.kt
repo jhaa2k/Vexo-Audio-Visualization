@@ -30,9 +30,12 @@ object AudioDynamics{
     /** Blend peak and RMS amplitudes instead of diluting a narrow tone by the
      * entire bandwidth. Uses a normalized compressive mapping, not a loudness meter. */
     fun bandEnergy(bins:FloatArray,hzPerBin:Float,lo:Float,hi:Float,gain:Float):Float{
-        if(bins.size<2||!hzPerBin.isFinite()||hzPerBin<=0f||lo>=bins.size*hzPerBin)return 0f
-        val start=ceil(lo/hzPerBin).toInt().coerceIn(1,bins.lastIndex)
-        val end=floor(hi/hzPerBin).toInt().coerceIn(start,bins.lastIndex)
+        if(bins.size<2||!hzPerBin.isFinite()||hzPerBin<=0f||!lo.isFinite()||!hi.isFinite()||lo>=hi||hi<=0f)return 0f
+        // Half-open bands avoid counting boundary bins twice or borrowing a bin
+        // outside the band when a small FFT cannot resolve that frequency range.
+        val start=ceil(lo/hzPerBin).toInt().coerceAtLeast(1)
+        val end=(ceil(hi/hzPerBin).toInt()-1).coerceAtMost(bins.lastIndex)
+        if(start>end)return 0f
         var peak=0f;var sum=0.0
         for(i in start..end){
             val v=bins[i].takeIf{it.isFinite()}?.coerceIn(0f,2f)?:0f

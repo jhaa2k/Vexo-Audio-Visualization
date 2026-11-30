@@ -201,6 +201,15 @@ class PcmRingBuffer(capacitySamples: Int = 65536) {
         ring[i]=when(select){1->leftRing[i];2->rightRing[i];else->mixedRing[i]}
     }
 
+    data class WindowStamp(val generation:Int,val sampleRate:Int,val endFrame:Long)
+    /** Copy samples and their format metadata under one lock; a concurrent seek/format change
+     * cannot cause the analysis engine to interpret an old window using a new rate. */
+    @Synchronized
+    fun captureStereoWindow(mix:FloatArray?,left:FloatArray?,right:FloatArray?,count:Int):WindowStamp{
+        val gen=generation.get()
+        return WindowStamp(gen,sampleRate,readStereoWindowEnd(mix,left,right,gen,count))
+    }
+
     /** All requested channels share the same ending sample and generation. */
     @Synchronized
     fun readStereoWindows(mix:FloatArray?,left:FloatArray?,right:FloatArray?,expectedGeneration:Int,count:Int):Boolean=readStereoWindowEnd(mix,left,right,expectedGeneration,count)>=0L

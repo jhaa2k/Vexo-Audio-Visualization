@@ -30,16 +30,30 @@ class SettingsRepository(private val context: Context) {
         val GLASSOPACITY = floatPreferencesKey("glassOpacity")
         val BACKDROPBLURDP = floatPreferencesKey("backdropBlurDp")
         val CORNERRADIUSDP = floatPreferencesKey("cornerRadiusDp")
+        val SEPARATE_CORNERS = booleanPreferencesKey("separate_corners")
+        val CARD_RADIUS = floatPreferencesKey("card_radius")
+        val BUTTON_RADIUS = floatPreferencesKey("button_radius")
+        val DIALOG_RADIUS = floatPreferencesKey("dialog_radius")
+        val NAV_RADIUS = floatPreferencesKey("nav_radius")
+        val PLAYER_RADIUS = floatPreferencesKey("player_radius")
         val CONTROLSCALE = floatPreferencesKey("controlScale")
         val UITEXTSCALE = floatPreferencesKey("uiTextScale")
         val PREVIEWFPS = intPreferencesKey("previewFps")
         val PREVIEWSHARE = floatPreferencesKey("previewShare")
+        val PREVIEW_DEFAULT_UPDATED = booleanPreferencesKey("preview_default_43")
         val PORTRAITOVERLAY = booleanPreferencesKey("portraitOverlay")
         val WALLPAPER = stringPreferencesKey("wallpaperUri")
         val WALLBLUR = floatPreferencesKey("wallpaperBlurDp")
         val WALLDIM = floatPreferencesKey("wallpaperDim")
         val ALLACCENT = booleanPreferencesKey("customAccentAllThemes")
+        val PROFILE_NAME = stringPreferencesKey("profile_name")
+        val PROFILE_GENDER = stringPreferencesKey("profile_gender")
+        val PROFILE_BIO = stringPreferencesKey("profile_bio")
+        val PROFILE_PHOTO = stringPreferencesKey("profile_photo")
     }
+
+    private fun previewShare(value:Float?,migrated:Boolean):Float =
+        if(!migrated&&value==.41f) .43f else value?.takeIf{it.isFinite()}?.coerceIn(.30f,.65f)?:.43f
 
     val settingsFlow: Flow<AppSettings> = context.vexoDataStore.data.map { prefs ->
         val theme = ThemePreset.entries.firstOrNull {
@@ -59,19 +73,29 @@ class SettingsRepository(private val context: Context) {
                 showPreviewDiagnostics=prefs[Keys.DIAGNOSTICS]?:false,
             pauseBehavior = pause,
             showPropertyHelpHints = prefs[Keys.SHOW_HELP] ?: true,
-                glassEnabled = prefs[Keys.GLASSENABLED] ?: true,
+                glassEnabled = false,
                 glassOpacity = prefs[Keys.GLASSOPACITY] ?: 0.82f,
                 backdropBlurDp = prefs[Keys.BACKDROPBLURDP] ?: 24f,
                 cornerRadiusDp = prefs[Keys.CORNERRADIUSDP] ?: 12f,
+                separateCornerRadii = prefs[Keys.SEPARATE_CORNERS] ?: false,
+                cardRadiusDp = prefs[Keys.CARD_RADIUS] ?: 12f,
+                buttonRadiusDp = prefs[Keys.BUTTON_RADIUS] ?: 12f,
+                dialogRadiusDp = prefs[Keys.DIALOG_RADIUS] ?: 20f,
+                navigationRadiusDp = prefs[Keys.NAV_RADIUS] ?: 32f,
+                playerRadiusDp = prefs[Keys.PLAYER_RADIUS] ?: 16f,
                 controlScale = prefs[Keys.CONTROLSCALE] ?: 1f,
                 uiTextScale = prefs[Keys.UITEXTSCALE] ?: 1f,
                 previewFps = prefs[Keys.PREVIEWFPS] ?: 30,
-                previewShare = prefs[Keys.PREVIEWSHARE] ?: 0.41f,
+                previewShare = previewShare(prefs[Keys.PREVIEWSHARE],prefs[Keys.PREVIEW_DEFAULT_UPDATED] == true),
                 portraitOverlay = prefs[Keys.PORTRAITOVERLAY] ?: false,
                 wallpaperUri = prefs[Keys.WALLPAPER] ?: "",
                 wallpaperBlurDp = prefs[Keys.WALLBLUR] ?: 16f,
                 wallpaperDim = prefs[Keys.WALLDIM] ?: .72f,
-                customAccentAllThemes = prefs[Keys.ALLACCENT] ?: false
+                customAccentAllThemes = prefs[Keys.ALLACCENT] ?: false,
+                profileName = prefs[Keys.PROFILE_NAME] ?: "",
+                profileGender = prefs[Keys.PROFILE_GENDER] ?: "",
+                profileBio = prefs[Keys.PROFILE_BIO] ?: "",
+                profilePhotoUri = prefs[Keys.PROFILE_PHOTO] ?: ""
         )
     }
 
@@ -89,19 +113,29 @@ class SettingsRepository(private val context: Context) {
                 pauseBehavior = PauseBehavior.entries.firstOrNull { it.name == prefs[Keys.PAUSE_BEHAVIOR] }
                     ?: PauseBehavior.DECAY,
                 showPropertyHelpHints = prefs[Keys.SHOW_HELP] ?: true,
-                glassEnabled = prefs[Keys.GLASSENABLED] ?: true,
+                glassEnabled = false,
                 glassOpacity = prefs[Keys.GLASSOPACITY] ?: 0.82f,
                 backdropBlurDp = prefs[Keys.BACKDROPBLURDP] ?: 24f,
                 cornerRadiusDp = prefs[Keys.CORNERRADIUSDP] ?: 12f,
+                separateCornerRadii = prefs[Keys.SEPARATE_CORNERS] ?: false,
+                cardRadiusDp = prefs[Keys.CARD_RADIUS] ?: 12f,
+                buttonRadiusDp = prefs[Keys.BUTTON_RADIUS] ?: 12f,
+                dialogRadiusDp = prefs[Keys.DIALOG_RADIUS] ?: 20f,
+                navigationRadiusDp = prefs[Keys.NAV_RADIUS] ?: 32f,
+                playerRadiusDp = prefs[Keys.PLAYER_RADIUS] ?: 16f,
                 controlScale = prefs[Keys.CONTROLSCALE] ?: 1f,
                 uiTextScale = prefs[Keys.UITEXTSCALE] ?: 1f,
                 previewFps = prefs[Keys.PREVIEWFPS] ?: 30,
-                previewShare = prefs[Keys.PREVIEWSHARE] ?: 0.41f,
+                previewShare = previewShare(prefs[Keys.PREVIEWSHARE],prefs[Keys.PREVIEW_DEFAULT_UPDATED] == true),
                 portraitOverlay = prefs[Keys.PORTRAITOVERLAY] ?: false,
                 wallpaperUri = prefs[Keys.WALLPAPER] ?: "",
                 wallpaperBlurDp = prefs[Keys.WALLBLUR] ?: 16f,
                 wallpaperDim = prefs[Keys.WALLDIM] ?: .72f,
-                customAccentAllThemes = prefs[Keys.ALLACCENT] ?: false
+                customAccentAllThemes = prefs[Keys.ALLACCENT] ?: false,
+                profileName = prefs[Keys.PROFILE_NAME] ?: "",
+                profileGender = prefs[Keys.PROFILE_GENDER] ?: "",
+                profileBio = prefs[Keys.PROFILE_BIO] ?: "",
+                profilePhotoUri = prefs[Keys.PROFILE_PHOTO] ?: ""
             )
             val next = transform(current)
             prefs[Keys.THEME_PRESET] = next.themePreset.name
@@ -113,19 +147,30 @@ class SettingsRepository(private val context: Context) {
             prefs[Keys.DIAGNOSTICS]=next.showPreviewDiagnostics
             prefs[Keys.PAUSE_BEHAVIOR] = next.pauseBehavior.name
             prefs[Keys.SHOW_HELP] = next.showPropertyHelpHints
-            prefs[Keys.GLASSENABLED] = next.glassEnabled
+            prefs[Keys.GLASSENABLED] = false
             prefs[Keys.GLASSOPACITY] = next.glassOpacity
             prefs[Keys.BACKDROPBLURDP] = next.backdropBlurDp
             prefs[Keys.CORNERRADIUSDP] = next.cornerRadiusDp
+            prefs[Keys.SEPARATE_CORNERS] = next.separateCornerRadii
+            prefs[Keys.CARD_RADIUS] = next.cardRadiusDp
+            prefs[Keys.BUTTON_RADIUS] = next.buttonRadiusDp
+            prefs[Keys.DIALOG_RADIUS] = next.dialogRadiusDp
+            prefs[Keys.NAV_RADIUS] = next.navigationRadiusDp
+            prefs[Keys.PLAYER_RADIUS] = next.playerRadiusDp
             prefs[Keys.CONTROLSCALE] = next.controlScale
             prefs[Keys.UITEXTSCALE] = next.uiTextScale
             prefs[Keys.PREVIEWFPS] = next.previewFps
             prefs[Keys.PREVIEWSHARE] = next.previewShare
+            prefs[Keys.PREVIEW_DEFAULT_UPDATED] = true
             prefs[Keys.PORTRAITOVERLAY] = next.portraitOverlay
             prefs[Keys.WALLPAPER] = next.wallpaperUri
             prefs[Keys.WALLBLUR] = next.wallpaperBlurDp
             prefs[Keys.WALLDIM] = next.wallpaperDim
             prefs[Keys.ALLACCENT] = next.customAccentAllThemes
+            prefs[Keys.PROFILE_NAME] = next.profileName
+            prefs[Keys.PROFILE_GENDER] = next.profileGender
+            prefs[Keys.PROFILE_BIO] = next.profileBio
+            prefs[Keys.PROFILE_PHOTO] = next.profilePhotoUri
         }
     }
 }

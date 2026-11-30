@@ -15,8 +15,12 @@ object SpectrumDynamics {
     /** Combine the existing pre-smoothing and attack/release at a reference 60 Hz,
      * then convert the combined retention to the actual elapsed time. */
     fun responseCoefficient(reference:Float,preRetention:Float,dtMs:Float):Float {
-        val gain=reference.coerceIn(0f,1f)*(1f-preRetention.coerceIn(0f,.8f))
-        return 1f-(1f-gain).pow(dtMs.coerceAtLeast(0f)/FRAME_MS)
+        val ref=reference.takeIf{it.isFinite()}?.coerceIn(0f,1f)?:0f
+        val retention=preRetention.takeIf{it.isFinite()}?.coerceIn(0f,.8f)?:0f
+        val elapsed=dtMs.takeIf{it.isFinite()}?.coerceAtLeast(0f)?:0f
+        val gain=ref*(1f-retention)
+        if(elapsed==0f)return 0f
+        return 1f-(1f-gain).pow(elapsed/FRAME_MS)
     }
 
     fun decayPeak(previous:Float,level:Float,elapsedMs:Float,decay:Float):Float =

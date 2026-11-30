@@ -29,6 +29,8 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.ui.semantics.Role
 import com.vexo.studio.ui.theme.StudioText as Text
 import androidx.compose.material3.TextButton
@@ -76,8 +78,7 @@ import com.vexo.studio.ui.theme.LocalVexoPalette
 import kotlin.math.roundToInt
 
 /**
- * Compact sharp-edged studio slider with:
- * - Thin 2dp track + larger 14x18dp rectangular handle
+ * Transport-style slider with rounded track, tick marks and ring thumb
  * - Default value tick marker on the track
  * - Double-tap anywhere on track OR label to reset to default
  * - Tap numeric readout for exact keyboard editing
@@ -129,7 +130,7 @@ fun StudioSlider(
                     .weight(1f)
                     .pointerInput(defaultValue) {
                         detectTapGestures(onDoubleTap = {
-                            currentChange(defaultValue)
+                            currentChange(quantize(defaultValue))
                             currentCommit()
                         })
                     }
@@ -148,8 +149,8 @@ fun StudioSlider(
                         contentDescription = "Help for $label",
                         tint = palette.textSecondary,
                         modifier = Modifier
-                            .size(13.dp)
-                            .clickable { showHelpDialog = true }
+                            .size(24.dp)
+                            .clickable(role=Role.Button) { showHelpDialog = true }
                     )
                 }
             }
@@ -179,7 +180,7 @@ fun StudioSlider(
         Canvas(
             modifier = Modifier
                 .fillMaxWidth()
-                .height((32f * palette.controlScale).dp)
+                .height(StudioLayoutPolicy.sliderTouchHeight(palette.controlScale).dp)
                 .semantics{
                     contentDescription=label
                     progressBarRangeInfo=ProgressBarRangeInfo(clamped,min..max)
@@ -193,7 +194,7 @@ fun StudioSlider(
                             currentCommit()
                         },
                         onTap = { offset ->
-                            val ratio = ((offset.x - (7f * palette.controlScale).dp.toPx()) / (trackWidthPx - (14f * palette.controlScale).dp.toPx()).coerceAtLeast(1f)).coerceIn(0f, 1f)
+                            val ratio = ((offset.x - (9f * palette.controlScale).dp.toPx()) / (trackWidthPx - (18f * palette.controlScale).dp.toPx()).coerceAtLeast(1f)).coerceIn(0f, 1f)
                             currentChange(quantize(min + ratio * range))
                             currentCommit()
                         }
@@ -205,44 +206,12 @@ fun StudioSlider(
                         onDragCancel = { currentCommit() }
                     ) { change, _ ->
                         change.consume()
-                        val ratio = ((change.position.x - (7f * palette.controlScale).dp.toPx()) / (trackWidthPx - (14f * palette.controlScale).dp.toPx()).coerceAtLeast(1f)).coerceIn(0f, 1f)
+                        val ratio = ((change.position.x - (9f * palette.controlScale).dp.toPx()) / (trackWidthPx - (18f * palette.controlScale).dp.toPx()).coerceAtLeast(1f)).coerceIn(0f, 1f)
                         currentChange(quantize(min + ratio * range))
                     }
                 }
         ) {
-            val midY = size.height * 0.5f
-            val pad = (7f * palette.controlScale).dp.toPx()
-            val usable = (size.width - pad * 2f).coerceAtLeast(1f)
-
-            // Base thin track
-            drawRect(
-                color = palette.border,
-                topLeft = Offset(pad, midY - 1.dp.toPx()),
-                size = Size(usable, 2.dp.toPx())
-            )
-            // Active fill
-            drawRect(
-                color = palette.accent,
-                topLeft = Offset(pad, midY - 1.5.dp.toPx()),
-                size = Size(usable * norm, 3.dp.toPx())
-            )
-            // Default value tick marker
-            val defX = pad + usable * defaultNorm
-            drawRect(
-                color = palette.textSecondary,
-                topLeft = Offset(defX - 0.5.dp.toPx(), midY - 5.dp.toPx()),
-                size = Size(1.dp.toPx(), 10.dp.toPx())
-            )
-            // Sharp rectangular studio handle
-            val thumbX = pad + usable * norm
-            val thumbW = (14f * palette.controlScale).dp.toPx()
-            val thumbH = (18f * palette.controlScale).dp.toPx()
-            drawRoundRect(
-                color = palette.accent,
-                cornerRadius = CornerRadius(palette.radiusDp.coerceIn(0f, 7f).dp.toPx()),
-                topLeft = Offset(thumbX - thumbW * 0.5f, midY - thumbH * 0.5f),
-                size = Size(thumbW, thumbH)
-            )
+            drawStudioTrack(palette,norm,true,palette.controlScale,defaultNorm)
         }
     }
 
@@ -275,7 +244,7 @@ fun StudioSlider(
             },
             dismissButton = {
                 TextButton(onClick = {
-                    onValueChange(defaultValue)
+                    onValueChange(quantize(defaultValue))
                     onCommit()
                     showNumericDialog = false
                 }) { Text("RESET") }
@@ -343,7 +312,8 @@ fun StudioToggleRow(
         Text(
             text = label.uppercase(),
             style = MaterialTheme.typography.labelSmall,
-            color = palette.textSecondary
+            color = palette.textSecondary,
+            modifier=Modifier.weight(1f).padding(end=8.dp)
         )
         Switch(checked=checked,onCheckedChange=null,colors=SwitchDefaults.colors(
             checkedThumbColor=palette.accentOn,checkedTrackColor=palette.accent,checkedBorderColor=palette.accent,
@@ -371,17 +341,17 @@ fun <T> StudioChipSelector(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .horizontalScroll(rememberScrollState()),
+                .horizontalScroll(rememberScrollState()).selectableGroup(),
             horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             options.forEach { opt ->
                 val isSelected = opt == selected
                 Box(
                     modifier = Modifier
-                        .border(1.dp, if (isSelected) palette.accent else palette.border, palette.shape)
-                        .background(if (isSelected) palette.accent else palette.glassPanel, palette.shape)
-                        .clickable { onSelect(opt) }
-                        .padding(horizontal = 10.dp, vertical = 7.dp)
+                        .border(1.dp, if (isSelected) palette.accent else palette.border, palette.buttonShape)
+                        .background(if (isSelected) palette.accent else palette.glassPanel, palette.buttonShape)
+                        .selectable(selected=isSelected,role=Role.RadioButton,onClick={onSelect(opt)})
+                        .padding(horizontal = 10.dp, vertical = 9.dp)
                 ) {
                     Text(
                         text = optionLabel(opt).uppercase(),

@@ -215,6 +215,9 @@ enum class ShapeKind(val label: String) {
     LINE("Line")
 }
 
+@Serializable enum class ShapeCreativeGeometry { LEGACY, RING, ARC, DIAMOND, FLOWER, GEAR }
+@Serializable enum class ShapeFillMode { RADIAL, SOLID, LINEAR }
+
 @Serializable
 enum class SpawnAreaType(val aveeName: String, val label: String) {
     HORIZONTAL_LINE("HorizontalLine", "Horizontal Line"),
@@ -318,8 +321,22 @@ data class AudioProviderConfig(
     val beatCooldownMs: Int = 100,
     val beatPulseDurationMs: Int = 180,
     val bandResponseGain: Float = 1f,
-    val extraFields: Map<String, String> = emptyMap()
+    val extraFields: Map<String, String> = emptyMap(),
+    val onsetMode: AudioOnsetMode = AudioOnsetMode.BAR_ENERGY,
+    val onsetBassBias: Float = .65f,
+    val onsetNoiseFloor: Float = .015f,
+    val spectrumNoiseFloor: Float = 0f,
+    val spectrumCompression: Float = 1f,
+    val bassBoost: Float = 1f,
+    val midBoost: Float = 1f,
+    val trebleBoost: Float = 1f,
+    val onsetBaselineMs: Float = 320f,
+    val onsetThresholdRatio: Float = 2.1f,
+    val bandAttackMs: Float = 0f,
+    val bandReleaseMs: Float = 0f
 )
+
+@Serializable enum class AudioOnsetMode { BAR_ENERGY, SPECTRAL_FLUX }
 
 @Serializable
 enum class LayerType(val aveeObjType: String, val label: String) {
@@ -448,7 +465,13 @@ sealed interface LayerConfig {
         val gradientCycle: Boolean = false,
         val segment2AlternatingDirection: Boolean? = null,
         val barWidthAffectedByShape:Boolean?=null,
-        val segment2WidthAffectedByShape:Boolean?=null
+        val segment2WidthAffectedByShape:Boolean?=null,
+        val waveDashPhase:Float=0f,
+        val waveDashSpeed:Float=0f,
+        val preserveWavePeaks:Boolean=false,
+        val spectrumSampling:SpectrumSampling=SpectrumSampling.LINEAR,
+        val reactiveHeight:Float=0f,
+        val limitWaveOvershoot:Boolean=false
     ) : LayerConfig
 
     @Serializable
@@ -513,7 +536,16 @@ sealed interface LayerConfig {
         val shadowColorArgb: Int = 0xCC000000.toInt(),
         val fontFamily:String="Poppins",
         val fontWeight:Int=0,
-        val legacyTypeface:String?=null
+        val legacyTypeface:String?=null,
+        val textCase:TextCase=TextCase.ORIGINAL,
+        val autoFit:Boolean=false,
+        val fillOpacity:Float=1f,
+        val gradientEnabled:Boolean=false,
+        val gradientEndArgb:Int=0xFFC6F36A.toInt(),
+        val gradientAngle:Float=90f,
+        val shadowOffsetX:Float=0f,
+        val shadowOffsetY:Float=2f,
+        val animationEasing:TextEasing=TextEasing.LINEAR
     ) : LayerConfig
 
     @Serializable
@@ -529,7 +561,18 @@ sealed interface LayerConfig {
         val starInnerRatio: Float = .48f,
         val spin: Float = 0f,
         val pulse: MeasureConfig = MeasureConfig(),
-        val strokePulse: MeasureConfig = MeasureConfig()
+        val strokePulse: MeasureConfig = MeasureConfig(),
+        val creativeGeometry: ShapeCreativeGeometry = ShapeCreativeGeometry.LEGACY,
+        val aspect: Float = 1f,
+        val innerRadius: Float = .7f,
+        val arcSweep: Float = 270f,
+        val fillMode: ShapeFillMode = ShapeFillMode.RADIAL,
+        val fillOpacity: Float = 1f,
+        val gradientAngle: Float = 0f,
+        val borderDashCount: Int = 12,
+        val borderDashCoverage: Float = 1f,
+        val borderDashSpeed: Float = 0f,
+        val borderDashPhase: Float = 0f
     ) : LayerConfig
 
     @Serializable
@@ -590,7 +633,20 @@ sealed interface LayerConfig {
         val centerForce: Float = 0f,
         val sideSineWaveFreqRandom: Float = 0f,
         val sideSineWaveMagRandom: Float = 0f,
-        val sizeAspectRatio: Float = 1f
+        val sizeAspectRatio: Float = 1f,
+        val particleShape: ParticleShape = ParticleShape.TEXTURE,
+        val randomRotation: Boolean = false,
+        val spinDegreesPerSecond: Float = 0f,
+        val colorMode: ParticleColorMode = ParticleColorMode.LIFETIME,
+        val reactiveSize: Float = 0f,
+        val reactiveOpacity: Float = 0f,
+        val emitterAngle: Float = 0f,
+        val lifetimeVariation:Float=.3f,
+        val boundaryMode:ParticleBoundaryMode=ParticleBoundaryMode.FREE,
+        val boundaryRestitution:Float=.8f,
+        val vortexCenterX:Float=.5f,
+        val vortexCenterY:Float=.5f,
+        val vortexStrength:Float=1f
     ) : LayerConfig
 
     @Serializable
@@ -624,7 +680,14 @@ sealed interface LayerConfig {
         val blurQuality: BlurQuality = BlurQuality.BALANCED,
         val layer1AxisRatio: Float = 1f,
         val layer2AxisRatio: Float = 1f,
-        val layer3AxisRatio: Float = 1f
+        val layer3AxisRatio: Float = 1f,
+        val bloomExtraction: BloomExtraction = BloomExtraction.LUMINANCE,
+        val maskMode: MaskMode = MaskMode.TRANSPARENCY,
+        val maskStrength: Float = 1f,
+        val maskContrast: Float = 1f,
+        val maskOriginalContent: Boolean = false,
+        val maskScreenSpace: Boolean = false,
+        val blurEdgeMode:EffectEdgeMode=EffectEdgeMode.AUTO
     ) : LayerConfig
 
     @Serializable
@@ -644,7 +707,13 @@ sealed interface LayerConfig {
         val blendModeContent: BlendMode = BlendMode.ADD,
         val colorArgb: Int = 0xFFFFFFFF.toInt(),
         val showUnblurredContent: Boolean = false,
-        val showUnblurredContentUnder: Boolean = false
+        val showUnblurredContentUnder: Boolean = false,
+        val shutterAngle:Float = 180f,
+        val exposureMode:MotionExposure = MotionExposure.TRAILING,
+        val sampleQuality:MotionSampleQuality = MotionSampleQuality.BALANCED,
+        val motionPivotX:Float = .5f,
+        val motionPivotY:Float = .5f,
+        val edgeMode:EffectEdgeMode = EffectEdgeMode.AUTO
     ) : LayerConfig
 
     @Serializable
@@ -678,7 +747,11 @@ sealed interface LayerConfig {
         val showUnblurredContent: Boolean = false,
         val showUnblurredContentUnder: Boolean = false,
         val splitMultiplierMeasure: MeasureConfig = MeasureConfig(),
-        val effectBlendMode: BlendMode? = null
+        val effectBlendMode: BlendMode? = null,
+        val redDisplacement:Float = 1f,
+        val greenDisplacement:Float = 0f,
+        val blueDisplacement:Float = -1f,
+        val edgeMode:EffectEdgeMode = EffectEdgeMode.AUTO
     ) : LayerConfig
 }
 
@@ -749,8 +822,14 @@ data class ExportSettings(
     val offscreenSmoothEdges: Boolean = true,
     val highResolutionTextures: Boolean = true,
     val customOutputUri: String? = null,
-    val adaptiveVideoBitrate:Boolean=false
+    val adaptiveVideoBitrate:Boolean=false,
+    val outputFileName: String = "",
+    val hardwareOnly:Boolean=false,
+    val bitrateMode:ExportBitrateMode=ExportBitrateMode.AUTO,
+    val keyframeIntervalSec:Int=1
 )
+
+@Serializable enum class ExportBitrateMode { AUTO, VBR, CBR }
 
 @Serializable
 data class VexoProject(
@@ -796,19 +875,29 @@ data class AppSettings(
     val showPreviewDiagnostics: Boolean = false,
     val pauseBehavior: PauseBehavior = PauseBehavior.DECAY,
     val showPropertyHelpHints: Boolean = true,
-    val glassEnabled: Boolean = true,
+    val glassEnabled: Boolean = false,
     val glassOpacity: Float = 0.82f,
     val backdropBlurDp: Float = 24f,
     val cornerRadiusDp: Float = 12f,
+    val separateCornerRadii: Boolean = false,
+    val cardRadiusDp: Float = 12f,
+    val buttonRadiusDp: Float = 12f,
+    val dialogRadiusDp: Float = 20f,
+    val navigationRadiusDp: Float = 32f,
+    val playerRadiusDp: Float = 16f,
     val controlScale: Float = 1f,
     val uiTextScale: Float = 1f,
     val previewFps: Int = 30,
-    val previewShare: Float = 0.41f,
+    val previewShare: Float = 0.43f,
     val portraitOverlay: Boolean = false,
     val wallpaperUri: String = "",
     val wallpaperBlurDp: Float = 16f,
     val wallpaperDim: Float = .72f,
-    val customAccentAllThemes: Boolean = false
+    val customAccentAllThemes: Boolean = false,
+    val profileName: String = "",
+    val profileGender: String = "",
+    val profileBio: String = "",
+    val profilePhotoUri: String = ""
 )
 
 @Serializable
@@ -1149,21 +1238,51 @@ data class CreativeImageConfig(
     val apertureFeather: Float = .05f,
     val apertureInvert: Boolean = false,
     val apertureX: Float = .5f,
-    val apertureY: Float = .5f
+    val apertureY: Float = .5f,
+    val apertureAspect: Float = 1f,
+    val apertureRotation: Float = 0f
 )
 
 @Serializable data class SpectrumPathPoint(val x: Float, val y: Float)
+@Serializable enum class SpectrumSampling { LINEAR, PEAK, RMS }
 @Serializable enum class CreativeSpectrumPath { LEGACY, ARC, SPIRAL, HEART, SINE, CIRCLE, OVAL, TRIANGLE, SQUARE, HEXAGON, STAR, FLOWER, FIGURE_EIGHT, BUTTERFLY, LISSAJOUS, DIAGONAL, ZIGZAG }
 @Serializable enum class BlurQuality { FAST, BALANCED, HIGH }
 @Serializable enum class BlurFilterMode { GAUSSIAN, RADIAL_ZOOM, RADIAL_SPIN }
+@Serializable enum class BloomExtraction { LUMINANCE, MAX_CHANNEL, ALPHA }
 @Serializable enum class AberrationMode { LEGACY, CHANNEL_SPLIT, RADIAL }
+@Serializable enum class MotionExposure { TRAILING, CENTERED, LEADING }
+@Serializable enum class MotionSampleQuality(val samples:Int) { FAST(7), BALANCED(13), HIGH(25) }
+@Serializable enum class EffectEdgeMode { AUTO, TRANSPARENT, CLAMP, MIRROR }
 @Serializable enum class SpectrumReactiveSource { BEAT, BASS, MID, TREBLE, RMS, PEAK }
 @Serializable enum class SpectrumPeakStyle { LINE, DOT, DIAMOND }
 @Serializable enum class SpectrumGradientMode { PATH, HEIGHT, AMPLITUDE, ALTERNATING }
-@Serializable enum class CreativeSpectrumStyle { BARS, DOTS, STEPS, LINE, FILL, OUTLINE, TRIANGLE, DIAMOND, CAPSULE, DASH, DOUBLE_LINE, RIBBON, ZIGZAG, LOLLIPOP, CROSS, CHEVRON, TAPERED, CAPPED, STACK_DOTS, HOLLOW_DOTS, WAVE_POINTS, SAWTOOTH, STRIPES, FAN, TICKS, PEAKS }
+@Serializable enum class CreativeSpectrumStyle { BARS, DOTS, STEPS, LINE, FILL, OUTLINE, TRIANGLE, DIAMOND, CAPSULE, DASH, DOUBLE_LINE, RIBBON, ZIGZAG, LOLLIPOP, CROSS, CHEVRON, TAPERED, CAPPED, STACK_DOTS, HOLLOW_DOTS, WAVE_POINTS, SAWTOOTH, STRIPES, FAN, TICKS, PEAKS, HOURGLASS, SPLIT_COLUMN, BRACKET, HEX_CRYSTAL }
 @Serializable enum class ParticleBurstSource { BEAT_ENERGY, BEAT_PULSE, BASS, MID, TREBLE, RMS, PEAK }
-@Serializable enum class ParticleEmitter { LEGACY, POINT, LINE, BOX, RING, DISC }
-@Serializable enum class TextMotion { NONE, FADE, SLIDE, PULSE, REVEAL, BEAT_SCALE }
+@Serializable enum class ParticleShape(val label:String) {
+    TEXTURE("Texture"), RANDOM("Random Mix"),
+    CIRCLE("Circle"),
+    RING("Ring"),
+    SQUARE("Square"),
+    ROUNDED_SQUARE("Rounded Square"),
+    DIAMOND("Diamond"),
+    TRIANGLE("Triangle"),
+    PENTAGON("Pentagon"),
+    HEXAGON("Hexagon"),
+    STAR("Star"),
+    HEART("Heart"),
+    CROSS("Cross"),
+    CRESCENT("Crescent"),
+    LIGHTNING("Lightning"),
+    SPARKLE("Sparkle"),
+    FLOWER("Flower"),
+    SNOWFLAKE("Snowflake")
+}
+@Serializable enum class ParticleEmitter { LEGACY, POINT, LINE, BOX, RING, DISC, BOX_EDGE, SPIRAL, STAR, HEART, FIGURE_EIGHT }
+@Serializable enum class ParticleBoundaryMode { FREE, WRAP, BOUNCE, KILL }
+@Serializable enum class ParticleColorMode { LIFETIME, RANDOM_GRADIENT, RAINBOW }
+@Serializable enum class TextMotion { NONE, FADE, SLIDE, PULSE, REVEAL, BEAT_SCALE, RISE, DROP, POP, BOUNCE, BEAT_FADE, BEAT_SLIDE }
+@Serializable enum class TextCase { ORIGINAL, UPPERCASE, LOWERCASE }
+@Serializable enum class TextEasing { LINEAR, EASE_IN, EASE_OUT, EASE_IN_OUT }
 
 @Serializable enum class ProceduralPattern { NONE, GRID, CHECKER, RINGS, PLASMA, STARFIELD }
 @Serializable enum class Aperture { NONE, CIRCLE, RECTANGLE, DIAMOND, LINEAR }

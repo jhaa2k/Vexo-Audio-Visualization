@@ -6,7 +6,7 @@ import org.junit.Test
 class Phase49GalleryTest{
     @Test fun catalogFiltersAndSamplesAreUseful(){
         val projects=StudioSceneCatalog.all()
-        assertEquals(64,projects.size)
+        assertEquals(70,projects.size)
         assertTrue(projects.all{PresetPreviewData.matches(it,"",PresetCategory.ALL)})
         assertTrue(projects.any{PresetPreviewData.matches(it,"",PresetCategory.MOTION)})
         assertTrue(projects.any{PresetPreviewData.matches(it,"",PresetCategory.PARTICLES)})

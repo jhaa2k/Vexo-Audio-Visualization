@@ -27,6 +27,11 @@ object PresetPreviewData {
         }
         return query.trim().split(Regex("\\s+")).all{terms.contains(it,true)}
     }
+    fun sample(provider:AudioProviderConfig,time:Float):AudioProviderSnapshot{
+        val s=sample(provider.index,provider.sampleOutCount,time)
+        if(!provider.enabled)return AudioProviderSnapshot(FloatArray(s.bars.size),FloatArray(s.waveform.size),0f,0f,0f,0f,0f,0f,0f,FloatArray(s.bars.size))
+        return s
+    }
     fun sample(index:Int,count:Int,time:Float):AudioProviderSnapshot{
         val n=count.coerceIn(1,512)
         val t=time.takeIf{it.isFinite()}?.coerceIn(0f,3600f)?:0f

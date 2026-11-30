@@ -10,24 +10,28 @@ class GlShaderProgram(vertexSrc: String, fragmentSrc: String) {
     val programId: Int
 
     init {
-        val vs = compileShader(GLES20.GL_VERTEX_SHADER, vertexSrc)
-        val fs = compileShader(GLES20.GL_FRAGMENT_SHADER, fragmentSrc)
-        val id = GLES20.glCreateProgram()
-        GLES20.glAttachShader(id, vs)
-        GLES20.glAttachShader(id, fs)
-        GLES20.glLinkProgram(id)
-        val linkStatus = IntArray(1)
-        GLES20.glGetProgramiv(id, GLES20.GL_LINK_STATUS, linkStatus, 0)
-        if (linkStatus[0] == 0) {
-            val log = GLES20.glGetProgramInfoLog(id)
-            GLES20.glDeleteProgram(id)
-            GLES20.glDeleteShader(vs)
-            GLES20.glDeleteShader(fs)
-            error("GLSL link failed: $log")
+        var vs=0
+        var fs=0
+        var id=0
+        try{
+            vs=compileShader(GLES20.GL_VERTEX_SHADER,vertexSrc)
+            fs=compileShader(GLES20.GL_FRAGMENT_SHADER,fragmentSrc)
+            id=GLES20.glCreateProgram()
+            check(id!=0){"GLSL program allocation failed"}
+            GLES20.glAttachShader(id,vs)
+            GLES20.glAttachShader(id,fs)
+            GLES20.glLinkProgram(id)
+            val linkStatus=IntArray(1)
+            GLES20.glGetProgramiv(id,GLES20.GL_LINK_STATUS,linkStatus,0)
+            check(linkStatus[0]!=0){"GLSL link failed: "+GLES20.glGetProgramInfoLog(id)}
+            programId=id
+        }catch(t:Throwable){
+            if(id!=0)GLES20.glDeleteProgram(id)
+            throw t
+        }finally{
+            if(vs!=0)GLES20.glDeleteShader(vs)
+            if(fs!=0)GLES20.glDeleteShader(fs)
         }
-        GLES20.glDeleteShader(vs)
-        GLES20.glDeleteShader(fs)
-        programId = id
     }
 
     fun use() {
@@ -46,6 +50,7 @@ class GlShaderProgram(vertexSrc: String, fragmentSrc: String) {
 
     private fun compileShader(type: Int, src: String): Int {
         val shader = GLES20.glCreateShader(type)
+        check(shader!=0){"GLSL shader allocation failed"}
         GLES20.glShaderSource(shader, src)
         GLES20.glCompileShader(shader)
         val compiled = IntArray(1)
@@ -143,6 +148,8 @@ object VexoShaders {
         uniform int uMaskEnabled;
         uniform int uMaskMode;
         uniform int uMaskFlipV;
+        uniform vec4 uMaskControls;
+        uniform vec2 uMaskViewport;
         uniform int uImageFxEnabled;
         uniform vec2 uUvScale;
         uniform vec2 uImageBlurStep;
@@ -161,6 +168,7 @@ object VexoShaders {
         uniform vec4 uPattern;
         uniform vec4 uAperture;
         uniform vec2 uApertureCenter;
+        uniform vec2 uApertureTransform;
         vec3 hueShift(vec3 c,float a){
             vec3 axis=normalize(vec3(1.0,1.0,1.0));
             return c*cos(a)+cross(axis,c)*sin(a)+axis*dot(axis,c)*(1.0-cos(a));
@@ -260,17 +268,25 @@ object VexoShaders {
                 coverageTotal *= mix(1.0, smoothstep(0.12, 0.32, dist), uImageFxEnabled == 1 ? clamp(uKeyStrength, 0.0, 1.0) : 1.0);
             }
             if (uMaskEnabled == 1) {
-                vec2 maskUv = vec2(uv.x, uMaskFlipV == 1 ? 1.0 - uv.y : uv.y);
+                vec2 maskBase = uv;
+                if(uMaskControls.z>0.5)maskBase=gl_FragCoord.xy/max(uMaskViewport,vec2(1.0));
+                vec2 maskUv = vec2(maskBase.x, uMaskFlipV == 1 ? 1.0 - maskBase.y : maskBase.y);
                 vec4 mask = texture2D(uMaskTex, maskUv);
                 float light = dot(mask.rgb, vec3(0.299, 0.587, 0.114));
                 float coverage = mask.a;
                 if (uMaskMode == 1) coverage = min(mask.a, light);
                 else if (uMaskMode == 2) coverage = max(0.0, mask.a - light);
                 else if (uMaskMode == 3) coverage = 1.0 - mask.a;
+                coverage=clamp((coverage-0.5)*uMaskControls.y+0.5,0.0,1.0);
+                coverage=mix(1.0,coverage,uMaskControls.x);
                 coverageTotal *= clamp(coverage,0.0,1.0);
             }
             if(uAperture.x>0.5){
-                vec2 p=abs(uv-uApertureCenter)*2.0;
+                vec2 q=(uv-uApertureCenter)*2.0;
+                float ca=cos(uApertureTransform.y);
+                float sa=sin(uApertureTransform.y);
+                vec2 p=abs(vec2(ca*q.x+sa*q.y,-sa*q.x+ca*q.y));
+                p.x/=max(0.1,uApertureTransform.x);
                 float d=length(p);
                 if(uAperture.x>1.5 && uAperture.x<2.5)d=max(p.x,p.y);
                 else if(uAperture.x>2.5 && uAperture.x<3.5)d=p.x+p.y;
@@ -329,11 +345,17 @@ object VexoShaders {
         uniform float uRadialStrength;
         uniform float uAspect;
         uniform vec2 uBloom;
+        uniform int uBloomExtraction;
+        uniform int uBlurEdgeMode;
         uniform vec2 uBoxStep;
         vec4 brightSample(vec2 uv){
+            if(uBlurEdgeMode==1&&(uv.x<0.0||uv.x>1.0||uv.y<0.0||uv.y>1.0))return vec4(0.0);
+            if(uBlurEdgeMode==3)uv=1.0-abs(mod(uv,2.0)-1.0);
             vec4 v=texture2D(uTex,clamp(uv,0.0,1.0));
             if(uBloom.x>0.0){
                 float lum=dot(v.rgb,vec3(0.2126,0.7152,0.0722));
+                if(uBloomExtraction==1)lum=max(v.r,max(v.g,v.b));
+                else if(uBloomExtraction==2)lum=v.a;
                 float knee=max(0.001,uBloom.y);
                 v*=smoothstep(max(0.0,uBloom.x-knee),uBloom.x+knee,lum);
             }
@@ -408,16 +430,21 @@ object VexoShaders {
         uniform int uAberrationMode;
         uniform float uMix;
         uniform vec2 uCenter;
+        uniform vec3 uChannelDisplacement;
+        uniform int uEdgeMode;
         vec4 sampleOutside(vec2 uv){
-            if(uAberrationMode!=0 && (uv.x<0.0||uv.x>1.0||uv.y<0.0||uv.y>1.0))return vec4(0.0);
+            bool outside=uv.x<0.0||uv.x>1.0||uv.y<0.0||uv.y>1.0;
+            if((uEdgeMode==1||(uEdgeMode==0&&uAberrationMode!=0))&&outside)return vec4(0.0);
+            if(uEdgeMode==3)uv=1.0-abs(mod(uv,2.0)-1.0);
             return texture2D(uTex,clamp(uv,0.0,1.0));
         }
         void main() {
             vec2 offset=uOffset;
             if(uAberrationMode==2)offset=(vUv-uCenter)*uOffset*4.0;
-            vec4 r=sampleOutside(vUv+offset);
-            vec4 g=texture2D(uTex,vUv);
-            vec4 b=sampleOutside(vUv-offset);
+            vec4 original=texture2D(uTex,vUv);
+            vec4 r=sampleOutside(vUv+offset*uChannelDisplacement.x);
+            vec4 g=sampleOutside(vUv+offset*uChannelDisplacement.y);
+            vec4 b=sampleOutside(vUv+offset*uChannelDisplacement.z);
             // Samples are already premultiplied. Apply channel tint alpha to
             // both color contribution and coverage, including the legacy mix.
             r*=uColor0.a;
@@ -427,7 +454,7 @@ object VexoShaders {
                        vec3(r.r, gc.g, b.b) * 0.5;
             if(uAberrationMode!=0)rgb=r.r*uColor0.rgb+gc.g*uColor1.rgb+b.b*uColor2.rgb;
             float a=max(r.a,max(gc.a,b.a));
-            gl_FragColor=mix(g,vec4(rgb,a),clamp(uMix,0.0,1.0))*uOpacity;
+            gl_FragColor=mix(original,vec4(rgb,a),clamp(uMix,0.0,1.0))*uOpacity;
         }
     """
 
@@ -442,6 +469,10 @@ object VexoShaders {
         uniform vec2 uMotionExtra;
         uniform float uAspect;
         uniform float uOpacity;
+        uniform vec2 uMotionPivot;
+        uniform int uExposureMode;
+        uniform int uSampleCount;
+        uniform int uEdgeMode;
         varying vec2 vUv;
         void main(){
             if(all(equal(uMotion,vec2(0.0))) && all(equal(uMotionExtra,vec2(0.0)))){
@@ -450,20 +481,24 @@ object VexoShaders {
             }
             vec4 sum=vec4(0.0);
             float weights=0.0;
-            for(int i=0;i<13;i++){
-                float t=float(i)/12.0;
-                vec2 p=vUv-0.5;
+            for(int i=0;i<25;i++){
+                if(i>=uSampleCount)break;
+                float phase=float(i)/max(float(uSampleCount-1),1.0);
+                float t=phase;
+                if(uExposureMode==1)t=phase-0.5;
+                else if(uExposureMode==2)t=phase-1.0;
+                vec2 p=vUv-uMotionPivot;
                 p.x*=uAspect;
                 float angle=uMotionExtra.x*t;
                 float cs=cos(angle),sn=sin(angle);
                 p=vec2(cs*p.x-sn*p.y,sn*p.x+cs*p.y);
                 p*=exp(-uMotionExtra.y*t);
                 p.x/=max(0.001,uAspect);
-                vec2 uv=p+0.5-uMotion*t;
-                float weight=1.0-t*0.5;
-                // Outside the composition is transparent, not a smeared edge pixel.
-                if(uv.x>=0.0 && uv.x<=1.0 && uv.y>=0.0 && uv.y<=1.0)
-                    sum+=texture2D(uTex,uv)*weight;
+                vec2 uv=p+uMotionPivot-uMotion*t;
+                float weight=uExposureMode==1?1.0-abs(t):1.0-abs(t)*0.5;
+                if(uEdgeMode==3)uv=1.0-abs(mod(uv,2.0)-1.0);
+                if(uEdgeMode==2||uEdgeMode==3||(uv.x>=0.0&&uv.x<=1.0&&uv.y>=0.0&&uv.y<=1.0))
+                    sum+=texture2D(uTex,clamp(uv,0.0,1.0))*weight;
                 weights+=weight;
             }
             gl_FragColor=sum*(uOpacity/weights);
