@@ -4,7 +4,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -21,14 +20,13 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.outlined.LibraryMusic
-import androidx.compose.material.icons.outlined.ContentCopy
-import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Repeat
 import androidx.compose.material.icons.filled.RepeatOne
 import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -66,6 +64,8 @@ import com.vexo.studio.ui.StudioViewModel
 import com.vexo.studio.ui.components.StudioChipSelector
 import com.vexo.studio.ui.components.StudioColorPickerRow
 import com.vexo.studio.ui.components.StudioSlider
+import com.vexo.studio.ui.components.StudioIconButton
+import com.vexo.studio.ui.components.StudioIcons
 import com.vexo.studio.ui.components.StudioToggleRow
 import com.vexo.studio.ui.theme.LocalVexoPalette
 import java.text.SimpleDateFormat
@@ -94,19 +94,8 @@ fun ProjectsScreen(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text("PROJECTS", style = MaterialTheme.typography.labelMedium, color = palette.accent)
-            Box(
-                modifier = Modifier
-                    .background(palette.accent,palette.shape)
-                    .clickable { showNewDialog = true }
-                    .padding(horizontal = 12.dp, vertical = 7.dp)
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Default.Add, null, tint = palette.accentOn, modifier = Modifier.size(15.dp))
-                    Spacer(Modifier.width(4.dp))
-                    Text("NEW PROJECT", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = palette.accentOn)
-                }
-            }
+            Text("Library", style = MaterialTheme.typography.titleSmall)
+            StudioIconButton(StudioIcons.Add, "New project", { showNewDialog = true }, tint = palette.accent)
         }
 
         LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -130,15 +119,28 @@ fun ProjectsScreen(
                         )
                     }
                     if (isCurrent) {
-                        Text("OPEN", style = MaterialTheme.typography.labelSmall, color = palette.accent)
-                        Spacer(Modifier.width(8.dp))
+                        Icon(StudioIcons.Check, "Current project", tint = palette.accent, modifier = Modifier.size(18.dp))
                     }
-                    TextButton(onClick={vm.restorePreviousProject(proj.id)}){Text("RECOVER",style=MaterialTheme.typography.labelSmall)}
-                    IconButton(onClick = { vm.duplicateProject(proj.id) }, modifier = Modifier.size(30.dp)) {
-                        Icon(Icons.Outlined.ContentCopy, "Duplicate", tint = palette.textSecondary, modifier = Modifier.size(16.dp))
-                    }
-                    IconButton(onClick = { deleteTarget = proj }, modifier = Modifier.size(30.dp)) {
-                        Icon(Icons.Outlined.Delete, "Delete", tint = palette.danger, modifier = Modifier.size(16.dp))
+                    var menuOpen by remember { mutableStateOf(false) }
+                    Box {
+                        StudioIconButton(StudioIcons.More, "Actions for ${proj.name}", { menuOpen = true })
+                        DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                            DropdownMenuItem(
+                                text = { Text("Recover previous version") },
+                                leadingIcon = { Icon(StudioIcons.History, null) },
+                                onClick = { menuOpen = false; vm.restorePreviousProject(proj.id) }
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Duplicate") },
+                                leadingIcon = { Icon(StudioIcons.Copy, null) },
+                                onClick = { menuOpen = false; vm.duplicateProject(proj.id) }
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Delete", color = palette.danger) },
+                                leadingIcon = { Icon(StudioIcons.Delete, null, tint = palette.danger) },
+                                onClick = { menuOpen = false; deleteTarget = proj }
+                            )
+                        }
                     }
                 }
             }
@@ -204,38 +206,21 @@ fun AudioLibraryScreen(
             .padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text("AUDIO QUEUE (${playback.queue.size})", style = MaterialTheme.typography.labelMedium, color = palette.accent)
-            Box(
-                modifier = Modifier
-                    .background(palette.accent,palette.shape)
-                    .clickable(onClick = onImportAudio)
-                    .padding(horizontal = 12.dp, vertical = 7.dp)
-            ) {
-                Text("IMPORT AUDIO", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = palette.accentOn)
-            }
+        var clearQueue by remember { mutableStateOf(false) }
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text("Queue · ${playback.queue.size}", Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
+            StudioIconButton(StudioIcons.Import, "Import audio", onImportAudio, tint = palette.accent)
+            StudioIconButton(StudioIcons.Folder, "Device music", { showLibrary = true })
+            StudioIconButton(StudioIcons.Sliders, "Equalizer and effects", { showEffects = true })
+            StudioIconButton(StudioIcons.Palette, "Apply artwork palette", vm::applyArtworkPalette)
+            StudioIconButton(StudioIcons.Delete, "Clear audio queue", { clearQueue = true }, enabled = playback.queue.isNotEmpty())
         }
-
-        Row(Modifier.fillMaxWidth(), horizontalArrangement=Arrangement.SpaceBetween) {
-            TextButton(onClick={showLibrary=true}) { Text("DEVICE LIBRARY") }
-            TextButton(onClick={showEffects=true}) { Text("EQ / FX") }
-            TextButton(onClick=vm::applyArtworkPalette) { Text("AUTO PALETTE") }
-        }
-        var clearQueue by remember{mutableStateOf(false)}
-        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){
-            Text("Queue is saved per project",style=MaterialTheme.typography.labelSmall,color=palette.textSecondary)
-            TextButton(enabled=playback.queue.isNotEmpty(),onClick={clearQueue=true}){Text("CLEAR QUEUE")}
-        }
-        if(clearQueue)AlertDialog(onDismissRequest={clearQueue=false},title={Text("CLEAR AUDIO QUEUE?")},text={Text("Removes tracks from this project, not from your device.")},confirmButton={TextButton(onClick={vm.clearProjectAudioQueue();clearQueue=false}){Text("CLEAR")}},dismissButton={TextButton(onClick={clearQueue=false}){Text("CANCEL")}})
+        if(clearQueue)AlertDialog(onDismissRequest={clearQueue=false},title={Text("Clear audio queue?")},text={Text("Removes tracks from this project, not from your device.")},confirmButton={TextButton(onClick={vm.clearProjectAudioQueue();clearQueue=false}){Text("CLEAR")}},dismissButton={TextButton(onClick={clearQueue=false}){Text("CANCEL")}})
         val sleep by vm.sleepRemaining.collectAsState()
         StudioChipSelector("Sleep timer" + if(sleep>0) " · "+formatDuration(sleep*1000) else "", listOf(0,15,30,60,120), if(sleep==0L) 0 else ((sleep+59)/60).toInt(), {if(it==0) "Off" else "$it min"}) { vm.setSleepTimer(it) }
         if(playback.importTotal>0){
             Text("Importing audio: ${playback.importCompleted}/${playback.importTotal}",style=MaterialTheme.typography.labelSmall,color=palette.accent)
-            TextButton(onClick={vm.playbackController.cancelAudioImport()}){Text("CANCEL IMPORT")}
+            TextButton(onClick={vm.playbackController.cancelAudioImport()}){Text("Cancel import")}
         }
         playback.errorMessage?.let{message->Text(message,color=palette.danger,style=MaterialTheme.typography.bodySmall)}
         StudioChipSelector("Track transition (fade, no overlap)",listOf(0,1000,2000,3000,5000),playback.transitionFadeMs,{if(it==0)"Off" else "${it/1000}s"},vm.playbackController::setTransitionFade)
@@ -286,7 +271,7 @@ fun AudioLibraryScreen(
                     .padding(24.dp),
                 contentAlignment = Alignment.Center
             ) {
-                Text("No audio tracks imported yet. Tap IMPORT AUDIO to load MP3, WAV, FLAC, AAC, or OGG files.", style = MaterialTheme.typography.bodyMedium, color = palette.textSecondary)
+                Text("Your queue is empty. Import audio or browse device music.", style = MaterialTheme.typography.bodyMedium, color = palette.textSecondary)
             }
         } else {
             LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -302,18 +287,16 @@ fun AudioLibraryScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Box(Modifier.size(38.dp).background(if(current)palette.accent else palette.panelElevated,palette.shape),contentAlignment=Alignment.Center){
-                            Icon(Icons.Outlined.LibraryMusic,"Audio track ${idx+1}",tint=if(current)palette.accentOn else palette.textSecondary,modifier=Modifier.size(20.dp))
+                            Icon(StudioIcons.Music, if (current) "Playing track" else null,tint=if(current)palette.accentOn else palette.textSecondary,modifier=Modifier.size(20.dp))
                         }
                         Spacer(Modifier.width(8.dp))
                         Column(modifier = Modifier.weight(1f)) {
                             Text(track.title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Text("${if(current) "ACTIVE · " else "${idx+1} · "}${track.artist} · ${formatDuration(track.durationMs)}", style = MaterialTheme.typography.labelSmall, color = if(current)palette.accent else palette.textSecondary, maxLines = 1)
+                            Text("${track.artist} · ${formatDuration(track.durationMs)}", style = MaterialTheme.typography.labelSmall, color = if(current)palette.accent else palette.textSecondary, maxLines = 1)
                         }
-                        TextButton(enabled=idx>0,onClick={vm.playbackController.moveQueueItem(idx,idx-1)},contentPadding=PaddingValues(0.dp),modifier=Modifier.width(30.dp)){Text("↑")}
-                        TextButton(enabled=idx<playback.queue.lastIndex,onClick={vm.playbackController.moveQueueItem(idx,idx+1)},contentPadding=PaddingValues(0.dp),modifier=Modifier.width(30.dp)){Text("↓")}
-                        IconButton(onClick = { vm.playbackController.removeFromQueue(idx) }, modifier = Modifier.size(28.dp)) {
-                            Icon(Icons.Outlined.Delete, "Remove", tint = palette.danger, modifier = Modifier.size(15.dp))
-                        }
+                        StudioIconButton(StudioIcons.Up, "Move track up", { vm.playbackController.moveQueueItem(idx, idx - 1) }, enabled = idx > 0)
+                        StudioIconButton(StudioIcons.Down, "Move track down", { vm.playbackController.moveQueueItem(idx, idx + 1) }, enabled = idx < playback.queue.lastIndex)
+                        StudioIconButton(StudioIcons.Delete, "Remove track", { vm.playbackController.removeFromQueue(idx) })
                     }
                 }
             }
@@ -356,15 +339,15 @@ fun ExportScreen(
             .padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        ExportPanel("OUTPUT SUMMARY"){
-            Text("MP4 VIDEO / AAC AUDIO", style=MaterialTheme.typography.labelMedium,color=palette.accent)
+        ExportPanel("Output"){
+            Text("MP4 video · AAC audio", style=MaterialTheme.typography.labelMedium,color=palette.accent)
             Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)){
-                ExportMetric("RESOLUTION","${dimensions.first} × ${dimensions.second}",Modifier.weight(1f))
-                ExportMetric("FRAME RATE","${exp.fps} FPS",Modifier.weight(1f))
+                ExportMetric("Resolution","${dimensions.first} × ${dimensions.second}",Modifier.weight(1f))
+                ExportMetric("Frame rate","${exp.fps} FPS",Modifier.weight(1f))
             }
-            Text(currentChoice?.codec?:"Checking / select supported quality",style=MaterialTheme.typography.labelSmall,color=palette.textSecondary)
+            Text(currentChoice?.codec?:"Checking supported quality",style=MaterialTheme.typography.labelSmall,color=palette.textSecondary)
         }
-        ExportPanel("VIDEO FORMAT"){
+        ExportPanel("Video format"){
 
         StudioChipSelector("Aspect Ratio", AspectRatioPreset.entries, exp.aspectRatio, { it.label }) { ratio ->
             vm.updateExportSettings { it.copy(aspectRatio = ratio) }
@@ -383,12 +366,10 @@ fun ExportScreen(
             if(rates.isNotEmpty())StudioChipSelector("Frame Rate",rates.map{it.fps},exp.fps,{"$it FPS"}){fps->
                 vm.updateExportSettings{it.copy(fps=fps)}
             }
-            if(currentChoice!=null)Text("${dimensions.first} × ${dimensions.second} · ${exp.fps} FPS · ${currentChoice.codec}",color=palette.accent,style=MaterialTheme.typography.labelMedium)
-            else Text("Saved export quality is unsupported. Select an available resolution and frame rate.",color=palette.danger,style=MaterialTheme.typography.bodySmall)
-            Text("Only device-reported supported options are shown. Changing resolution may select the nearest supported FPS.",style=MaterialTheme.typography.labelSmall,color=palette.textSecondary)
+            if(currentChoice==null)Text("Saved export quality is unsupported. Select an available resolution and frame rate.",color=palette.danger,style=MaterialTheme.typography.bodySmall)
         }
         }
-        ExportPanel("ENCODING & QUALITY"){
+        ExportPanel("Encoding quality"){
         StudioToggleRow("Automatic video bitrate",exp.adaptiveVideoBitrate){v->vm.updateExportSettings{it.copy(adaptiveVideoBitrate=v)}}
         if(!exp.adaptiveVideoBitrate)StudioSlider(
             label = "Video Bitrate",
@@ -407,16 +388,14 @@ fun ExportScreen(
         else Text("High-quality export: surface MSAA disabled to reduce GPU memory. Composition effects remain enabled.",style=MaterialTheme.typography.labelSmall,color=palette.textSecondary)
         StudioToggleRow("Smooth composition edges",exp.offscreenSmoothEdges){v->vm.updateExportSettings{it.copy(offscreenSmoothEdges=v)}}
         StudioToggleRow("High resolution image textures",exp.highResolutionTextures){v->vm.updateExportSettings{it.copy(highResolutionTextures=v)}}
-        Text("H.264 and HEVC are tried in preference order, with hardware encoders prioritized. HEVC can be used as a fallback when H.264 is unavailable.",style=MaterialTheme.typography.labelSmall,color=palette.textSecondary)
         val estimatedMs=(if(exp.trimEndMs>exp.trimStartMs)minOf(trackDurMs,exp.trimEndMs) else trackDurMs)-exp.trimStartMs
         val targetBitrate=com.vexo.studio.export.ExportEncoderPolicy.targetBitrate(exp)
         if(exp.adaptiveVideoBitrate)Text("Automatic target: %.1f Mbps · adjusted to codec limits".format(targetBitrate/1_000_000.0),style=MaterialTheme.typography.labelSmall,color=palette.textSecondary)
         val estimatedBytes=com.vexo.studio.export.ExportBudget.encodedBytes(estimatedMs.coerceAtLeast(0L)*1000L,targetBitrate,exp.audioBitrateKbps*1000)
         Text("Estimated output: %.1f MB".format(estimatedBytes/1_000_000.0),style=MaterialTheme.typography.labelMedium,color=palette.accent)
         StudioChipSelector("AAC Audio Bitrate", listOf(96,128,192,256,320), exp.audioBitrateKbps, { "$it kbps" }) { v -> vm.updateExportSettings { it.copy(audioBitrateKbps=v) } }
-        Text("Video + AAC · Encoder capability and temporary storage are checked before rendering.", style=MaterialTheme.typography.bodySmall, color=palette.textSecondary)
         }
-        ExportPanel("TRIM & DURATION"){
+        ExportPanel("Trim and duration"){
         if (playback.durationMs > 0L) {
             StudioSlider(
                 label = "Trim Start",
@@ -503,7 +482,7 @@ fun ExportScreen(
                         .padding(vertical = 8.dp),
                     contentAlignment = Alignment.Center
                 ) {
-                    Text("CANCEL EXPORT", style = MaterialTheme.typography.labelSmall, color = palette.danger)
+                    Text("Cancel export", style = MaterialTheme.typography.labelSmall, color = palette.danger)
                 }
             }
         } else {
@@ -515,7 +494,7 @@ fun ExportScreen(
                     .padding(vertical = 14.dp),
                 contentAlignment = Alignment.Center
             ) {
-                Text(if(canExport)"START MP4 EXPORT" else if(capabilities==null)"CHECKING ENCODERS" else "SELECT SUPPORTED QUALITY", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, color = if(canExport)palette.accentOn else palette.textSecondary)
+                Text(if(canExport)"Export MP4" else if(capabilities==null)"Checking encoders…" else "Select a supported quality", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, color = if(canExport)palette.accentOn else palette.textSecondary)
             }
         }
 
@@ -559,10 +538,6 @@ fun SettingsScreen(
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         val sections = remember { mutableStateMapOf<String, Boolean>() }
-        Text("Settings", style = MaterialTheme.typography.titleMedium)
-        DeveloperPanel()
-        ExpandableSectionHeader("Custom wallpaper",sections["wallpaper"]==true,{toggleAccordion(sections,"wallpaper")}){WallpaperSettings(vm,settings)}
-        ExpandableSectionHeader("Local crash diagnostics",sections["crash"]==true,{toggleAccordion(sections,"crash")}){LocalCrashPanel()}
         ExpandableSectionHeader("Appearance", sections["appearance"] == true, { toggleAccordion(sections,"appearance") }) {
 
         StudioChipSelector("Theme Preset", ThemePreset.entries, settings.themePreset, { it.label }) { theme ->
@@ -592,7 +567,7 @@ fun SettingsScreen(
         StudioToggleRow("Live preview diagnostics",settings.showPreviewDiagnostics){v->vm.updateSettings{it.copy(showPreviewDiagnostics=v)}}
         Text("Reports measured render callbacks, CPU submission time and estimated texture/FBO allocation. Not total GPU memory or GPU execution time.",style=MaterialTheme.typography.labelSmall)
         Text("Lower preview resolution reduces GPU load. MP4 export resolution stays unchanged.",style=MaterialTheme.typography.labelSmall)
-        TextButton(onClick = { vm.updateSettings { current -> current.copy(themePreset = ThemePreset.LIME_STUDIO, customAccentArgb = 0xFFC5F84A.toInt(), glassEnabled = true, glassOpacity = 0.82f, backdropBlurDp = 24f, cornerRadiusDp = 12f, controlScale = 1f, uiTextScale = 1f, previewFps = 30, previewScale=1f, adaptivePreview=false, showPreviewDiagnostics=false, previewShare = 0.41f, portraitOverlay = false) } }) { Text("RESET INTERFACE SETTINGS") }
+        TextButton(onClick = { vm.updateSettings { current -> current.copy(themePreset = ThemePreset.LIME_STUDIO, customAccentArgb = 0xFFC5F84A.toInt(), glassEnabled = true, glassOpacity = 0.82f, backdropBlurDp = 24f, cornerRadiusDp = 12f, controlScale = 1f, uiTextScale = 1f, previewFps = 30, previewScale=1f, adaptivePreview=false, showPreviewDiagnostics=false, previewShare = 0.41f, portraitOverlay = false) } }) { Text("Reset interface settings") }
 
         }
         ExpandableSectionHeader("Audio analysis", sections["audio"] == true, { toggleAccordion(sections,"audio") }) {
@@ -608,6 +583,15 @@ fun SettingsScreen(
         StudioToggleRow("Show Property Help Icons", settings.showPropertyHelpHints) { show ->
             vm.updateSettings { it.copy(showPropertyHelpHints = show) }
         }
+        }
+        ExpandableSectionHeader("Wallpaper", sections["wallpaper"] == true, { toggleAccordion(sections, "wallpaper") }) {
+            WallpaperSettings(vm, settings)
+        }
+        ExpandableSectionHeader("Crash diagnostics", sections["crash"] == true, { toggleAccordion(sections, "crash") }) {
+            LocalCrashPanel()
+        }
+        ExpandableSectionHeader("About Vexo", sections["about"] == true, { toggleAccordion(sections, "about") }) {
+            DeveloperPanel()
         }
     }
 }
@@ -654,7 +638,7 @@ private fun WallpaperSettings(vm:StudioViewModel,settings:AppSettings){
     val picker=androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenDocument()){uri->if(uri!=null)vm.setWallpaper(uri)}
     Text(if(settings.wallpaperUri.isBlank())"No custom wallpaper" else "Custom wallpaper active",style=MaterialTheme.typography.bodySmall,color=p.textSecondary)
     Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)){
-        TextButton(onClick={picker.launch(arrayOf("image/*"))}){Text("CHOOSE IMAGE")}
+        TextButton(onClick={picker.launch(arrayOf("image/*"))}){Text("Choose image")}
         TextButton(enabled=settings.wallpaperUri.isNotBlank(),onClick={vm.updateSettings{it.copy(wallpaperUri="")}}){Text("REMOVE")}
     }
     StudioSlider("Wallpaper blur",settings.wallpaperBlurDp,0f,48f,16f,"dp",1f,onValueChange={v->vm.updateSettings{it.copy(wallpaperBlurDp=v)}})
@@ -665,18 +649,11 @@ private fun WallpaperSettings(vm:StudioViewModel,settings:AppSettings){
 private fun DeveloperPanel(){
     val p=LocalVexoPalette.current
     val links=androidx.compose.ui.platform.LocalUriHandler.current
-    ExportPanel("DEVELOPER"){
-        Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)){
-            Box(Modifier.size(52.dp).background(p.accent,p.shape),contentAlignment=Alignment.Center){Text("J",style=MaterialTheme.typography.headlineMedium,color=p.accentOn)}
-            Column(Modifier.weight(1f)){
-                Text("jhaa2k",style=MaterialTheme.typography.titleLarge,color=p.textPrimary)
-                Text("VEXO AUDIO VISUALIZATION · v"+com.vexo.studio.BuildConfig.VERSION_NAME,style=MaterialTheme.typography.labelSmall,color=p.textSecondary)
-            }
-        }
-        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(6.dp)){
-            TextButton(onClick={links.openUri("https://github.com/jhaa2k")}){Text("PROFILE")}
-            TextButton(onClick={links.openUri("https://github.com/jhaa2k/Vexo-Audio-Visualization")}){Text("REPOSITORY")}
-        }
-        TextButton(onClick={links.openUri("https://github.com/jhaa2k/Vexo-Audio-Visualization/releases")}){Text("LATEST APP / RELEASES")}
+    Text("Vexo ${com.vexo.studio.BuildConfig.VERSION_NAME}", style = MaterialTheme.typography.titleMedium)
+    Text("Developed by jhaa2k", style = MaterialTheme.typography.bodySmall, color = p.textSecondary)
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        TextButton(onClick = { links.openUri("https://github.com/jhaa2k") }) { Text("Profile") }
+        TextButton(onClick = { links.openUri("https://github.com/jhaa2k/Vexo-Audio-Visualization") }) { Text("Source") }
+        TextButton(onClick = { links.openUri("https://github.com/jhaa2k/Vexo-Audio-Visualization/releases") }) { Text("Releases") }
     }
 }

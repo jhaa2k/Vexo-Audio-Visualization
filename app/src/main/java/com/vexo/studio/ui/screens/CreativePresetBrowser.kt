@@ -15,6 +15,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
@@ -23,6 +24,8 @@ import com.vexo.studio.engine.scene.*
 import com.vexo.studio.engine.gl.*
 import com.vexo.studio.model.*
 import com.vexo.studio.ui.StudioViewModel
+import com.vexo.studio.ui.components.StudioIconButton
+import com.vexo.studio.ui.components.StudioIcons
 import com.vexo.studio.ui.theme.LocalVexoPalette
 import com.vexo.studio.ui.theme.StudioText as Text
 import kotlinx.coroutines.Dispatchers
@@ -41,15 +44,20 @@ internal fun CreativePresetBrowser(vm:StudioViewModel){
     var categoryName by rememberSaveable{mutableStateOf(PresetCategory.ALL.name)}
     val category=PresetCategory.entries.firstOrNull{it.name==categoryName}?:PresetCategory.ALL
     var animated by remember{mutableStateOf(false)}
-    Text("CREATIVE PROJECT PRESETS · "+templates.size,style=MaterialTheme.typography.labelMedium,color=palette.accent)
-    TextButton(onClick={selected=null;animated=false;open=true}){Text("BROWSE VISUAL PRESET GALLERY")}
-    Text("Preview designs before applying. Current music and canvas ratio stay unchanged.",style=MaterialTheme.typography.bodySmall,color=palette.textSecondary)
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text("Preset gallery", Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
+        StudioIconButton(StudioIcons.Grid, "Browse preset gallery", {
+            selected = null
+            animated = false
+            open = true
+        }, tint = palette.accent)
+    }
     if(open){
         val filtered=remember(templates,query,category){templates.filter{PresetPreviewData.matches(it,query,category)}}
         LaunchedEffect(filtered,selected?.id){
             if(selected!=null&&filtered.none{it.id==selected?.id}){selected=null;animated=false}
         }
-        AlertDialog(onDismissRequest={open=false;animated=false;selected=null},title={Text("CREATIVE PRESETS · "+filtered.size)},text={
+        AlertDialog(onDismissRequest={open=false;animated=false;selected=null},title={Text("Presets · "+filtered.size)},text={
             Column(Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(6.dp)){
                 CompactStudioSearch(query,{query=it.take(80)},"Search name / shape / effect",Modifier.fillMaxWidth())
                 Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(4.dp)){
@@ -58,7 +66,11 @@ internal fun CreativePresetBrowser(vm:StudioViewModel){
                 selected?.let{tpl->
                     Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){
                         Text(tpl.name,modifier=Modifier.weight(1f),style=MaterialTheme.typography.labelMedium)
-                        TextButton(onClick={animated=!animated}){Text(if(animated)"STOP DEMO" else "ANIMATE")}
+                        StudioIconButton(
+                            if (animated) StudioIcons.Pause else StudioIcons.Play,
+                            if (animated) "Stop preset demo" else "Animate preset demo",
+                            { animated = !animated }
+                        )
                     }
                     if(animated)key(tpl.id){AnimatedPresetPreview(tpl,Modifier.fillMaxWidth().height(128.dp))}
                     Text("Demo signal · artwork placeholders",style=MaterialTheme.typography.labelSmall,color=palette.textSecondary)
@@ -71,7 +83,7 @@ internal fun CreativePresetBrowser(vm:StudioViewModel){
                                 Column(Modifier.weight(1f).border(if(selected?.id==tpl.id)2.dp else 1.dp,if(selected?.id==tpl.id)palette.accent else palette.border,palette.shape).clickable{selected=tpl;animated=false}.padding(5.dp)){
                                     ProjectPresetThumbnail(tpl,Modifier.fillMaxWidth().height(76.dp))
                                     Text(tpl.name,style=MaterialTheme.typography.labelMedium,maxLines=1)
-                                    Text("${tpl.compositions.sumOf{it.layers.size}} LAYERS",style=MaterialTheme.typography.labelSmall,color=palette.textSecondary)
+                                    Text("${tpl.compositions.sumOf{it.layers.size}} layers",style=MaterialTheme.typography.labelSmall,color=palette.textSecondary)
                                 }
                             }
                             if(row.size==1)Spacer(Modifier.weight(1f))

@@ -15,6 +15,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
@@ -25,6 +26,8 @@ import com.vexo.studio.playback.LibraryTrack
 import com.vexo.studio.playback.MediaLibrary
 import com.vexo.studio.playback.PlaylistStore
 import com.vexo.studio.ui.StudioViewModel
+import com.vexo.studio.ui.components.StudioIconButton
+import com.vexo.studio.ui.components.StudioIcons
 import com.vexo.studio.ui.components.StudioChipSelector
 import com.vexo.studio.ui.theme.LocalVexoPalette
 import com.vexo.studio.ui.theme.StudioText as Text
@@ -136,11 +139,11 @@ fun DeviceLibraryPanel(vm: StudioViewModel, onBack: () -> Unit) {
     val canPlay = granted && !loading && !scanFailed && !playlistOverview && shownTracks.isNotEmpty()
 
     Column(Modifier.fillMaxSize().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            TextButton(onClick = goBack) { Text("Back") }
-            if (canPlay) TextButton(onClick = { play(shownTracks) }) { Text("Play all") }
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            StudioIconButton(StudioIcons.Back, "Back", goBack)
+            Text("Device music", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+            if (canPlay) StudioIconButton(StudioIcons.Play, "Play all shown tracks", { play(shownTracks) }, tint = palette.accent)
         }
-        Text("Device music", color = palette.accent, style = MaterialTheme.typography.titleMedium)
         if (!granted) {
             Text("Allow audio access to browse local tracks. File import works without this permission.")
             Button(onClick = { launcher.launch(permission) }) { Text("Allow audio access") }
@@ -167,7 +170,7 @@ fun DeviceLibraryPanel(vm: StudioViewModel, onBack: () -> Unit) {
             onValueChange = { if (currentGroup == null) browseQuery = it else groupQuery = it },
             label = { Text(if (playlistOverview) "Search playlists" else "Search music") },
             trailingIcon = if (query.isNotEmpty()) {
-                { TextButton(onClick = { if (currentGroup == null) browseQuery = "" else groupQuery = "" }) { Text("Clear") } }
+                { StudioIconButton(StudioIcons.Close, "Clear search", { if (currentGroup == null) browseQuery = "" else groupQuery = "" }) }
             } else null,
             singleLine = true,
             modifier = Modifier.fillMaxWidth()
