@@ -80,6 +80,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -92,6 +93,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.media3.common.util.UnstableApi
 import com.vexo.studio.engine.gl.RenderSceneSnapshot
+import com.vexo.studio.engine.scene.BatchLayerAction
 import com.vexo.studio.engine.gl.VexoPreviewSurface
 import com.vexo.studio.model.AppSettings
 import com.vexo.studio.model.AspectRatioPreset
@@ -437,7 +439,10 @@ private fun LayersTab(
     var layerQuery by remember { mutableStateOf("") }
     var timeline by rememberSaveable(uiState.project.id){mutableStateOf(false)}
     var multi by rememberSaveable(uiState.project.id,uiState.selectedCompositionIndex){mutableStateOf(false)}
-    var selectedIds by remember(uiState.project.id,uiState.selectedCompositionIndex){mutableStateOf(setOf<String>())}
+    var selectedIds by rememberSaveable(
+        uiState.project.id, uiState.selectedCompositionIndex,
+        stateSaver = listSaver<Set<String>, String>(save = { it.toList() }, restore = { it.toSet() })
+    ) { mutableStateOf(emptySet<String>()) }
     var confirmBatchDelete by remember{mutableStateOf(false)}
     var batchGroup by remember{mutableStateOf(false)}
     var batchMove by remember{mutableStateOf(false)}
@@ -491,25 +496,11 @@ private fun LayersTab(
         Row(Modifier.fillMaxWidth().height(38.dp).horizontalScroll(rememberScrollState()),verticalAlignment=Alignment.CenterVertically){
             TextButton(onClick={timeline=false}){Text("LAYERS",color=if(!timeline)palette.accent else palette.textSecondary)}
             TextButton(onClick={timeline=true;multi=false;selectedIds=emptySet()}){Text("TIMELINE",color=if(timeline)palette.accent else palette.textSecondary)}
-            if(!timeline)TextButton(onClick={multi=!multi;selectedIds=emptySet()}){Text(if(multi)"DONE" else "MULTI SELECT")}
+            if (!timeline) TextButton(onClick = { multi = true; selectedIds = emptySet() }) { Text("Multi-select") }
         }
         if(timeline){
             LayerTimelinePanel(vm,uiState,activeComp)
             return@Column
-        }
-        if(multi){
-            val actions=com.vexo.studio.engine.scene.BatchLayerAction.entries
-            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),verticalAlignment=Alignment.CenterVertically){
-                TextButton(onClick={selectedIds=visibleLayers.map{it.common.id}.toSet()}){Text("ALL SHOWN")}
-                TextButton(onClick={selectedIds=emptySet()}){Text("CLEAR")}
-                Text("SELECTED "+validIds.size,style=MaterialTheme.typography.labelSmall,color=palette.accent)
-                TextButton(enabled=validIds.isNotEmpty(),onClick={batchGroup=true}){Text("GROUP")}
-                TextButton(enabled=validIds.isNotEmpty()&&uiState.project.compositions.size>1,onClick={batchMove=true}){Text("MOVE")}
-                TextButton(enabled=validIds.isNotEmpty(),onClick={batchPrecompose=true}){Text("PRECOMPOSE")}
-            }
-            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())){
-                actions.forEach{action->TextButton(enabled=validIds.isNotEmpty(),onClick={if(action==com.vexo.studio.engine.scene.BatchLayerAction.DELETE)confirmBatchDelete=true else vm.batchEditLayers(validIds,action)}){Text(action.label)}}
-            }
         }
         if(searchOpen)CompactStudioSearch(layerQuery,{layerQuery=it.take(80)},"Search layers",Modifier.fillMaxWidth().padding(horizontal=6.dp))
         var canvasOpen by remember{mutableStateOf(false)}
@@ -528,18 +519,17 @@ private fun LayersTab(
             verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             items(visibleLayers, key = { it.common.id }) { layer ->
-                val isSelected = if(multi)layer.common.id in validIds else layer.common.id == uiState.selectedLayerId
+                val isSelected = layer.common.id == uiState.selectedLayerId
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(palette.shape)
                         .background(if (isSelected) palette.glassElevated else palette.glassPanel,palette.shape)
                         .border(1.dp, if (isSelected) palette.accent else palette.border, palette.shape)
-                        .clickable { if(multi)selectedIds=if(layer.common.id in selectedIds)selectedIds-layer.common.id else selectedIds+layer.common.id else {vm.selectLayer(layer.common.id); vm.selectStudioTab(StudioTab.PROPERTIES)} }
+                        .clickable { vm.selectLayer(layer.common.id); vm.selectStudioTab(StudioTab.PROPERTIES) }
                         .padding(horizontal = 8.dp, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    if(multi) androidx.compose.material3.Checkbox(checked=isSelected,onCheckedChange={checked->selectedIds=if(checked)selectedIds+layer.common.id else selectedIds-layer.common.id})
                     IconButton(
                         onClick = {
                             vm.updateLayer(layer.common.id) {
@@ -601,6 +591,24 @@ private fun LayersTab(
         }
     }
 
+    if (multi) {
+        LayerSelectionScreen(
+            compositionName = activeComp.name,
+            layers = activeComp.layers,
+            initialQuery = layerQuery,
+            selectedIds = validIds,
+            onSelectionChange = { selectedIds = it },
+            canMove = uiState.project.compositions.size > 1,
+            onGroup = { batchGroup = true },
+            onMove = { batchMove = true },
+            onPrecompose = { batchPrecompose = true },
+            onAction = { action ->
+                if (action == BatchLayerAction.DELETE) confirmBatchDelete = true
+                else vm.batchEditLayers(validIds, action)
+            },
+            onClose = { multi = false; selectedIds = emptySet() }
+        )
+    }
     if(confirmBatchDelete)AlertDialog(onDismissRequest={confirmBatchDelete=false},title={Text("DELETE SELECTED LAYERS?")},text={Text("Locked layers are kept. Keyframes belonging to deleted layers will be removed.")},confirmButton={TextButton(onClick={vm.batchEditLayers(validIds,com.vexo.studio.engine.scene.BatchLayerAction.DELETE);selectedIds=emptySet();confirmBatchDelete=false}){Text("DELETE")}},dismissButton={TextButton(onClick={confirmBatchDelete=false}){Text("CANCEL")}})
     if(batchGroup||batchPrecompose){
         var name by remember(batchPrecompose){mutableStateOf("")}

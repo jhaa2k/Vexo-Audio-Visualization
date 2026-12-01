@@ -48,6 +48,8 @@ fun StudioIconButton(
 }
 
 object StudioIcons {
+    val Close = line("Close", "M6 6L18 18 M18 6L6 18")
+    val Search = line("Search", "M16.5 10A6.5 6.5 0 1 1 3.5 10A6.5 6.5 0 1 1 16.5 10Z M15 15L21 21")
     val Layers = line("Layers", "M12 3L22 8L12 13L2 8Z M2 12L12 17L22 12 M2 16L12 21L22 16")
     val Sliders = line("Sliders", "M5 3V9 M5 13V21 M2 9H8V13H2Z M12 3V14 M12 18V21 M9 14H15V18H9Z M19 3V6 M19 10V21 M16 6H22V10H16Z")
     val Image = line("Image", "M5 3H19Q21 3 21 5V19Q21 21 19 21H5Q3 21 3 19V5Q3 3 5 3Z M3 16L8 11L12 15L16 11L21 16 M16 7H16.1")
