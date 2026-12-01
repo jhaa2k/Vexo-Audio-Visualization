@@ -145,7 +145,12 @@ fun VexoTheme(
             onTertiary = palette.accentOn,
             tertiaryContainer = palette.panelElevated,
             onTertiaryContainer = palette.textPrimary,
-            surfaceTint = palette.accent,
+            surfaceTint = palette.panelElevated,
+            surfaceContainerLowest = palette.bg,
+            surfaceContainerLow = palette.panel,
+            surfaceContainer = palette.panelElevated,
+            surfaceContainerHigh = palette.panelElevated,
+            surfaceContainerHighest = palette.panelElevated,
             inverseSurface = palette.textPrimary,
             inverseOnSurface = palette.bg,
             inversePrimary = palette.bg,
@@ -175,7 +180,12 @@ fun VexoTheme(
             onTertiary = palette.accentOn,
             tertiaryContainer = palette.panelElevated,
             onTertiaryContainer = palette.textPrimary,
-            surfaceTint = palette.accent,
+            surfaceTint = palette.panelElevated,
+            surfaceContainerLowest = palette.bg,
+            surfaceContainerLow = palette.panel,
+            surfaceContainer = palette.panelElevated,
+            surfaceContainerHigh = palette.panelElevated,
+            surfaceContainerHighest = palette.panelElevated,
             inverseSurface = palette.textPrimary,
             inverseOnSurface = palette.bg,
             inversePrimary = palette.bg,
@@ -241,7 +251,10 @@ fun VexoTheme(
         lineHeight=if(style.lineHeight==TextUnit.Unspecified)style.lineHeight else style.lineHeight*.94f)
     val baseTypography=typography.copy(displayLarge=typography.displayLarge.copy(fontFamily=poppins),displayMedium=typography.displayMedium.copy(fontFamily=poppins),displaySmall=typography.displaySmall.copy(fontFamily=poppins),headlineLarge=typography.headlineLarge.copy(fontFamily=poppins),headlineMedium=typography.headlineMedium.copy(fontFamily=poppins),headlineSmall=typography.headlineSmall.copy(fontFamily=poppins),titleLarge=typography.titleLarge.copy(fontFamily=poppins),titleSmall=typography.titleSmall.copy(fontFamily=poppins),bodyLarge=typography.bodyLarge.copy(fontFamily=poppins),labelLarge=typography.labelLarge.copy(fontFamily=poppins))
     val allTypography=baseTypography.copy(displayLarge=compact(baseTypography.displayLarge),displayMedium=compact(baseTypography.displayMedium),displaySmall=compact(baseTypography.displaySmall),headlineLarge=compact(baseTypography.headlineLarge),headlineMedium=compact(baseTypography.headlineMedium),headlineSmall=compact(baseTypography.headlineSmall),titleLarge=compact(baseTypography.titleLarge),titleMedium=compact(baseTypography.titleMedium),titleSmall=compact(baseTypography.titleSmall),bodyLarge=compact(baseTypography.bodyLarge),bodyMedium=compact(baseTypography.bodyMedium),bodySmall=compact(baseTypography.bodySmall),labelLarge=compact(baseTypography.labelLarge),labelMedium=compact(baseTypography.labelMedium),labelSmall=compact(baseTypography.labelSmall))
-    CompositionLocalProvider(LocalVexoPalette provides palette) {
+    CompositionLocalProvider(
+        LocalVexoPalette provides palette,
+        LocalUppercaseInterfaceText provides settings.uppercaseInterfaceText
+    ) {
         MaterialTheme(
             colorScheme = colorScheme,
             shapes = sharpShapes,

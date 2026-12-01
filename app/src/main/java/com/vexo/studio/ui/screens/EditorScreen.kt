@@ -67,7 +67,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material.icons.outlined.Refresh
 import com.vexo.studio.ui.theme.StudioText as Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.Text as PanelText
+import com.vexo.studio.ui.theme.StudioText as PanelText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.key
 import androidx.compose.runtime.CompositionLocalProvider
@@ -455,6 +455,24 @@ private fun LayersTab(
     val validIds=selectedIds.intersect(activeComp.layers.map{it.common.id}.toSet())
     val visibleLayers=activeComp.layers.filter{layerQuery.isBlank()||it.common.name.contains(layerQuery,true)||it.common.groupName.contains(layerQuery,true)||it.type.label.contains(layerQuery,true)}
     Column(modifier = Modifier.fillMaxSize()) {
+        if (multi) {
+            LayerSelectionScreen(
+                layers = activeComp.layers,
+                initialQuery = layerQuery,
+                selectedIds = validIds,
+                onSelectionChange = { selectedIds = it },
+                canMove = uiState.project.compositions.size > 1,
+                onGroup = { batchGroup = true },
+                onMove = { batchMove = true },
+                onPrecompose = { batchPrecompose = true },
+                onAction = { action ->
+                    if (action == BatchLayerAction.DELETE) confirmBatchDelete = true
+                    else vm.batchEditLayers(validIds, action)
+                },
+                onClose = { multi = false; selectedIds = emptySet() }
+            )
+            return@Column
+        }
         var compositionMenu by remember { mutableStateOf(false) }
         var showDependencies by remember{mutableStateOf(false)}
         Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -641,24 +659,6 @@ private fun LayersTab(
         }
     }
 
-    if (multi) {
-        LayerSelectionScreen(
-            compositionName = activeComp.name,
-            layers = activeComp.layers,
-            initialQuery = layerQuery,
-            selectedIds = validIds,
-            onSelectionChange = { selectedIds = it },
-            canMove = uiState.project.compositions.size > 1,
-            onGroup = { batchGroup = true },
-            onMove = { batchMove = true },
-            onPrecompose = { batchPrecompose = true },
-            onAction = { action ->
-                if (action == BatchLayerAction.DELETE) confirmBatchDelete = true
-                else vm.batchEditLayers(validIds, action)
-            },
-            onClose = { multi = false; selectedIds = emptySet() }
-        )
-    }
     if(confirmBatchDelete)AlertDialog(onDismissRequest={confirmBatchDelete=false},title={Text("DELETE SELECTED LAYERS?")},text={Text("Locked layers are kept. Keyframes belonging to deleted layers will be removed.")},confirmButton={TextButton(onClick={vm.batchEditLayers(validIds,com.vexo.studio.engine.scene.BatchLayerAction.DELETE);selectedIds=emptySet();confirmBatchDelete=false}){Text("DELETE")}},dismissButton={TextButton(onClick={confirmBatchDelete=false}){Text("CANCEL")}})
     if(batchGroup||batchPrecompose){
         var name by remember(batchPrecompose){mutableStateOf("")}

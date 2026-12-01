@@ -900,7 +900,8 @@ data class AppSettings(
     val profileName: String = "",
     val profileGender: String = "",
     val profileBio: String = "",
-    val profilePhotoUri: String = ""
+    val profilePhotoUri: String = "",
+    val uppercaseInterfaceText: Boolean = false
 )
 
 @Serializable

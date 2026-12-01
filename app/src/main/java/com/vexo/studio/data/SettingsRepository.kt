@@ -38,6 +38,7 @@ class SettingsRepository(private val context: Context) {
         val PLAYER_RADIUS = floatPreferencesKey("player_radius")
         val CONTROLSCALE = floatPreferencesKey("controlScale")
         val UITEXTSCALE = floatPreferencesKey("uiTextScale")
+        val UPPERCASE_TEXT = booleanPreferencesKey("uppercaseInterfaceText")
         val PREVIEWFPS = intPreferencesKey("previewFps")
         val PREVIEWSHARE = floatPreferencesKey("previewShare")
         val PREVIEW_DEFAULT_UPDATED = booleanPreferencesKey("preview_default_43")
@@ -85,6 +86,7 @@ class SettingsRepository(private val context: Context) {
                 playerRadiusDp = prefs[Keys.PLAYER_RADIUS] ?: 16f,
                 controlScale = prefs[Keys.CONTROLSCALE] ?: 1f,
                 uiTextScale = prefs[Keys.UITEXTSCALE] ?: 1f,
+                uppercaseInterfaceText = prefs[Keys.UPPERCASE_TEXT] ?: false,
                 previewFps = prefs[Keys.PREVIEWFPS] ?: 30,
                 previewShare = previewShare(prefs[Keys.PREVIEWSHARE],prefs[Keys.PREVIEW_DEFAULT_UPDATED] == true),
                 portraitOverlay = prefs[Keys.PORTRAITOVERLAY] ?: false,
@@ -125,6 +127,7 @@ class SettingsRepository(private val context: Context) {
                 playerRadiusDp = prefs[Keys.PLAYER_RADIUS] ?: 16f,
                 controlScale = prefs[Keys.CONTROLSCALE] ?: 1f,
                 uiTextScale = prefs[Keys.UITEXTSCALE] ?: 1f,
+                uppercaseInterfaceText = prefs[Keys.UPPERCASE_TEXT] ?: false,
                 previewFps = prefs[Keys.PREVIEWFPS] ?: 30,
                 previewShare = previewShare(prefs[Keys.PREVIEWSHARE],prefs[Keys.PREVIEW_DEFAULT_UPDATED] == true),
                 portraitOverlay = prefs[Keys.PORTRAITOVERLAY] ?: false,
@@ -159,6 +162,7 @@ class SettingsRepository(private val context: Context) {
             prefs[Keys.PLAYER_RADIUS] = next.playerRadiusDp
             prefs[Keys.CONTROLSCALE] = next.controlScale
             prefs[Keys.UITEXTSCALE] = next.uiTextScale
+            prefs[Keys.UPPERCASE_TEXT] = next.uppercaseInterfaceText
             prefs[Keys.PREVIEWFPS] = next.previewFps
             prefs[Keys.PREVIEWSHARE] = next.previewShare
             prefs[Keys.PREVIEW_DEFAULT_UPDATED] = true

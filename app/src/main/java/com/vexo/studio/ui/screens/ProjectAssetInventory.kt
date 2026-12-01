@@ -3,7 +3,12 @@ package com.vexo.studio.ui.screens
 import android.net.Uri
 import android.provider.OpenableColumns
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextOverflow
+import com.vexo.studio.ui.components.StudioIconButton
+import com.vexo.studio.ui.components.StudioIcons
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -77,29 +82,102 @@ internal fun ProjectAssetInventory(vm:StudioViewModel,uiState:StudioUiState){
     CompactStudioSearch(query,{query=it.take(80)},"Find project media",Modifier.fillMaxWidth())
     val missing=statuses.values.count{!it.readable}
     if(missing>0)Text("$missing unavailable media file(s). Open the affected layer to replace its source.",color=palette.danger,style=MaterialTheme.typography.bodySmall)
-    for(asset in assets.filter{a->query.isBlank()||(statuses[a.uri]?.name?:a.uri).contains(query,true)||a.uses.any{it.label.contains(query,true)||it.role.contains(query,true)}}){
-        val status=statuses[asset.uri]
-        Column(Modifier.fillMaxWidth().background(palette.panel,palette.shape).border(1.dp,palette.border,palette.shape).padding(8.dp),verticalArrangement=Arrangement.spacedBy(3.dp)){
-            Text(status?.name?:Uri.parse(asset.uri).lastPathSegment.orEmpty(),style=MaterialTheme.typography.bodySmall,color=palette.textPrimary,maxLines=2)
-            val availability=when(status?.readable){true->"AVAILABLE";false->"MISSING / NO ACCESS";null->"CHECKING"}
-            Text(availability+" · "+asset.uses.size+" USE(S)"+(status?.size?.let{" · "+android.text.format.Formatter.formatShortFileSize(context,it)}?:""),style=MaterialTheme.typography.labelSmall,color=if(status?.readable==false)palette.danger else palette.textSecondary)
-            if(asset.uses.count{it.layerId!=null}>1){
-                TextButton(onClick={shared=uiState.project.id to asset.uri;pending=null;picker.launch(arrayOf("image/*","video/*","font/*","application/octet-stream"))}){Text("REPLACE COMPATIBLE LINKS")}
-                Text("Locked layers and incompatible media roles are kept.",style=MaterialTheme.typography.labelSmall,color=palette.textSecondary)
+    val visible = assets.filter { asset ->
+        query.isBlank() || (statuses[asset.uri]?.name ?: asset.uri).contains(query, true) ||
+            asset.uses.any { it.label.contains(query, true) || it.role.contains(query, true) }
+    }
+    if (visible.isEmpty()) {
+        Text("No matching media", style = MaterialTheme.typography.bodySmall, color = palette.textSecondary)
+    }
+    val editableLayers = remember(uiState.project.compositions) {
+        uiState.project.compositions.flatMap { it.layers }.filterNot { it.common.locked }.map { it.common.id }.toSet()
+    }
+    for (asset in visible) {
+        val status = statuses[asset.uri]
+        val name = status?.name ?: Uri.parse(asset.uri).lastPathSegment.orEmpty()
+        val availability = when (status?.readable) {
+            true -> "Available"
+            false -> "Unavailable"
+            null -> "Checking"
+        }
+        val usageCount = asset.uses.size
+        val metadata = listOfNotNull(
+            availability,
+            if (usageCount == 1) "1 link" else "$usageCount links",
+            status?.size?.let { android.text.format.Formatter.formatShortFileSize(context, it) }
+        ).joinToString(" · ")
+        Column(
+            Modifier.fillMaxWidth().clip(palette.shape).background(palette.panel)
+                .padding(horizontal = 10.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Icon(StudioIcons.Folder, null, tint = palette.textSecondary, modifier = Modifier.size(20.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(name.ifBlank { "Linked media" }, style = MaterialTheme.typography.titleSmall,
+                        color = palette.textPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(metadata, style = MaterialTheme.typography.labelSmall,
+                        color = if (status?.readable == false) palette.danger else palette.textSecondary,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                if (asset.uses.count { it.layerId != null } > 1) {
+                    StudioIconButton(StudioIcons.Import, "Replace compatible links", {
+                        shared = uiState.project.id to asset.uri
+                        pending = null
+                        picker.launch(arrayOf("image/*", "video/*", "font/*", "application/octet-stream"))
+                    })
+                }
             }
-            for(use in asset.uses){
-                if(use.layerId!=null&&use.compositionIndex!=null){
-                    val target=Target(uiState.project.id,use.layerId,use.role,asset.uri)
-                    val unlocked=uiState.project.compositions.flatMap{it.layers}.any{it.common.id==use.layerId&&!it.common.locked}
-                    TextButton(onClick={vm.selectComposition(use.compositionIndex);vm.selectLayer(use.layerId);vm.selectStudioTab(StudioTab.PROPERTIES)},modifier=Modifier.fillMaxWidth()){
-                        Text(use.label+" / "+use.role,modifier=Modifier.weight(1f),maxLines=2)
-                        Text("OPEN",color=palette.accent)
+            HorizontalDivider(color = palette.border)
+            for (use in asset.uses) {
+                val layer = use.layerId
+                val composition = use.compositionIndex
+                if (layer != null && composition != null) {
+                    val target = Target(uiState.project.id, layer, use.role, asset.uri)
+                    val unlocked = layer in editableLayers
+                    var actionsOpen by remember(asset.uri, layer, use.role) { mutableStateOf(false) }
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Column(
+                            Modifier.weight(1f).heightIn(min = 48.dp).clip(palette.buttonShape)
+                                .clickable(role = Role.Button, onClickLabel = "Open layer") {
+                                    vm.selectComposition(composition)
+                                    vm.selectLayer(layer)
+                                    vm.selectStudioTab(StudioTab.PROPERTIES)
+                                }.padding(horizontal = 6.dp, vertical = 6.dp),
+                            verticalArrangement = Arrangement.Center
+                        ) {
+                            Text(use.label, style = MaterialTheme.typography.bodyMedium,
+                                maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(use.role, style = MaterialTheme.typography.labelSmall, color = palette.textSecondary)
+                        }
+                        Box {
+                            StudioIconButton(StudioIcons.More, "Actions for ${use.label}", { actionsOpen = true })
+                            DropdownMenu(expanded = actionsOpen, onDismissRequest = { actionsOpen = false }) {
+                                DropdownMenuItem(
+                                    text = { Text("Replace link") }, enabled = unlocked,
+                                    onClick = {
+                                        actionsOpen = false
+                                        pending = target
+                                        picker.launch(when (use.role) {
+                                            "Font" -> arrayOf("*/*")
+                                            "Image", "Video" -> arrayOf("image/*", "video/*")
+                                            else -> arrayOf("image/*")
+                                        })
+                                    }
+                                )
+                                DropdownMenuItem(
+                                    text = { Text("Remove link", color = if (unlocked) palette.danger else palette.textSecondary) },
+                                    enabled = unlocked, onClick = { actionsOpen = false; remove = target }
+                                )
+                            }
+                        }
                     }
-                    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.End){
-                        TextButton(enabled=unlocked,onClick={pending=target;picker.launch(when(use.role){"Font"->arrayOf("*/*");"Image","Video"->arrayOf("image/*","video/*");else->arrayOf("image/*")})}){Text("REPLACE")}
-                        TextButton(enabled=unlocked,onClick={remove=target}){Text("REMOVE",color=palette.danger)}
+                } else {
+                    TextButton(onClick = { vm.navigateTo(com.vexo.studio.model.NavDestination.AUDIO) }) {
+                        Text("Manage audio queue")
                     }
-                }else TextButton(onClick={vm.navigateTo(com.vexo.studio.model.NavDestination.AUDIO)}){Text("MANAGE AUDIO QUEUE")}
+                }
             }
         }
     }
