@@ -3,7 +3,9 @@ package com.vexo.studio.playback
 import android.content.ContentUris
 import android.content.Context
 import android.provider.MediaStore
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 
 data class LibraryTrack(val id: Long,val uri: String,val title: String,val artist: String,
@@ -18,27 +20,36 @@ class MediaLibrary(private val context: Context) {
             MediaStore.Audio.Media.DATA,MediaStore.Audio.Media.DURATION)
         val out=ArrayList<LibraryTrack>()
         val genres=HashMap<Long,String>()
-        runCatching {
+        try {
             val genreUri=MediaStore.Audio.Genres.EXTERNAL_CONTENT_URI
             context.contentResolver.query(genreUri,arrayOf("_id","name"),null,null,null)?.use { g ->
                 while(g.moveToNext()) {
+                    ensureActive()
                     val name=g.getString(1).orEmpty()
                     val members=MediaStore.Audio.Genres.Members.getContentUri("external",g.getLong(0))
                     context.contentResolver.query(members,arrayOf("audio_id"),null,null,null)?.use { c ->
-                        while(c.moveToNext()) genres[c.getLong(0)]=name
+                        while(c.moveToNext()) {
+                            ensureActive()
+                            genres[c.getLong(0)]=name
+                        }
                     }
                 }
             }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            // Genre metadata is optional on device media providers.
         }
         context.contentResolver.query(table,cols,
             MediaStore.Audio.Media.IS_MUSIC+" != 0",null,MediaStore.Audio.Media.TITLE+" ASC")?.use { c ->
             while(c.moveToNext()) {
+                ensureActive()
                 val id=c.getLong(0)
                 out.add(LibraryTrack(id,ContentUris.withAppendedId(table,id).toString(),
                     c.getString(1).orEmpty(),c.getString(2).orEmpty(),c.getString(3).orEmpty(),
                     c.getString(4).orEmpty().substringBeforeLast('/',"Unknown Folder"),c.getLong(5),genres[id]?:"Unknown"))
             }
-        }
+        } ?: error("MediaStore did not return an audio cursor")
         out
     }
 }
