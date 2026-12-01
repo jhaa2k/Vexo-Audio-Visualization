@@ -744,26 +744,32 @@ class VexoGlRenderer(
     }
 
     private fun drawConnectedSpectrum(cfg: LayerConfig.Bars, bars: FloatArray, opacity: Float, w: Int, h: Int) {
-        val closed = cfg.shapePath == BarsShapePath.CIRCLE || cfg.shapePath == BarsShapePath.SIDED_POLYGON
+        val radial = cfg.shapePath == BarsShapePath.CIRCLE || cfg.shapePath == BarsShapePath.SIDED_POLYGON
+        val closed = radial && cfg.pathGap <= 0f
         val count = bars.size
         val minDim = minOf(w, h).toFloat()
-        val segments = if (closed && cfg.pathGap <= 0f) count else count - 1
-        val copies=if(cfg.mirror)2 else 1
-        val needed = segments * copies * 12
-        if (vertexScratch.size < needed || colorScratch.size < segments * copies * 24) {
-            vertexScratch = FloatArray(needed)
-            colorScratch = FloatArray(segments * copies * 24)
-            vertexBuf = allocFloatBuffer(vertexScratch.size)
-            colorBuf = allocFloatBuffer(colorScratch.size)
-        }
-        fun point(i: Int,side:Float): Pair<Float, Float> {
+        val segments = if (closed) count else count - 1
+        val round = cfg.shapePath == BarsShapePath.CIRCLE
+        val divisions = if (round) {
+            val radius = (cfg.circleRadius + kotlin.math.abs(cfg.maxHeightScale) * .42f) * minDim
+            (SpectrumGeometry.quarterSegments(radius) * 4 + count - 1) / count
+        } else 1
+        val copies = if (cfg.mirror) 2 else 1
+        ensureColorCapacity(segments * divisions * copies * 6)
+        val angleStart = Math.toRadians(cfg.pathAngleDeg.toDouble()).toFloat()
+        val angleStep = com.vexo.studio.engine.scene.LegacySpectrumMath.arcStep(count, cfg.pathGap)
+        fun amplitude(i: Int, side: Float): Float {
             val idx = if (cfg.flipInput) count - 1 - i else i
             val gain = cfg.heightScale * cfg.barHeightMultiplier
-            val raw = com.vexo.studio.engine.scene.LegacySpectrumMath.signedAmplitude(bars[idx],gain,cfg.minHeightScale,cfg.maxHeightScale)
-            val amp = raw * minDim * 0.42f *side*(if(cfg.alternatingDirection && i%2==1)-1f else 1f)*(if(cfg.mirror).5f else 1f)
-            val t = i.toFloat() / (if (closed) count else count - 1)
-            if (!closed) return if (cfg.shapePath == BarsShapePath.VERTICAL_LINE) (w * 0.5f + amp) to (h * (0.07f + t * 0.86f)) else (w * (0.07f + t * 0.86f)) to (h * 0.5f - amp)
-            val angle = Math.toRadians(cfg.pathAngleDeg.toDouble()).toFloat() + i*com.vexo.studio.engine.scene.LegacySpectrumMath.arcStep(count,cfg.pathGap)
+            val raw = com.vexo.studio.engine.scene.LegacySpectrumMath.signedAmplitude(bars[idx], gain, cfg.minHeightScale, cfg.maxHeightScale)
+            val direction = if (cfg.alternatingDirection && i % 2 == 1) -1f else 1f
+            return raw * minDim * .42f * side * direction * (if (cfg.mirror) .5f else 1f)
+        }
+        fun point(i: Int,side:Float): Pair<Float, Float> {
+            val amp = amplitude(i, side)
+            val t = i.toFloat() / (count - 1)
+            if (!radial) return if (cfg.shapePath == BarsShapePath.VERTICAL_LINE) (w * 0.5f + amp) to (h * (0.07f + t * 0.86f)) else (w * (0.07f + t * 0.86f)) to (h * 0.5f - amp)
+            val angle = angleStart + i * angleStep
             val base = if (cfg.shapePath == BarsShapePath.SIDED_POLYGON) {
                 val sector = 2f * PI.toFloat() / cfg.polygonSides.coerceIn(3, 24)
                 val local = ((angle % sector) + sector) % sector - sector * 0.5f
@@ -784,6 +790,61 @@ class VexoGlRenderer(
             }
             val slot=if(cfg.barWidthAffectedByShape==true)spacing else minDim/count
             return (fixed?:slot*cfg.barWidth).coerceIn(1f,32f)*.5f
+        }
+        if (round) {
+            val total = segments * divisions
+            fun edge(k: Int, amplitudes: FloatArray): FloatArray {
+                val slot = k / divisions
+                val next = (slot + 1) % count
+                val t = (k % divisions).toFloat() / divisions
+                val theta = angleStart + k * angleStep / divisions
+                val nx = cos(theta)
+                val ny = sin(theta)
+                val radius = cfg.circleRadius * minDim + amplitudes[slot] + (amplitudes[next] - amplitudes[slot]) * t
+                val half = halfWidth(slot)
+                val inner = (radius - half).coerceAtLeast(0f)
+                val outer = (radius + half).coerceAtLeast(0f)
+                return floatArrayOf(w * .5f + nx * inner, h * .5f + ny * inner,
+                    w * .5f + nx * outer, h * .5f + ny * outer)
+            }
+            fun color(k: Int): Int {
+                val phase = k.toFloat() / total + cfg.colorBlendOffset
+                val blend = if (closed) {
+                    val wrapped = phase - kotlin.math.floor(phase)
+                    1f - kotlin.math.abs(2f * wrapped - 1f)
+                } else phase.coerceIn(0f, 1f)
+                return MeasureEvaluator.blendArgb(cfg.colorFromArgb, cfg.colorToArgb, blend)
+            }
+            fun emit(edge: FloatArray, offset: Int, color: Int) {
+                vertexScratch[vi++] = edge[offset]
+                vertexScratch[vi++] = edge[offset + 1]
+                colorScratch[ci++] = ((color ushr 16) and 255) / 255f
+                colorScratch[ci++] = ((color ushr 8) and 255) / 255f
+                colorScratch[ci++] = (color and 255) / 255f
+                colorScratch[ci++] = ((color ushr 24) and 255) / 255f
+            }
+            for (copy in 0 until copies) {
+                val side = if (copy == 0) 1f else -1f
+                val amplitudes = FloatArray(count) { amplitude(it, side) }
+                val first = edge(0, amplitudes)
+                var current = first
+                var currentColor = color(0)
+                for (k in 0 until total) {
+                    val closes = closed && k + 1 == total
+                    val next = if (closes) first else edge(k + 1, amplitudes)
+                    val nextColor = color(if (closes) 0 else k + 1)
+                    emit(current, 0, currentColor)
+                    emit(current, 2, currentColor)
+                    emit(next, 0, nextColor)
+                    emit(next, 0, nextColor)
+                    emit(current, 2, currentColor)
+                    emit(next, 2, nextColor)
+                    current = next
+                    currentColor = nextColor
+                }
+            }
+            drawColorVertices(vi / 2, opacity)
+            return
         }
         for(copy in 0 until copies) for (i in 0 until segments) {
             val half=halfWidth(i)

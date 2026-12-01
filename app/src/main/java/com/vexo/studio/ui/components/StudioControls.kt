@@ -8,6 +8,7 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -363,44 +364,52 @@ private fun StudioColorWheelDialog(label:String,argb:Int,onApply:(Int)->Unit,onC
     val parsed=raw.toLongOrNull(16)?.takeIf{raw.length==6||raw.length==8}?.let{if(raw.length==6)(it or 0xFF000000L).toInt()else it.toInt()}
     val presets=listOf(0xFFFFFFFF.toInt(),0xFFC5F84A.toInt(),0xFF38BDF8.toInt(),0xFFF59E0B.toInt(),0xFFEF4444.toInt(),0xFFA855F7.toInt(),0xFF10B981.toInt(),0xFF000000.toInt(),0)
     val choose by rememberUpdatedState<(Offset,Float,Float)->Unit>({position,w,h->
-        val dx=position.x-w*.5f;val dy=position.y-h*.5f;val radius=minOf(w,h)*.5f
+        val dx=position.x-w*.5f;val dy=position.y-h*.5f;val radius=minOf(w,h)*.43f
         hue=((atan2(dy,dx)*180f/PI.toFloat())+360f)%360f
         saturation=(sqrt(dx*dx+dy*dy)/radius.coerceAtLeast(1f)).coerceIn(0f,1f)
         sync()
     })
     AlertDialog(onDismissRequest=onCancel,title={Text(label)},text={
-        Column(Modifier.fillMaxWidth().heightIn(max=490.dp).verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp),horizontalAlignment=Alignment.CenterHorizontally){
-            val rainbow=listOf(Color.Red,Color.Yellow,Color.Green,Color.Cyan,Color.Blue,Color.Magenta,Color.Red)
-            Canvas(Modifier.size(216.dp).pointerInput(Unit){detectTapGestures{choose(it,size.width.toFloat(),size.height.toFloat())}}.pointerInput(Unit){
-                detectDragGestures(onDragStart={choose(it,size.width.toFloat(),size.height.toFloat())}){change,_->choose(change.position,size.width.toFloat(),size.height.toFloat());change.consume()}
-            }){
-                val radius=size.minDimension*.5f
-                drawCircle(Brush.sweepGradient(rainbow,center),radius,center)
-                drawCircle(Brush.radialGradient(listOf(Color.White,Color.Transparent),center,radius),radius,center)
-                if(value<1f)drawCircle(Color.Black.copy(alpha=1f-value),radius,center)
-                val radians=hue*PI.toFloat()/180f
-                val mark=center+Offset(cos(radians),sin(radians))*radius*saturation
-                drawCircle(Color.Black,8.dp.toPx(),mark,style=Stroke(3.dp.toPx()))
-                drawCircle(Color.White,8.dp.toPx(),mark,style=Stroke(1.5.dp.toPx()))
-            }
-            StudioSlider("Hue",hue,0f,359.9f,0f,"°",1f,onValueChange={hue=it;sync()})
-            StudioSlider("Saturation",saturation,0f,1f,1f,"",.01f,onValueChange={saturation=it;sync()})
-            StudioSlider("Brightness",value,0f,1f,1f,"",.01f,onValueChange={value=it;sync()})
-            StudioSlider("Opacity",alpha,0f,1f,1f,"",.01f,onValueChange={alpha=it;sync()})
-            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp),verticalAlignment=Alignment.CenterVertically){
-                Column(Modifier.weight(1f)){Text("Original",style=MaterialTheme.typography.labelSmall);ColorSwatch(argb,Modifier.fillMaxWidth().height(32.dp))}
-                Column(Modifier.weight(1f)){Text("New",style=MaterialTheme.typography.labelSmall);ColorSwatch(draft,Modifier.fillMaxWidth().height(32.dp))}
-            }
-            OutlinedTextField(hex,{input->
-                hex=input.take(9)
-                val clean=hex.trim().removePrefix("#")
-                clean.toLongOrNull(16)?.takeIf{clean.length==6||clean.length==8}?.let{num->
-                    val col=if(clean.length==6)(num or 0xFF000000L).toInt()else num.toInt()
-                    val hsv=FloatArray(3);android.graphics.Color.colorToHSV(col,hsv);hue=hsv[0];saturation=hsv[1];value=hsv[2];alpha=((col ushr 24)and 255)/255f
+        BoxWithConstraints(Modifier.fillMaxWidth().heightIn(max = 490.dp)) {
+            val wheelSize = minOf(176.dp, maxWidth, maxHeight * .35f)
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                val rainbow=listOf(Color.Red,Color.Yellow,Color.Green,Color.Cyan,Color.Blue,Color.Magenta,Color.Red)
+                Canvas(Modifier.size(wheelSize).pointerInput(Unit){detectTapGestures{choose(it,size.width.toFloat(),size.height.toFloat())}}.pointerInput(Unit){
+                    detectDragGestures(onDragStart={choose(it,size.width.toFloat(),size.height.toFloat())}){change,_->choose(change.position,size.width.toFloat(),size.height.toFloat());change.consume()}
+                }){
+                    val radius=size.minDimension*.43f
+                    drawCircle(Brush.sweepGradient(rainbow,center),radius,center)
+                    drawCircle(Brush.radialGradient(listOf(Color.White,Color.Transparent),center,radius),radius,center)
+                    if(value<1f)drawCircle(Color.Black.copy(alpha=1f-value),radius,center)
+                    val radians=hue*PI.toFloat()/180f
+                    val mark=center+Offset(cos(radians),sin(radians))*radius*saturation
+                    drawCircle(Color.Black,8.dp.toPx(),mark,style=Stroke(3.dp.toPx()))
+                    drawCircle(Color.White,8.dp.toPx(),mark,style=Stroke(1.5.dp.toPx()))
                 }
-            },label={Text("HEX · RRGGBB / AARRGGBB")},singleLine=true,isError=parsed==null,modifier=Modifier.fillMaxWidth())
-            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(5.dp)){
-                presets.forEach{col->ColorSwatch(col,Modifier.size(29.dp).clickable{select(col)})}
+                Column(
+                    Modifier.fillMaxWidth().weight(1f, fill = false).verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    StudioSlider("Hue",hue,0f,359.9f,0f,"°",1f,onValueChange={hue=it;sync()})
+                    StudioSlider("Saturation",saturation,0f,1f,1f,"",.01f,onValueChange={saturation=it;sync()})
+                    StudioSlider("Brightness",value,0f,1f,1f,"",.01f,onValueChange={value=it;sync()})
+                    StudioSlider("Opacity",alpha,0f,1f,1f,"",.01f,onValueChange={alpha=it;sync()})
+                    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp),verticalAlignment=Alignment.CenterVertically){
+                        Column(Modifier.weight(1f)){Text("Original",style=MaterialTheme.typography.labelSmall);ColorSwatch(argb,Modifier.fillMaxWidth().height(32.dp))}
+                        Column(Modifier.weight(1f)){Text("New",style=MaterialTheme.typography.labelSmall);ColorSwatch(draft,Modifier.fillMaxWidth().height(32.dp))}
+                    }
+                    OutlinedTextField(hex,{input->
+                        hex=input.take(9)
+                        val clean=hex.trim().removePrefix("#")
+                        clean.toLongOrNull(16)?.takeIf{clean.length==6||clean.length==8}?.let{num->
+                            val col=if(clean.length==6)(num or 0xFF000000L).toInt()else num.toInt()
+                            val hsv=FloatArray(3);android.graphics.Color.colorToHSV(col,hsv);hue=hsv[0];saturation=hsv[1];value=hsv[2];alpha=((col ushr 24)and 255)/255f
+                        }
+                    },label={Text("HEX · RRGGBB / AARRGGBB")},singleLine=true,isError=parsed==null,modifier=Modifier.fillMaxWidth())
+                    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(5.dp)){
+                        presets.forEach{col->ColorSwatch(col,Modifier.size(29.dp).clickable{select(col)})}
+                    }
+                }
             }
         }
     },confirmButton={TextButton(enabled=parsed!=null,onClick={parsed?.let(onApply)}){Text("APPLY")}},dismissButton={TextButton(onClick=onCancel){Text("CANCEL")}})
