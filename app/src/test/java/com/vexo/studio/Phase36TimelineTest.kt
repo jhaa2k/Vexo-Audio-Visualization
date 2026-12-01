@@ -18,6 +18,17 @@ class Phase36TimelineTest{
         assertEquals(1042L,next.startMs)
         assertEquals(2000L,next.endMs-next.startMs)
     }
+    @Test fun openLayerCanMoveLaterAndStillFollowProjectEnd() {
+        val timing = LayerTiming(startMs = 1000, fadeInMs = 250)
+        val moved = TimelineEditing.editSnapped(timing, 540, 5000, TimelineDragMode.MOVE, 24)
+        assertEquals(1542L, moved.startMs)
+        assertEquals(0L, moved.endMs)
+        assertEquals(250L, moved.fadeInMs)
+        assertEquals(4900L, TimelineEditing.edit(timing, 9000, 5000, TimelineDragMode.MOVE).startMs)
+        assertEquals(4500L, TimelineEditing.edit(timing, -500, 5000, TimelineDragMode.TRIM_END).endMs)
+        assertEquals(timing, TimelineEditing.edit(timing, 100, 5000, TimelineDragMode.TRIM_END))
+    }
+
     @Test fun missingSourcesOnlyIncludeReachableVisibleLayers(){
         fun blur(name:String,target:Int,visible:Boolean=true)=LayerNode(LayerType.BLUR_EFFECT,LayerCommon(name=name,visible=visible),LayerConfig.BlurEffect(sourceCompositionIndex=target))
         val p=VexoProject(compositions=listOf(

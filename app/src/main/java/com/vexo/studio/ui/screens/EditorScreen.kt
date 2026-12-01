@@ -7,9 +7,6 @@ import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.zIndex
-import androidx.compose.ui.semantics.ProgressBarRangeInfo
-import androidx.compose.ui.semantics.progressBarRangeInfo
-import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.geometry.Offset
@@ -20,7 +17,6 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.ui.semantics.Role
@@ -43,27 +39,18 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Layers
-import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material.icons.outlined.Image
-import androidx.compose.material.icons.outlined.Dashboard
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.ArrowUpward
-import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.CropFree
 import androidx.compose.material.icons.outlined.Delete
-import androidx.compose.material.icons.outlined.Edit
-import androidx.compose.material.icons.outlined.FolderOpen
 import androidx.compose.material.icons.outlined.Fullscreen
 import androidx.compose.material.icons.outlined.FullscreenExit
 import androidx.compose.material.icons.outlined.GridOn
 import androidx.compose.material.icons.outlined.Lock
-import androidx.compose.material.icons.outlined.LockOpen
 import androidx.compose.material.icons.filled.Pause
-import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.outlined.Redo
-import androidx.compose.material.icons.filled.SkipNext
-import androidx.compose.material.icons.filled.SkipPrevious
 import androidx.compose.material.icons.outlined.Undo
 import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material.icons.outlined.VisibilityOff
@@ -78,8 +65,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material.icons.outlined.Refresh
-import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
 import com.vexo.studio.ui.theme.StudioText as Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -110,7 +95,6 @@ import com.vexo.studio.engine.gl.RenderSceneSnapshot
 import com.vexo.studio.engine.gl.VexoPreviewSurface
 import com.vexo.studio.model.AppSettings
 import com.vexo.studio.model.AspectRatioPreset
-import com.vexo.studio.model.AudioProviderConfig
 import com.vexo.studio.model.BarsSegmentType
 import com.vexo.studio.model.BarsShapePath
 import com.vexo.studio.model.BlendMode
@@ -129,12 +113,13 @@ import com.vexo.studio.model.ShapeKind
 import com.vexo.studio.model.SpawnAreaType
 import com.vexo.studio.model.StudioTab
 import com.vexo.studio.model.VexoProject
-import com.vexo.studio.model.VexoTemplates
 import com.vexo.studio.model.WindowType
 import com.vexo.studio.playback.PlaybackUiState
 import com.vexo.studio.ui.StudioUiState
 import com.vexo.studio.ui.StudioViewModel
-import com.vexo.studio.ui.components.drawStudioTrack
+import com.vexo.studio.ui.components.CompactStudioSlider
+import com.vexo.studio.ui.components.StudioIconButton
+import com.vexo.studio.ui.components.StudioIcons
 import com.vexo.studio.ui.components.RegisteredSlider
 import com.vexo.studio.ui.components.StudioChipSelector
 import com.vexo.studio.ui.components.StudioColorPickerRow
@@ -382,22 +367,26 @@ fun CompactTransportBar(
                 Text(if(playback.importTotal>0)"Importing ${playback.importCompleted}/${playback.importTotal}" else if(playback.queue.isEmpty())"Import music" else playback.trackMeta.title,style=MaterialTheme.typography.bodySmall,fontWeight=FontWeight.SemiBold,color=palette.textPrimary,maxLines=1,overflow=TextOverflow.Ellipsis)
                 if(!compact)Text(if(playback.queue.isEmpty())"Select audio" else playback.trackMeta.artist,style=MaterialTheme.typography.labelSmall,color=palette.textSecondary,maxLines=1,overflow=TextOverflow.Ellipsis)
             }
-            IconButton(onClick=onPickAudio,modifier=Modifier.size(36.dp)){Icon(Icons.Outlined.FolderOpen,"Import audio",tint=palette.accent,modifier=Modifier.size(18.dp))}
-            IconButton(onClick=onPrev,enabled=playback.queue.isNotEmpty(),modifier=Modifier.size(36.dp)){Icon(Icons.Default.SkipPrevious,"Previous",tint=palette.textPrimary,modifier=Modifier.size(20.dp))}
-            IconButton(onClick=onTogglePlay,enabled=playback.queue.isNotEmpty(),modifier=Modifier.size(44.dp).clip(palette.buttonShape).background(if(playback.queue.isNotEmpty())palette.accent else palette.border,palette.buttonShape)){Icon(if(playback.isPlaying)Icons.Default.Pause else Icons.Default.PlayArrow,if(playback.isPlaying)"Pause" else "Play",tint=palette.accentOn,modifier=Modifier.size(23.dp))}
-            IconButton(onClick=onNext,enabled=playback.queue.isNotEmpty(),modifier=Modifier.size(36.dp)){Icon(Icons.Default.SkipNext,"Next",tint=palette.textPrimary,modifier=Modifier.size(20.dp))}
+            val hasTracks = playback.queue.isNotEmpty()
+            StudioIconButton(StudioIcons.Import, "Import audio", onPickAudio, tint = palette.accent)
+            StudioIconButton(StudioIcons.Previous, "Previous track", onPrev, enabled = hasTracks)
+            StudioIconButton(if (playback.isPlaying) StudioIcons.Pause else StudioIcons.Play,
+                if (playback.isPlaying) "Pause" else "Play", onTogglePlay, enabled = hasTracks, tint = palette.accent)
+            StudioIconButton(StudioIcons.Next, "Next track", onNext, enabled = hasTracks)
         }
         Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){
             Text(formatDuration(pos.toLong()),style=MaterialTheme.typography.labelSmall,color=palette.accent)
-            Canvas(Modifier.weight(1f).height(if(compact)22.dp else 28.dp).semantics{
-                progressBarRangeInfo=ProgressBarRangeInfo(pos,0f..maxDur)
-                if(enabled)setProgress{v->seek(v.coerceIn(0f,maxDur).toLong());true}
-            }.pointerInput(enabled,maxDur){
-                if(enabled)detectTapGestures{point->val p=((point.x-9.dp.toPx())/(size.width-18.dp.toPx()).coerceAtLeast(1f)).coerceIn(0f,1f)*maxDur;seek(p.toLong())}
-            }.pointerInput(enabled,maxDur){
-                if(enabled)detectHorizontalDragGestures(onDragStart={point->scrub=((point.x-9.dp.toPx())/(size.width-18.dp.toPx()).coerceAtLeast(1f)).coerceIn(0f,1f)*maxDur},onDragEnd={scrub?.let{seek(it.toLong())};scrub=null},onDragCancel={scrub=null}){change,_->change.consume();scrub=((change.position.x-9.dp.toPx())/(size.width-18.dp.toPx()).coerceAtLeast(1f)).coerceIn(0f,1f)*maxDur}
-            }){
-                drawStudioTrack(palette,pos/maxDur,enabled)
+            key(playback.queue.getOrNull(playback.currentIndex)?.id) {
+                CompactStudioSlider(
+                    label = "Playback position",
+                    value = pos,
+                    onChange = { scrub = it },
+                    modifier = Modifier.weight(1f).height(if (compact) 28.dp else 32.dp),
+                    max = maxDur,
+                    enabled = enabled,
+                    onCommit = { scrub?.let { seek(it.toLong()) }; scrub = null },
+                    onCancel = { scrub = null }
+                )
             }
             Text(formatDuration(playback.durationMs),style=MaterialTheme.typography.labelSmall,color=palette.textSecondary)
         }
@@ -1479,12 +1468,52 @@ private fun PropertiesTab(
                     }, onCommit = ::endDrag)
                 }
                 ExpandableSectionHeader("Particle shapes & rotation",expandedSections["particle_shapes"]==true,{toggleAccordion(expandedSections,"particle_shapes")}){
-                    StudioChipSelector("Particle Shape",com.vexo.studio.model.ParticleShape.entries,cfg.particleShape,{it.label}){v->vm.updateLayer(layer.common.id){it.copy(config=(it.config as LayerConfig.Particles).copy(particleShape=v))}}
-                    Text("Random Mix assigns a stable shape to each particle. Texture uses the original imported sprite.",style=MaterialTheme.typography.labelSmall,color=palette.textSecondary)
-                    StudioToggleRow("Random Rotation",cfg.randomRotation){v->vm.updateLayer(layer.common.id){it.copy(config=(it.config as LayerConfig.Particles).copy(randomRotation=v))}}
-                    StudioSlider("Spin Speed",cfg.spinDegreesPerSecond,-720f,720f,0f,"°/s",5f,onValueChange={v->beginDrag();vm.updateLayer(layer.common.id,false){it.copy(config=(it.config as LayerConfig.Particles).copy(spinDegreesPerSecond=v))}},onCommit=::endDrag)
-                    if(cfg.trailLength>0f)Text("Spin is suspended while velocity-aligned trails are active.",style=MaterialTheme.typography.labelSmall,color=palette.textSecondary)
-                    TextButton(onClick={vm.updateLayer(layer.common.id){it.copy(config=(it.config as LayerConfig.Particles).copy(particleShape=com.vexo.studio.model.ParticleShape.TEXTURE,randomRotation=false,spinDegreesPerSecond=0f))}}){Text("RESET SHAPES & ROTATION")}
+                    var showShapes by remember { mutableStateOf(false) }
+                    Box {
+                        TextButton(onClick = { showShapes = true }) {
+                            Text(cfg.particleShape.label)
+                            Icon(StudioIcons.ChevronDown, "Choose particle shape", modifier = Modifier.size(18.dp))
+                        }
+                        DropdownMenu(expanded = showShapes, onDismissRequest = { showShapes = false }) {
+                            com.vexo.studio.model.ParticleShape.entries.forEach { shape ->
+                                DropdownMenuItem(
+                                    text = { Text(shape.label, color = if (cfg.particleShape == shape) palette.accent else palette.textPrimary) },
+                                    onClick = {
+                                        showShapes = false
+                                        vm.updateLayer(layer.common.id) { it.copy(config = (it.config as LayerConfig.Particles).copy(particleShape = shape)) }
+                                    }
+                                )
+                            }
+                        }
+                    }
+                    fun editParticle(action: LayerConfig.Particles.() -> LayerConfig.Particles) {
+                        beginDrag()
+                        vm.updateLayer(layer.common.id, false) { it.copy(config = (it.config as LayerConfig.Particles).action()) }
+                    }
+                    StudioSlider("Size variation", cfg.particleSizeVariation * 100f, 0f, 90f, 0f, "%", 1f,
+                        onValueChange = { v -> editParticle { copy(particleSizeVariation = v / 100f) } }, onCommit = ::endDrag)
+                    if (cfg.trailLength > 0f) {
+                        Text("Rotation follows velocity while trails are active.", style = MaterialTheme.typography.labelSmall, color = palette.textSecondary)
+                    } else {
+                        StudioToggleRow("Random rotation", cfg.randomRotation) { v ->
+                            vm.updateLayer(layer.common.id) { it.copy(config = (it.config as LayerConfig.Particles).copy(randomRotation = v)) }
+                        }
+                        StudioSlider("Initial rotation", cfg.initialRotationDegrees, -180f, 180f, 0f, "°", 1f,
+                            onValueChange = { v -> editParticle { copy(initialRotationDegrees = v) } }, onCommit = ::endDrag)
+                        StudioSlider("Spin speed", cfg.spinDegreesPerSecond, -720f, 720f, 0f, "°/s", 5f,
+                            onValueChange = { v -> editParticle { copy(spinDegreesPerSecond = v) } }, onCommit = ::endDrag)
+                        StudioSlider("Spin variation", cfg.spinVariationDegreesPerSecond, 0f, 720f, 0f, "°/s", 5f,
+                            onValueChange = { v -> editParticle { copy(spinVariationDegreesPerSecond = v) } }, onCommit = ::endDrag)
+                    }
+                    TextButton(onClick = {
+                        vm.updateLayer(layer.common.id) {
+                            it.copy(config = (it.config as LayerConfig.Particles).copy(
+                                particleShape = com.vexo.studio.model.ParticleShape.TEXTURE,
+                                randomRotation = false, spinDegreesPerSecond = 0f, initialRotationDegrees = 0f,
+                                spinVariationDegreesPerSecond = 0f, particleSizeVariation = 0f
+                            ))
+                        }
+                    }) { Text("Reset particle appearance") }
                 }
                 ExpandableSectionHeader("Texture, mirrors & trails",expandedSections["Particles_texture"]==true,{toggleAccordion(expandedSections,"Particles_texture")}){
                     MediaAssetButton("IMPORT PARTICLE TEXTURE"){uri->vm.attachLayerAsset(layer.common.id,uri,"particle")}
@@ -2148,7 +2177,9 @@ private fun TransformKeyframePanel(vm:StudioViewModel,ui:StudioUiState,layer:Lay
     Text("Playhead: "+formatDuration(playback.positionMs),style=MaterialTheme.typography.labelMedium)
     StudioSlider("Timeline zoom",zoom,1f,16f,1f,"x",1f,onValueChange={zoom=it;scroll=com.vexo.studio.engine.scene.TimelineWindow.centerFraction(duration,it,playback.positionMs)})
     if(zoom>1f)StudioSlider("Timeline scroll",scroll,0f,1f,0f,"",.01f,onValueChange={scroll=it})
-    TextButton(onClick={scroll=com.vexo.studio.engine.scene.TimelineWindow.centerFraction(duration,zoom,playback.positionMs)}){Text("CENTER PLAYHEAD")}
+    StudioIconButton(StudioIcons.Center, "Center playhead", {
+        scroll = com.vexo.studio.engine.scene.TimelineWindow.centerFraction(duration, zoom, playback.positionMs)
+    })
     Text("Drag a diamond to move it. Tap a diamond to edit or ruler to seek.",style=MaterialTheme.typography.labelSmall)
     Canvas(Modifier.fillMaxWidth().height(44.dp).background(palette.panelElevated,palette.shape).pointerInput(window,track,playback.durationMs){
         detectTapGestures{p->
@@ -2158,7 +2189,8 @@ private fun TransformKeyframePanel(vm:StudioViewModel,ui:StudioUiState,layer:Lay
             else selectedFrame=null
             if(playback.durationMs>0)vm.playbackController.seekTo((hit?.timeMs?:window.timeAt(p.x/size.width.coerceAtLeast(1))).coerceIn(0L,playback.durationMs))
         }
-    }.pointerInput(window,track,snap,ui.project.exportSettings.fps){
+    }.pointerInput(window,track,snap,ui.project.exportSettings.fps,layer.common.locked){
+        if (layer.common.locked) return@pointerInput
         detectHorizontalDragGestures(onDragStart={p->
             val closest=visibleFrames.minByOrNull{kotlin.math.abs(window.fraction(it.timeMs)*size.width-p.x)}
             if(closest!=null&&kotlin.math.abs(window.fraction(closest.timeMs)*size.width-p.x)<=18.dp.toPx()){
@@ -2166,10 +2198,10 @@ private fun TransformKeyframePanel(vm:StudioViewModel,ui:StudioUiState,layer:Lay
             }
         },onDragEnd={
             val old=draggedTime;val next=dragTarget
-            if(old!=null&&next!=null&&old!=next&&vm.moveTransformKeyframe(layer.common.id,key,old,snapTime(next))){selectedFrame=snapTime(next)}
+            if(old!=null&&next!=null&&old!=next&&vm.moveTransformKeyframe(layer.common.id,key,old,next)){selectedFrame=next}
             draggedTime=null;dragTarget=null
         },onDragCancel={draggedTime=null;dragTarget=null}){change,_->
-            if(draggedTime!=null){change.consume();dragTarget=window.timeAt((change.position.x-dragStartX)/size.width.coerceAtLeast(1))}
+            if(draggedTime!=null){change.consume();dragTarget=snapTime(window.timeAt((change.position.x-dragStartX)/size.width.coerceAtLeast(1))).coerceAtMost(duration)}
         }
     }){
         val y=size.height*.5f

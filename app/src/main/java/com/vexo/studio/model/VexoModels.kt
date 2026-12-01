@@ -646,7 +646,10 @@ sealed interface LayerConfig {
         val boundaryRestitution:Float=.8f,
         val vortexCenterX:Float=.5f,
         val vortexCenterY:Float=.5f,
-        val vortexStrength:Float=1f
+        val vortexStrength:Float=1f,
+        val particleSizeVariation: Float = 0f,
+        val initialRotationDegrees: Float = 0f,
+        val spinVariationDegreesPerSecond: Float = 0f
     ) : LayerConfig
 
     @Serializable
@@ -1275,7 +1278,12 @@ data class CreativeImageConfig(
     LIGHTNING("Lightning"),
     SPARKLE("Sparkle"),
     FLOWER("Flower"),
-    SNOWFLAKE("Snowflake")
+    SNOWFLAKE("Snowflake"),
+    SOFT_CIRCLE("Soft circle"),
+    LINE("Line"),
+    CHEVRON("Chevron"),
+    TEARDROP("Teardrop"),
+    RANDOM_ALL("Expanded mix")
 }
 @Serializable enum class ParticleEmitter { LEGACY, POINT, LINE, BOX, RING, DISC, BOX_EDGE, SPIRAL, STAR, HEART, FIGURE_EIGHT }
 @Serializable enum class ParticleBoundaryMode { FREE, WRAP, BOUNCE, KILL }

@@ -4,7 +4,6 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -23,7 +22,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.HelpOutline
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
@@ -43,17 +41,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.foundation.gestures.detectDragGestures
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.draw.clip
 import kotlin.math.atan2
 import kotlin.math.sqrt
@@ -62,16 +56,10 @@ import kotlin.math.cos
 import kotlin.math.sin
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.progressBarRangeInfo
-import androidx.compose.ui.semantics.ProgressBarRangeInfo
-import androidx.compose.ui.semantics.setProgress
-import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.vexo.studio.model.PropertyDescriptor
 import com.vexo.studio.model.PropertyRegistry
 import com.vexo.studio.ui.theme.LocalVexoPalette
@@ -101,14 +89,10 @@ fun StudioSlider(
     val palette = LocalVexoPalette.current
     val currentChange by rememberUpdatedState(onValueChange)
     val currentCommit by rememberUpdatedState(onCommit)
-    var trackWidthPx by remember { mutableStateOf(1f) }
     var showNumericDialog by remember { mutableStateOf(false) }
     var showHelpDialog by remember { mutableStateOf(false) }
 
-    val range = (max - min).coerceAtLeast(0.0001f)
     val clamped = SliderValuePolicy.safe(value,min,max,defaultValue)
-    val norm = ((clamped - min) / range).coerceIn(0f, 1f)
-    val defaultNorm = ((defaultValue.coerceIn(min, max) - min) / range).coerceIn(0f, 1f)
 
     fun quantize(raw: Float): Float {
         return SliderValuePolicy.quantize(raw,min,max,step,defaultValue)
@@ -177,42 +161,17 @@ fun StudioSlider(
 
         Spacer(Modifier.height(4.dp))
 
-        Canvas(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(StudioLayoutPolicy.sliderTouchHeight(palette.controlScale).dp)
-                .semantics{
-                    contentDescription=label
-                    progressBarRangeInfo=ProgressBarRangeInfo(clamped,min..max)
-                    setProgress{v->currentChange(quantize(v));currentCommit();true}
-                }
-                .onSizeChanged { trackWidthPx = it.width.toFloat().coerceAtLeast(1f) }
-                .pointerInput(min, max, step, defaultValue, palette.controlScale) {
-                    detectTapGestures(
-                        onDoubleTap = {
-                            currentChange(defaultValue)
-                            currentCommit()
-                        },
-                        onTap = { offset ->
-                            val ratio = ((offset.x - (9f * palette.controlScale).dp.toPx()) / (trackWidthPx - (18f * palette.controlScale).dp.toPx()).coerceAtLeast(1f)).coerceIn(0f, 1f)
-                            currentChange(quantize(min + ratio * range))
-                            currentCommit()
-                        }
-                    )
-                }
-                .pointerInput(min, max, step, palette.controlScale) {
-                    detectHorizontalDragGestures(
-                        onDragEnd = { currentCommit() },
-                        onDragCancel = { currentCommit() }
-                    ) { change, _ ->
-                        change.consume()
-                        val ratio = ((change.position.x - (9f * palette.controlScale).dp.toPx()) / (trackWidthPx - (18f * palette.controlScale).dp.toPx()).coerceAtLeast(1f)).coerceIn(0f, 1f)
-                        currentChange(quantize(min + ratio * range))
-                    }
-                }
-        ) {
-            drawStudioTrack(palette,norm,true,palette.controlScale,defaultNorm)
-        }
+        CompactStudioSlider(
+            label = label,
+            value = clamped,
+            onChange = { currentChange(it) },
+            modifier = Modifier.fillMaxWidth().height(StudioLayoutPolicy.sliderTouchHeight(palette.controlScale).dp),
+            min = min,
+            max = max,
+            step = step,
+            defaultValue = defaultValue,
+            onCommit = { currentCommit() }
+        )
     }
 
     if (showNumericDialog) {

@@ -1,5 +1,6 @@
 package com.vexo.studio.engine.gl
 
+import com.vexo.studio.engine.scene.ParticleShapeSelection
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -1029,24 +1030,27 @@ class VexoGlRenderer(
 
         val shapeMode=cfg.particleShape!=com.vexo.studio.model.ParticleShape.TEXTURE
         for(i in 0 until count){
-            val spriteUv=if(shapeMode)ParticleShapeAtlas.uv[com.vexo.studio.engine.scene.ParticleShapeSelection.index(cfg.particleShape,sim.outPhase[i])]else particleSpriteUv
+            val spriteUv=if(shapeMode)ParticleShapeAtlas.uv[ParticleShapeSelection.index(cfg.particleShape,sim.outPhase[i])]else particleSpriteUv
             val col=com.vexo.studio.engine.scene.ParticleCreativeTools.color(cfg,sim.outProgress[i],sim.outPhase[i])
             val r=((col ushr 16) and 255)/255f*((cfg.colorArgb ushr 16) and 255)/255f
             val green=((col ushr 8) and 255)/255f*((cfg.colorArgb ushr 8) and 255)/255f
             val b=(col and 255)/255f*(cfg.colorArgb and 255)/255f
             val a=((col ushr 24) and 255)/255f*sim.outAlpha[i]*((cfg.colorArgb ushr 24) and 255)/255f
             if(a<=.001f||sim.outSize[i]<=0f)continue
-            val half=sim.outSize[i]*minDim*.5f
+            val half = sim.outSize[i] * minDim * .5f * ParticleShapeSelection.sizeMultiplier(sim.outPhase[i], cfg.particleSizeVariation)
             val widthHalf=half*aspectRoot
             val heightHalf=half/aspectRoot
             val length=widthHalf*com.vexo.studio.engine.scene.ParticleTrailMath.stretch(
                 cfg.trailLength,sim.outVx[i],sim.outVy[i],w,h)
+            // Trails stay aligned with the velocity vector.
+            val spin = if (cfg.trailLength > 0f) 0f else ParticleShapeSelection.rotation(
+                sim.outPhase[i], sim.outAge[i], cfg.randomRotation, cfg.spinDegreesPerSecond,
+                cfg.initialRotationDegrees, cfg.spinVariationDegreesPerSecond
+            )
             for(mx in 0 until if(cfg.mirrorX)2 else 1) for(my in 0 until if(cfg.mirrorY)2 else 1){
                 val px=(if(mx==1)1f-sim.outX[i] else sim.outX[i])*w
                 val py=(if(my==1)1f-sim.outY[i] else sim.outY[i])*h
                 val direction=if(cfg.velocityAngle||cfg.trailLength>0f) kotlin.math.atan2(sim.outVy[i]*(if(my==1)-1 else 1)*h,sim.outVx[i]*(if(mx==1)-1 else 1)*w) else 0f
-                // A trail stays aligned with velocity; free rotation applies without trails.
-                val spin=if(cfg.trailLength>0f)0f else com.vexo.studio.engine.scene.ParticleShapeSelection.rotation(sim.outPhase[i],sim.outAge[i],cfg.randomRotation,cfg.spinDegreesPerSecond)
                 val angle=direction+spin*(if((mx+my)%2==0)1f else -1f)
                 val ca=cos(angle);val sa=sin(angle)
                 fun point(x:Float,y:Float){
