@@ -263,44 +263,55 @@ private fun VexoRootApp(vm: StudioViewModel, settings:com.vexo.studio.model.AppS
         bottomBar = {
             if (!uiState.isFullscreenPreview) {
                 Column(Modifier.navigationBarsPadding()) {
-                if (uiState.navDestination!=NavDestination.STUDIO && playback.queue.isNotEmpty()) {
-                    com.vexo.studio.ui.screens.CompactTransportBar(playback, {vm.playbackController.togglePlayPause()}, {vm.playbackController.previous()}, {vm.playbackController.next()}, {vm.playbackController.seekTo(it)}, {audioPicker.launch(arrayOf("audio/*"))}, Modifier.fillMaxWidth().padding(horizontal=8.dp))
-                }
-                val navState=rememberLazyListState()
-                val destinations=NavDestination.entries.filter{it!=NavDestination.STUDIO&&it!=NavDestination.TEMPLATES}
-                val activeIndex=if(uiState.navDestination==NavDestination.STUDIO)StudioTab.entries.indexOf(uiState.studioTab) else StudioTab.entries.size+destinations.indexOf(uiState.navDestination)
-                LaunchedEffect(activeIndex){if(activeIndex>=0&&navState.layoutInfo.visibleItemsInfo.none{it.index==activeIndex})navState.animateScrollToItem(activeIndex)}
-                Surface(
-                    modifier = Modifier.fillMaxWidth(),
-                    color = palette.panel
-                ) {
-                    LazyRow(
-                        state = navState,
-                        modifier = Modifier.fillMaxWidth().selectableGroup(),
-                        horizontalArrangement = Arrangement.Center,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        items(StudioTab.entries.size) { index ->
-                            val tab = StudioTab.entries[index]
-                            val icon = when (tab) {
-                                StudioTab.LAYERS -> StudioIcons.Layers
-                                StudioTab.PROPERTIES -> StudioIcons.Sliders
-                                StudioTab.ASSETS -> StudioIcons.Image
-                                StudioTab.PRESETS -> StudioIcons.Grid
-                            }
-                            StudioNavItem(tab.label, icon, uiState.navDestination == NavDestination.STUDIO && uiState.studioTab == tab) {
-                                vm.navigateTo(NavDestination.STUDIO)
-                                vm.selectStudioTab(tab)
-                            }
+                    if (uiState.navDestination!=NavDestination.STUDIO && playback.queue.isNotEmpty()) {
+                        com.vexo.studio.ui.screens.CompactTransportBar(playback, {vm.playbackController.togglePlayPause()}, {vm.playbackController.previous()}, {vm.playbackController.next()}, {vm.playbackController.seekTo(it)}, {audioPicker.launch(arrayOf("audio/*"))}, Modifier.fillMaxWidth().padding(horizontal=8.dp))
+                    }
+                    val navState = rememberLazyListState()
+                    val destinations = NavDestination.entries.filter { it != NavDestination.STUDIO && it != NavDestination.TEMPLATES }
+                    val activeIndex = if (uiState.navDestination == NavDestination.STUDIO) {
+                        uiState.studioTab.ordinal
+                    } else {
+                        StudioTab.entries.size + destinations.indexOf(uiState.navDestination)
+                    }
+                    LaunchedEffect(activeIndex) {
+                        val layout = navState.layoutInfo
+                        val fullyVisible = layout.visibleItemsInfo.any { item ->
+                            item.index == activeIndex && item.offset >= layout.viewportStartOffset &&
+                                item.offset + item.size <= layout.viewportEndOffset
                         }
-                        items(destinations.size) { index ->
-                            val destination = destinations[index]
-                            StudioNavItem(destination.label, destination.icon, uiState.navDestination == destination) {
-                                vm.navigateTo(destination)
+                        if (!fullyVisible) navState.animateScrollToItem(activeIndex)
+                    }
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        color = palette.panel
+                    ) {
+                        LazyRow(
+                            state = navState,
+                            modifier = Modifier.fillMaxWidth().selectableGroup(),
+                            horizontalArrangement = Arrangement.Center,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            items(StudioTab.entries.size) { index ->
+                                val tab = StudioTab.entries[index]
+                                val icon = when (tab) {
+                                    StudioTab.LAYERS -> StudioIcons.Layers
+                                    StudioTab.PROPERTIES -> StudioIcons.Sliders
+                                    StudioTab.ASSETS -> StudioIcons.Image
+                                    StudioTab.PRESETS -> StudioIcons.Grid
+                                }
+                                StudioNavItem(tab.label, icon, uiState.navDestination == NavDestination.STUDIO && uiState.studioTab == tab) {
+                                    vm.navigateTo(NavDestination.STUDIO)
+                                    vm.selectStudioTab(tab)
+                                }
+                            }
+                            items(destinations.size) { index ->
+                                val destination = destinations[index]
+                                StudioNavItem(destination.label, destination.icon, uiState.navDestination == destination) {
+                                    vm.navigateTo(destination)
+                                }
                             }
                         }
                     }
-                }
                 }
             }
         }
@@ -358,13 +369,13 @@ private fun VexoRootApp(vm: StudioViewModel, settings:com.vexo.studio.model.AppS
 
     }
 
-    uiState.pendingPreset?.let{tpl->AlertDialog(onDismissRequest={vm.resolvePresetSwitch(false,false)},title={Text("UNSAVED EDITS")},text={Text("Apply "+tpl.name+"? Save the current edits first, or discard them. Music and canvas ratio will stay unchanged.")},confirmButton={TextButton(onClick={vm.resolvePresetSwitch(true,false)}){Text("SAVE & APPLY")}},dismissButton={Row{TextButton(onClick={vm.resolvePresetSwitch(false,true)}){Text("DISCARD & APPLY")};TextButton(onClick={vm.resolvePresetSwitch(false,false)}){Text("CANCEL")}}})}
+    uiState.pendingPreset?.let{tpl->AlertDialog(onDismissRequest={vm.resolvePresetSwitch(false,false)},title={Text("Unsaved edits")},text={Text("Apply "+tpl.name+"? Save the current edits first, or discard them. Music and canvas ratio will stay unchanged.")},confirmButton={TextButton(onClick={vm.resolvePresetSwitch(true,false)}){Text("SAVE & APPLY")}},dismissButton={Row{TextButton(onClick={vm.resolvePresetSwitch(false,true)}){Text("DISCARD & APPLY")};TextButton(onClick={vm.resolvePresetSwitch(false,false)}){Text("CANCEL")}}})}
     uiState.pendingProjectSwitch?.let{target->
         val action=when(target){
             is com.vexo.studio.ui.ProjectSwitch.Open->"OPEN PROJECT"
             is com.vexo.studio.ui.ProjectSwitch.Create->"CREATE PROJECT"
         }
-        AlertDialog(onDismissRequest={vm.resolveProjectSwitch(false,false)},title={Text("UNSAVED EDITS")},
+        AlertDialog(onDismissRequest={vm.resolveProjectSwitch(false,false)},title={Text("Unsaved edits")},
             text={Text("Save the current project before switching, discard unsaved changes, or cancel to continue editing.")},
             confirmButton={TextButton(onClick={vm.resolveProjectSwitch(true,false)}){Text("SAVE & "+action)}},
             dismissButton={Column{TextButton(onClick={vm.resolveProjectSwitch(false,true)}){Text("DISCARD & "+action)};TextButton(onClick={vm.resolveProjectSwitch(false,false)}){Text("CANCEL")}}})
@@ -398,7 +409,7 @@ private fun VexoRootApp(vm: StudioViewModel, settings:com.vexo.studio.model.AppS
         var text by remember { mutableStateOf(uiState.project.name) }
         AlertDialog(
             onDismissRequest = { showRenameProject = false },
-            title = { Text("RENAME PROJECT") },
+            title = { Text("Rename project") },
             text = { OutlinedTextField(value = text, onValueChange = { text = it }, singleLine = true) },
             confirmButton = {
                 TextButton(onClick = {
