@@ -17,8 +17,9 @@ class Phase6RegressionTest {
         engine.updateConfig(AudioProviderConfig(enabled=false))
         assertTrue(engine.process(null,44100,16f,1,false,true).bars.all{it==0f})
     }
-    @Test fun smoothingPreservesConstantAndReducesSpike() {
-        assertArrayEquals(floatArrayOf(2f,2f,2f),SpectrumFilters.smooth(floatArrayOf(2f,2f,2f),2),.001f)
-        assertTrue(SpectrumFilters.smooth(floatArrayOf(0f,1f,0f),1)[1]<1f)
+    @Test fun softnessUsesAveeGainAndWrapsAtTheEnds() {
+        assertArrayEquals(floatArrayOf(5.82f,5.82f,5.82f),SpectrumFilters.smooth(floatArrayOf(2f,2f,2f),2),.001f)
+        assertArrayEquals(floatArrayOf(.95f, .49f, 0f, .49f),
+            SpectrumFilters.smooth(floatArrayOf(1f, 0f, 0f, 0f), 1), .001f)
     }
 }
