@@ -348,7 +348,7 @@ private fun ColorSwatch(argb:Int,modifier:Modifier=Modifier){
 }
 
 @Composable
-private fun StudioColorWheelDialog(label:String,argb:Int,onApply:(Int)->Unit,onCancel:()->Unit){
+internal fun StudioColorWheelDialog(label:String,argb:Int,onApply:(Int)->Unit,onCancel:()->Unit){
     val p=LocalVexoPalette.current
     val initial=remember(argb){FloatArray(3).also{android.graphics.Color.colorToHSV(argb,it)}}
     var hue by remember(argb){mutableStateOf(initial[0])}

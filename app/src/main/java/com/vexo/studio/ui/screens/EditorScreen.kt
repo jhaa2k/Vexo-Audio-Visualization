@@ -35,6 +35,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -67,6 +68,8 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material.icons.outlined.Refresh
 import com.vexo.studio.ui.theme.StudioText as Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.Text as PanelText
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.key
 import androidx.compose.runtime.CompositionLocalProvider
@@ -125,6 +128,7 @@ import com.vexo.studio.ui.components.StudioIcons
 import com.vexo.studio.ui.components.RegisteredSlider
 import com.vexo.studio.ui.components.StudioChipSelector
 import com.vexo.studio.ui.components.StudioColorPickerRow
+import com.vexo.studio.ui.components.StudioColorWheelDialog
 import com.vexo.studio.ui.components.StudioSlider
 import com.vexo.studio.ui.components.StudioToggleRow
 import com.vexo.studio.ui.theme.LocalVexoPalette
@@ -453,28 +457,101 @@ private fun LayersTab(
 
     val validIds=selectedIds.intersect(activeComp.layers.map{it.common.id}.toSet())
     val visibleLayers=activeComp.layers.filter{layerQuery.isBlank()||it.common.name.contains(layerQuery,true)||it.common.groupName.contains(layerQuery,true)||it.type.label.contains(layerQuery,true)}
+    var canvasOpen by rememberSaveable(uiState.project.id) { mutableStateOf(false) }
+    var cameraOpen by rememberSaveable(uiState.project.id) { mutableStateOf(false) }
+    val layerListState = rememberLazyListState()
+    LaunchedEffect(searchOpen, timeline) {
+        if (searchOpen && !timeline) layerListState.scrollToItem(0)
+    }
     Column(modifier = Modifier.fillMaxSize()) {
         var compositionMenu by remember { mutableStateOf(false) }
-        var showDependencies by remember{mutableStateOf(false)}
-        Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            Box(Modifier.weight(1f)) {
-                Row(Modifier.fillMaxWidth().clickable { compositionMenu = true }.padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text(activeComp.name, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium)
-                    Icon(Icons.Default.ExpandMore, "Select composition", tint = palette.textSecondary)
+        var showDependencies by remember { mutableStateOf(false) }
+        Column(Modifier.fillMaxWidth().background(palette.glassPanel).padding(horizontal = 8.dp)) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.weight(1f)) {
+                    Row(
+                        Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(palette.buttonShape)
+                            .clickable(role = Role.Button, onClickLabel = "Choose composition") { compositionMenu = true }
+                            .padding(horizontal = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(StudioIcons.Layers, null, tint = palette.textSecondary, modifier = Modifier.size(18.dp))
+                        PanelText(activeComp.name, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall,
+                            color = palette.textPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Icon(StudioIcons.ChevronDown, null, tint = palette.textSecondary, modifier = Modifier.size(18.dp))
+                    }
+                    DropdownMenu(expanded = compositionMenu, onDismissRequest = { compositionMenu = false }) {
+                        uiState.project.compositions.forEach { comp ->
+                            DropdownMenuItem(
+                                text = { PanelText(comp.name, color = if (comp.index == activeComp.index) palette.accent else palette.textPrimary) },
+                                onClick = { vm.selectComposition(comp.index); compositionMenu = false }
+                            )
+                        }
+                        HorizontalDivider(color = palette.border)
+                        DropdownMenuItem(text = { PanelText("New composition") }, onClick = { vm.addComposition(); compositionMenu = false })
+                        DropdownMenuItem(text = { PanelText("Rename composition") }, onClick = { compositionMenu = false; renameComp = true })
+                        DropdownMenuItem(text = { PanelText("Duplicate composition") }, onClick = { compositionMenu = false; vm.duplicateComposition(activeComp.index) })
+                        DropdownMenuItem(text = { PanelText("Composition connections") }, onClick = { compositionMenu = false; showDependencies = true })
+                        if (activeComp.index != 0) {
+                            DropdownMenuItem(text = { PanelText("Delete composition", color = palette.danger) },
+                                onClick = { compositionMenu = false; deleteComp = true })
+                        }
+                    }
                 }
-                DropdownMenu(expanded = compositionMenu, onDismissRequest = { compositionMenu = false }) {
-                    uiState.project.compositions.forEach { comp -> DropdownMenuItem(text = { Text(comp.name) }, onClick = { vm.selectComposition(comp.index); compositionMenu = false }) }
-                    DropdownMenuItem(text = { Text("New composition") }, onClick = { vm.addComposition(); compositionMenu = false })
-                    DropdownMenuItem(text={Text("Rename composition")},onClick={compositionMenu=false;renameComp=true})
-                    DropdownMenuItem(text={Text("Duplicate composition")},onClick={compositionMenu=false;vm.duplicateComposition(activeComp.index)})
-                    DropdownMenuItem(text={Text("Composition connections")},onClick={compositionMenu=false;showDependencies=true})
-                    if(activeComp.index!=0)DropdownMenuItem(text={Text("Delete composition",color=palette.danger)},onClick={compositionMenu=false;deleteComp=true})
+                if (!timeline) {
+                    StudioIconButton(
+                        if (searchOpen) StudioIcons.Close else StudioIcons.Search,
+                        if (searchOpen) "Close layer search" else "Search layers",
+                        { searchOpen = !searchOpen; if (!searchOpen) layerQuery = "" }
+                    )
+                }
+                StudioIconButton(StudioIcons.Add, "Add layer or effect", { showAddLayerDialog = true }, tint = palette.accent)
+            }
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Row(
+                    Modifier.weight(1f).selectableGroup().clip(palette.buttonShape)
+                        .background(palette.panelElevated).padding(horizontal = 3.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    LayerPanelTab("Layers", StudioIcons.Layers, !timeline, Modifier.weight(1f)) { timeline = false }
+                    LayerPanelTab("Timeline", StudioIcons.Timeline, timeline, Modifier.weight(1f)) { timeline = true }
+                }
+                if (!timeline) {
+                    StudioIconButton(StudioIcons.MultiSelect, "Multi-select layers", { multi = true; selectedIds = emptySet() })
+                }
+                if (activeComp.index == 0 || uiState.clipboardLayerType != null) {
+                    var toolsOpen by remember { mutableStateOf(false) }
+                    Box {
+                        StudioIconButton(StudioIcons.More, "Layer panel options", { toolsOpen = true })
+                        DropdownMenu(expanded = toolsOpen, onDismissRequest = { toolsOpen = false }) {
+                            if (uiState.clipboardLayerType != null) {
+                                DropdownMenuItem(text = { PanelText("Paste layer") },
+                                    onClick = { toolsOpen = false; vm.pasteLayer() })
+                            }
+                            if (activeComp.index == 0) {
+                                DropdownMenuItem(
+                                    text = { PanelText("Canvas background") },
+                                    leadingIcon = { Icon(StudioIcons.Image, null, tint = palette.textSecondary) },
+                                    onClick = { toolsOpen = false; canvasOpen = true }
+                                )
+                                DropdownMenuItem(
+                                    text = { PanelText("Project camera") },
+                                    leadingIcon = { Icon(StudioIcons.Camera, null, tint = palette.textSecondary) },
+                                    trailingIcon = {
+                                        val enabled = uiState.project.canvas.camera.enabled
+                                        PanelText(if (enabled) "On" else "Off", style = MaterialTheme.typography.labelSmall,
+                                            color = if (enabled) palette.accent else palette.textSecondary)
+                                    },
+                                    onClick = { toolsOpen = false; cameraOpen = true }
+                                )
+                            }
+                        }
+                    }
                 }
             }
-            TextButton(onClick={searchOpen=!searchOpen;if(!searchOpen)layerQuery=""}){Text(if(searchOpen)"Close" else "Find")}
-            if(uiState.clipboardLayerType!=null)TextButton(onClick=vm::pasteLayer){Text("Paste")}
-            TextButton(onClick = { showAddLayerDialog = true }) { Icon(Icons.Default.Add, null, tint = palette.accent); Text("Layer", color = palette.accent) }
         }
+        HorizontalDivider(color = palette.border)
         if(showDependencies){
             val nodes=uiState.project.compositions.associateBy{it.index}
             val uses=activeComp.layers.flatMap{l->com.vexo.studio.engine.scene.SceneGraph.referencesOf(l.config).map{it to l.common.name}}.distinct()
@@ -493,31 +570,27 @@ private fun LayersTab(
                 }
             },confirmButton={TextButton(onClick={showDependencies=false}){Text("CLOSE")}})
         }
-        Row(Modifier.fillMaxWidth().height(38.dp).horizontalScroll(rememberScrollState()),verticalAlignment=Alignment.CenterVertically){
-            TextButton(onClick={timeline=false}){Text("LAYERS",color=if(!timeline)palette.accent else palette.textSecondary)}
-            TextButton(onClick={timeline=true;multi=false;selectedIds=emptySet()}){Text("TIMELINE",color=if(timeline)palette.accent else palette.textSecondary)}
-            if (!timeline) TextButton(onClick = { multi = true; selectedIds = emptySet() }) { Text("Multi-select") }
-        }
-        if(timeline){
-            LayerTimelinePanel(vm,uiState,activeComp)
+        if (timeline) {
+            LayerTimelinePanel(vm, uiState, activeComp)
             return@Column
         }
-        if(searchOpen)CompactStudioSearch(layerQuery,{layerQuery=it.take(80)},"Search layers",Modifier.fillMaxWidth().padding(horizontal=6.dp))
-        var canvasOpen by remember{mutableStateOf(false)}
-        if(activeComp.index==0)ExpandableSectionHeader("Canvas background",canvasOpen,{canvasOpen=!canvasOpen}){StudioColorPickerRow("Background",uiState.project.canvas.backgroundColorArgb,vm::setCanvasColor)}
-        if(activeComp.index==0){
-            var cameraOpen by remember(uiState.project.id){mutableStateOf(false)}
-            TextButton(onClick={cameraOpen=true},modifier=Modifier.fillMaxWidth()){
-                Text(if(uiState.project.canvas.camera.enabled)"PROJECT CAMERA • ON" else "PROJECT CAMERA • OFF",color=if(uiState.project.canvas.camera.enabled)palette.accent else palette.textSecondary)
-            }
-            if(cameraOpen)ProjectCameraDialog(uiState.project.canvas.camera,uiState.project.audioProviders.map{it.index},onDismiss={cameraOpen=false},onApply={vm.setProjectCamera(it);cameraOpen=false})
-        }
         LazyColumn(
+            state = layerListState,
             modifier = Modifier
                 .weight(1f).fillMaxWidth()
                 .padding(horizontal = 6.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
+            if (searchOpen) item(key = "layer search") {
+                CompactStudioSearch(layerQuery, { layerQuery = it.take(80) }, "Search layers",
+                    Modifier.fillMaxWidth().padding(top = 6.dp))
+            }
+            if (visibleLayers.isEmpty()) item(key = "layer list empty") {
+                PanelText(
+                    if (layerQuery.isBlank()) "No layers yet" else "No matching layers",
+                    color = palette.textSecondary, modifier = Modifier.padding(12.dp)
+                )
+            }
             items(visibleLayers, key = { it.common.id }) { layer ->
                 val isSelected = layer.common.id == uiState.selectedLayerId
                 Row(
@@ -591,6 +664,14 @@ private fun LayersTab(
         }
     }
 
+    if (canvasOpen && activeComp.index == 0) {
+        StudioColorWheelDialog("Canvas background", uiState.project.canvas.backgroundColorArgb,
+            onApply = { vm.setCanvasColor(it); canvasOpen = false }, onCancel = { canvasOpen = false })
+    }
+    if (cameraOpen && activeComp.index == 0) {
+        ProjectCameraDialog(uiState.project.canvas.camera, uiState.project.audioProviders.map { it.index },
+            onDismiss = { cameraOpen = false }, onApply = { vm.setProjectCamera(it); cameraOpen = false })
+    }
     if (multi) {
         LayerSelectionScreen(
             compositionName = activeComp.name,
@@ -708,6 +789,34 @@ private fun LayersTab(
                 TextButton(onClick = { deleteLayerTarget = null }) { Text("CANCEL") }
             }
         )
+    }
+}
+
+@Composable
+private fun LayerPanelTab(
+    label: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    selected: Boolean,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit
+) {
+    val palette = LocalVexoPalette.current
+    val tint = if (selected) palette.accent else palette.textSecondary
+    Box(
+        modifier.heightIn(min = 48.dp).clip(palette.buttonShape).selectable(selected, role = Role.Tab, onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) {
+        Row(
+            Modifier.fillMaxWidth().clip(palette.buttonShape)
+                .background(if (selected) palette.accent.copy(alpha = .13f) else Color.Transparent)
+                .padding(horizontal = 6.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterHorizontally)
+        ) {
+            Icon(icon, null, tint = tint, modifier = Modifier.size(16.dp))
+            PanelText(label, style = MaterialTheme.typography.labelMedium, color = tint,
+                maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
     }
 }
 
