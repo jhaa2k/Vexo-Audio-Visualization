@@ -1,5 +1,6 @@
 package com.vexo.studio.ui.screens
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -32,6 +33,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import kotlin.math.roundToLong
 
 @UnstableApi
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun ColumnScope.LayerTimelinePanel(vm:StudioViewModel,ui:StudioUiState,comp:CompositionNode){
     val palette=LocalVexoPalette.current
@@ -52,64 +54,79 @@ internal fun ColumnScope.LayerTimelinePanel(vm:StudioViewModel,ui:StudioUiState,
     fun snapTime(t:Long)=if(snap)LayerPropertyAnimation.snap(t,fps)else t
     fun fraction(t:Long)=window.fraction(t)
     fun stamp(t:Long)="%d:%02d".format(t/60000,t/1000%60)
-    Text("Layer timeline",style=MaterialTheme.typography.labelMedium,color=palette.accent,modifier=Modifier.padding(6.dp))
-    StudioChipSelector("Drag mode",TimelineDragMode.entries,mode,{it.name.replace('_',' ')}){mode=it}
-    Row(Modifier.fillMaxWidth().padding(horizontal=6.dp),verticalAlignment=Alignment.CenterVertically){
-        Text("Zoom ${zoom.toInt()}×",style=MaterialTheme.typography.labelSmall,modifier=Modifier.width(72.dp))
-        CompactStudioSlider("Timeline zoom", zoom, { next ->
-            val anchor = playback.positionMs.takeIf { it in window.start..window.end } ?: window.timeAt(.5f)
-            scrollFraction = TimelineWindow.centerFraction(total, next, anchor)
-            zoom = next
-        }, Modifier.weight(1f).height(36.dp), 1f, 16f, 1f, defaultValue = 1f)
-        StudioIconButton(StudioIcons.Center, "Center playhead", {
-            scrollFraction = TimelineWindow.centerFraction(total, zoom, playback.positionMs)
-        })
-    }
-    if(window.span<total)CompactStudioSlider("Timeline scroll",scrollFraction,{scrollFraction=it},Modifier.fillMaxWidth().height(28.dp).padding(horizontal=6.dp))
-    Row(Modifier.fillMaxWidth().padding(horizontal=6.dp),verticalAlignment=Alignment.CenterVertically){
-        Text("Frame snap",style=MaterialTheme.typography.labelSmall,modifier=Modifier.weight(1f))
-        Switch(checked=snap,onCheckedChange={snap=it},modifier=Modifier.height(32.dp))
-    }
-    if (duration <= 0) Text("Import audio to scrub the timeline.", style = MaterialTheme.typography.labelSmall,
-        modifier = Modifier.padding(horizontal = 6.dp))
-    Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp),verticalAlignment=Alignment.CenterVertically){
-        Text(stamp(playhead), style = MaterialTheme.typography.labelSmall, modifier = Modifier.width(84.dp))
-        fun seekTarget(x: Float, width: Int): Long =
-            snapTime(window.timeAt(x / width.coerceAtLeast(1))).coerceIn(0L, duration)
-        Canvas(
-            Modifier.weight(1f).height(34.dp).background(palette.panelElevated)
-                .pointerInput(window, duration, snap, fps, trackId) {
-                    if (duration > 0) detectTapGestures { point ->
-                        vm.playbackController.seekTo(seekTarget(point.x, size.width))
+    LazyColumn(Modifier.fillMaxWidth().weight(1f).padding(horizontal = 6.dp)) {
+        item(key = "timeline controls") {
+            Column {
+                Text("Layer timeline",style=MaterialTheme.typography.labelMedium,color=palette.accent,modifier=Modifier.padding(6.dp))
+                StudioChipSelector("Drag mode", TimelineDragMode.entries, mode, {
+                    when (it) {
+                        TimelineDragMode.MOVE -> "Move"
+                        TimelineDragMode.TRIM_START -> "Trim start"
+                        TimelineDragMode.TRIM_END -> "Trim end"
                     }
+                }) { mode = it }
+                Row(Modifier.fillMaxWidth().padding(horizontal=6.dp),verticalAlignment=Alignment.CenterVertically){
+                    Text("Zoom ${zoom.toInt()}×",style=MaterialTheme.typography.labelSmall,modifier=Modifier.width(72.dp))
+                    CompactStudioSlider("Timeline zoom", zoom, { next ->
+                        val anchor = playback.positionMs.takeIf { it in window.start..window.end } ?: window.timeAt(.5f)
+                        scrollFraction = TimelineWindow.centerFraction(total, next, anchor)
+                        zoom = next
+                    }, Modifier.weight(1f).height(36.dp), 1f, 16f, 1f, defaultValue = 1f)
+                    StudioIconButton(StudioIcons.Center, "Center playhead", {
+                        scrollFraction = TimelineWindow.centerFraction(total, zoom, playback.positionMs)
+                    })
                 }
-                .pointerInput(window, duration, snap, fps, trackId) {
-                    if (duration > 0) detectHorizontalDragGestures(
-                        onDragStart = { scrubPosition = seekTarget(it.x, size.width) },
-                        onDragEnd = {
-                            scrubPosition?.let(vm.playbackController::seekTo)
-                            scrubPosition = null
-                        },
-                        onDragCancel = { scrubPosition = null }
-                    ) { change, _ ->
-                        change.consume()
-                        scrubPosition = seekTarget(change.position.x, size.width)
-                    }
+                if(window.span<total)CompactStudioSlider("Timeline scroll",scrollFraction,{scrollFraction=it},Modifier.fillMaxWidth().height(28.dp).padding(horizontal=6.dp))
+                Row(Modifier.fillMaxWidth().padding(horizontal=6.dp),verticalAlignment=Alignment.CenterVertically){
+                    Text("Frame snap",style=MaterialTheme.typography.labelSmall,modifier=Modifier.weight(1f))
+                    Switch(checked=snap,onCheckedChange={snap=it},modifier=Modifier.height(32.dp))
                 }
-        ) {
-            for (i in 0..20) {
-                val x = size.width * i / 20f
-                val height = size.height * if (i % 5 == 0) .75f else .35f
-                drawLine(palette.border, Offset(x, 0f), Offset(x, height), 1.dp.toPx())
+                if (duration <= 0) Text("Import audio to scrub the timeline.", style = MaterialTheme.typography.labelSmall,
+                    modifier = Modifier.padding(horizontal = 6.dp))
+                Text("${stamp(window.start)} – ${stamp(window.end)} / ${stamp(total)}",
+                    style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(horizontal = 6.dp))
             }
-            val x = fraction(playhead) * size.width
-            if (x in 0f..size.width) drawLine(palette.accent, Offset(x, 0f), Offset(x, size.height), 2.dp.toPx())
         }
-    }
-    Text("${stamp(window.start)} – ${stamp(window.end)} / ${stamp(total)}",
-        style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(horizontal = 6.dp))
-    LazyColumn(Modifier.fillMaxWidth().weight(1f).padding(horizontal=6.dp)){
-        items(comp.layers,key={it.common.id}){layer->
+        stickyHeader(key = "timeline ruler") {
+            Row(Modifier.fillMaxWidth().background(palette.panel),verticalAlignment=Alignment.CenterVertically){
+                Text(stamp(playhead), style = MaterialTheme.typography.labelSmall, modifier = Modifier.width(84.dp))
+                fun seekTarget(x: Float, width: Int): Long =
+                    snapTime(window.timeAt(x / width.coerceAtLeast(1))).coerceIn(0L, duration)
+                Canvas(
+                    Modifier.weight(1f).height(34.dp).background(palette.panelElevated)
+                        .pointerInput(window, duration, snap, fps, trackId) {
+                            if (duration > 0) detectTapGestures { point ->
+                                vm.playbackController.seekTo(seekTarget(point.x, size.width))
+                            }
+                        }
+                        .pointerInput(window, duration, snap, fps, trackId) {
+                            if (duration > 0) detectHorizontalDragGestures(
+                                onDragStart = { scrubPosition = seekTarget(it.x, size.width) },
+                                onDragEnd = {
+                                    scrubPosition?.let(vm.playbackController::seekTo)
+                                    scrubPosition = null
+                                },
+                                onDragCancel = { scrubPosition = null }
+                            ) { change, _ ->
+                                change.consume()
+                                scrubPosition = seekTarget(change.position.x, size.width)
+                            }
+                        }
+                ) {
+                    for (i in 0..20) {
+                        val x = size.width * i / 20f
+                        val height = size.height * if (i % 5 == 0) .75f else .35f
+                        drawLine(palette.border, Offset(x, 0f), Offset(x, height), 1.dp.toPx())
+                    }
+                    val x = fraction(playhead) * size.width
+                    if (x in 0f..size.width) drawLine(palette.accent, Offset(x, 0f), Offset(x, size.height), 2.dp.toPx())
+                }
+            }
+        }
+        if (comp.layers.isEmpty()) item(key = "timeline empty") {
+            Text("No layers in this composition.", modifier = Modifier.padding(12.dp))
+        }
+        items(comp.layers,key={ "layer ${it.common.id}" }){layer->
             val t=layer.common.timing
             var draft by remember(layer.common.id,t){mutableStateOf<LayerTiming?>(null)}
             var delta by remember(layer.common.id,t){mutableStateOf(0f)}
