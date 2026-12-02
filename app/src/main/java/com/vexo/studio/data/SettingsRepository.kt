@@ -54,7 +54,8 @@ class SettingsRepository(private val context: Context) {
     }
 
     private fun previewShare(value:Float?,migrated:Boolean):Float =
-        if(!migrated&&value==.41f) .43f else value?.takeIf{it.isFinite()}?.coerceIn(.30f,.65f)?:.43f
+        if (!migrated && value == .41f) AppSettings.DEFAULT_PREVIEW_SHARE
+        else value?.takeIf { it.isFinite() }?.coerceIn(.30f, .65f) ?: AppSettings.DEFAULT_PREVIEW_SHARE
 
     val settingsFlow: Flow<AppSettings> = context.vexoDataStore.data.map { prefs ->
         val theme = ThemePreset.entries.firstOrNull {

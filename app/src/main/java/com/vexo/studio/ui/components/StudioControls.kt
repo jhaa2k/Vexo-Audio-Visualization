@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.HelpOutline
@@ -38,6 +39,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -58,6 +60,8 @@ import kotlin.math.sin
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -85,7 +89,8 @@ fun StudioSlider(
     helpText: String? = null,
     showHelpIcon: Boolean = true,
     onValueChange: (Float) -> Unit,
-    onCommit: () -> Unit = {}
+    onCommit: () -> Unit = {},
+    exactNumericInput: Boolean = false
 ) {
     val palette = LocalVexoPalette.current
     val currentChange by rememberUpdatedState(onValueChange)
@@ -140,7 +145,9 @@ fun StudioSlider(
                 }
             }
 
-            val formatted = if (step >= 1f) {
+            val formatted = if (exactNumericInput) {
+                clamped.toString().removeSuffix(".0") + if (units.isNotEmpty()) " $units" else ""
+            } else if (step >= 1f) {
                 "${clamped.roundToInt()}${if (units.isNotEmpty()) " $units" else ""}"
             } else {
                 "${if (step < 0.01f) "%.3f".format(clamped) else "%.2f".format(clamped)}${if (units.isNotEmpty()) " $units" else ""}"
@@ -176,7 +183,7 @@ fun StudioSlider(
     }
 
     if (showNumericDialog) {
-        var input by remember { mutableStateOf(if (step >= 1f) clamped.roundToInt().toString() else String.format(java.util.Locale.ROOT,"%.3f",clamped)) }
+        var input by remember { mutableStateOf(if (exactNumericInput) clamped.toString().removeSuffix(".0") else if (step >= 1f) clamped.roundToInt().toString() else String.format(java.util.Locale.ROOT,"%.3f",clamped)) }
         val parsed=SliderValuePolicy.parse(input)
         AlertDialog(
             onDismissRequest = { showNumericDialog = false },
@@ -199,7 +206,11 @@ fun StudioSlider(
             },
             confirmButton = {
                 TextButton(enabled=parsed!=null,onClick = {
-                    parsed?.let{onValueChange(quantize(it));onCommit();showNumericDialog=false}
+                    parsed?.let {
+                        onValueChange(if (exactNumericInput) SliderValuePolicy.safe(it, min, max, defaultValue) else quantize(it))
+                        onCommit()
+                        showNumericDialog = false
+                    }
                 }) { Text("APPLY") }
             },
             dismissButton = {
@@ -235,7 +246,8 @@ fun RegisteredSlider(
     value: Float,
     showHelpIcon: Boolean = true,
     onValueChange: (Float) -> Unit,
-    onCommit: () -> Unit = {}
+    onCommit: () -> Unit = {},
+    exactNumericInput: Boolean = false
 ) {
     val desc: PropertyDescriptor = PropertyRegistry.descriptors[descriptorKey]
         ?: PropertyDescriptor(descriptorKey, descriptorKey, "", value, 0f, 10f, 0.1f, "")
@@ -250,7 +262,8 @@ fun RegisteredSlider(
         helpText = desc.help,
         showHelpIcon = showHelpIcon,
         onValueChange = onValueChange,
-        onCommit = onCommit
+        onCommit = onCommit,
+        exactNumericInput = exactNumericInput
     )
 }
 
@@ -352,16 +365,29 @@ private fun ColorSwatch(argb:Int,modifier:Modifier=Modifier){
 private fun StudioColorWheelDialog(label:String,argb:Int,onApply:(Int)->Unit,onCancel:()->Unit){
     val p=LocalVexoPalette.current
     val initial=remember(argb){FloatArray(3).also{android.graphics.Color.colorToHSV(argb,it)}}
-    var hue by remember(argb){mutableStateOf(initial[0])}
-    var saturation by remember(argb){mutableStateOf(initial[1])}
-    var value by remember(argb){mutableStateOf(initial[2])}
-    var alpha by remember(argb){mutableStateOf(((argb ushr 24)and 255)/255f)}
-    var hex by remember(argb){mutableStateOf("%08X".format(argb))}
+    var hue by rememberSaveable(argb){mutableStateOf(initial[0])}
+    var saturation by rememberSaveable(argb){mutableStateOf(initial[1])}
+    var value by rememberSaveable(argb){mutableStateOf(initial[2])}
+    var alpha by rememberSaveable(argb){mutableStateOf(((argb ushr 24)and 255)/255f)}
+    var hex by rememberSaveable(argb){mutableStateOf("%08X".format(argb))}
     val draft=android.graphics.Color.HSVToColor((alpha*255).roundToInt(),floatArrayOf(hue,saturation,value))
     fun sync(){hex="%08X".format(android.graphics.Color.HSVToColor((alpha*255).roundToInt(),floatArrayOf(hue,saturation,value)))}
-    fun select(color:Int){val hsv=FloatArray(3);android.graphics.Color.colorToHSV(color,hsv);hue=hsv[0];saturation=hsv[1];value=hsv[2];alpha=((color ushr 24)and 255)/255f;sync()}
-    val raw=hex.trim().removePrefix("#")
-    val parsed=raw.toLongOrNull(16)?.takeIf{raw.length==6||raw.length==8}?.let{if(raw.length==6)(it or 0xFF000000L).toInt()else it.toInt()}
+    fun updateColor(color: Int) {
+        val hsv = FloatArray(3)
+        android.graphics.Color.colorToHSV(color, hsv)
+        hue = hsv[0]
+        saturation = hsv[1]
+        value = hsv[2]
+        alpha = ((color ushr 24) and 255) / 255f
+    }
+    fun parseHex(input: String): Int? {
+        val digits = input.trim().removePrefix("#")
+        if (digits.length != 6 && digits.length != 8) return null
+        if (!digits.all { it in '0'..'9' || it in 'a'..'f' || it in 'A'..'F' }) return null
+        val color = digits.toLong(16).toInt()
+        return if (digits.length == 6) color or 0xFF000000.toInt() else color
+    }
+    val parsed = parseHex(hex)
     val presets=listOf(0xFFFFFFFF.toInt(),0xFFC5F84A.toInt(),0xFF38BDF8.toInt(),0xFFF59E0B.toInt(),0xFFEF4444.toInt(),0xFFA855F7.toInt(),0xFF10B981.toInt(),0xFF000000.toInt(),0)
     val choose by rememberUpdatedState<(Offset,Float,Float)->Unit>({position,w,h->
         val dx=position.x-w*.5f;val dy=position.y-h*.5f;val radius=minOf(w,h)*.43f
@@ -371,25 +397,27 @@ private fun StudioColorWheelDialog(label:String,argb:Int,onApply:(Int)->Unit,onC
     })
     AlertDialog(onDismissRequest=onCancel,title={Text(label)},text={
         BoxWithConstraints(Modifier.fillMaxWidth().heightIn(max = 490.dp)) {
-            val wheelSize = minOf(176.dp, maxWidth, maxHeight * .35f)
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                val rainbow=listOf(Color.Red,Color.Yellow,Color.Green,Color.Cyan,Color.Blue,Color.Magenta,Color.Red)
-                Canvas(Modifier.size(wheelSize).pointerInput(Unit){detectTapGestures{choose(it,size.width.toFloat(),size.height.toFloat())}}.pointerInput(Unit){
-                    detectDragGestures(onDragStart={choose(it,size.width.toFloat(),size.height.toFloat())}){change,_->choose(change.position,size.width.toFloat(),size.height.toFloat());change.consume()}
-                }){
-                    val radius=size.minDimension*.43f
-                    drawCircle(Brush.sweepGradient(rainbow,center),radius,center)
-                    drawCircle(Brush.radialGradient(listOf(Color.White,Color.Transparent),center,radius),radius,center)
-                    if(value<1f)drawCircle(Color.Black.copy(alpha=1f-value),radius,center)
-                    val radians=hue*PI.toFloat()/180f
-                    val mark=center+Offset(cos(radians),sin(radians))*radius*saturation
-                    drawCircle(Color.Black,8.dp.toPx(),mark,style=Stroke(3.dp.toPx()))
-                    drawCircle(Color.White,8.dp.toPx(),mark,style=Stroke(1.5.dp.toPx()))
-                }
+            val wheelSize = minOf(176.dp, maxWidth)
+            val focusManager = LocalFocusManager.current
+            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 Column(
                     Modifier.fillMaxWidth().weight(1f, fill = false).verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
                 ) {
+                    val rainbow=listOf(Color.Red,Color.Yellow,Color.Green,Color.Cyan,Color.Blue,Color.Magenta,Color.Red)
+                    Canvas(Modifier.size(wheelSize).pointerInput(Unit){detectTapGestures{choose(it,size.width.toFloat(),size.height.toFloat())}}.pointerInput(Unit){
+                        detectDragGestures(onDragStart={choose(it,size.width.toFloat(),size.height.toFloat())}){change,_->choose(change.position,size.width.toFloat(),size.height.toFloat());change.consume()}
+                    }){
+                        val radius=size.minDimension*.43f
+                        drawCircle(Brush.sweepGradient(rainbow,center),radius,center)
+                        drawCircle(Brush.radialGradient(listOf(Color.White,Color.Transparent),center,radius),radius,center)
+                        if(value<1f)drawCircle(Color.Black.copy(alpha=1f-value),radius,center)
+                        val radians=hue*PI.toFloat()/180f
+                        val mark=center+Offset(cos(radians),sin(radians))*radius*saturation
+                        drawCircle(Color.Black,8.dp.toPx(),mark,style=Stroke(3.dp.toPx()))
+                        drawCircle(Color.White,8.dp.toPx(),mark,style=Stroke(1.5.dp.toPx()))
+                    }
                     StudioSlider("Hue",hue,0f,359.9f,0f,"°",1f,onValueChange={hue=it;sync()})
                     StudioSlider("Saturation",saturation,0f,1f,1f,"",.01f,onValueChange={saturation=it;sync()})
                     StudioSlider("Brightness",value,0f,1f,1f,"",.01f,onValueChange={value=it;sync()})
@@ -398,18 +426,23 @@ private fun StudioColorWheelDialog(label:String,argb:Int,onApply:(Int)->Unit,onC
                         Column(Modifier.weight(1f)){Text("Original",style=MaterialTheme.typography.labelSmall);ColorSwatch(argb,Modifier.fillMaxWidth().height(32.dp))}
                         Column(Modifier.weight(1f)){Text("New",style=MaterialTheme.typography.labelSmall);ColorSwatch(draft,Modifier.fillMaxWidth().height(32.dp))}
                     }
-                    OutlinedTextField(hex,{input->
-                        hex=input.take(9)
-                        val clean=hex.trim().removePrefix("#")
-                        clean.toLongOrNull(16)?.takeIf{clean.length==6||clean.length==8}?.let{num->
-                            val col=if(clean.length==6)(num or 0xFF000000L).toInt()else num.toInt()
-                            val hsv=FloatArray(3);android.graphics.Color.colorToHSV(col,hsv);hue=hsv[0];saturation=hsv[1];value=hsv[2];alpha=((col ushr 24)and 255)/255f
-                        }
-                    },label={Text("HEX · RRGGBB / AARRGGBB")},singleLine=true,isError=parsed==null,modifier=Modifier.fillMaxWidth())
                     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(5.dp)){
-                        presets.forEach{col->ColorSwatch(col,Modifier.size(29.dp).clickable{select(col)})}
+                        presets.forEach{col->ColorSwatch(col,Modifier.size(29.dp).clickable { updateColor(col); sync() })}
                     }
                 }
+                OutlinedTextField(
+                    value = hex,
+                    onValueChange = { input ->
+                        hex = input
+                        parseHex(input)?.let(::updateColor)
+                    },
+                    label = { Text("HEX · RRGGBB / AARRGGBB") },
+                    singleLine = true,
+                    isError = parsed == null,
+                    keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, imeAction = ImeAction.Done),
+                    keyboardActions = KeyboardActions(onDone = { focusManager.clearFocus() }),
+                    modifier = Modifier.fillMaxWidth()
+                )
             }
         }
     },confirmButton={TextButton(enabled=parsed!=null,onClick={parsed?.let(onApply)}){Text("APPLY")}},dismissButton={TextButton(onClick=onCancel){Text("CANCEL")}})

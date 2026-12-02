@@ -19,6 +19,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.foundation.border
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.clickable
@@ -305,29 +306,32 @@ private fun VexoRootApp(vm: StudioViewModel, settings:com.vexo.studio.model.AppS
                 Surface(modifier=Modifier.fillMaxWidth().padding(horizontal=12.dp,vertical=if(compactHeight)1.dp else 4.dp),shape=palette.navShape,color=palette.glassPanel,tonalElevation=0.dp,shadowElevation=0.dp,border=androidx.compose.foundation.BorderStroke(1.dp,palette.border)){
                     if(uiState.navDestination==NavDestination.STUDIO){
                         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).selectableGroup().padding(3.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(3.dp)){
-                            StudioTab.entries.forEach{tab->
+                            StudioTab.entries.forEachIndexed { index, tab ->
+                                if (index > 0) StudioNavDivider()
                                 val icon = when (tab) {
                                     StudioTab.LAYERS -> StudioIcons.Layers
                                     StudioTab.PROPERTIES -> StudioIcons.Sliders
                                     StudioTab.ASSETS -> StudioIcons.Image
                                     StudioTab.PRESETS -> StudioIcons.Grid
                                 }
-                                Box(Modifier.width(48.dp)) {
+                                Box(Modifier.width(48.dp), contentAlignment = Alignment.Center) {
                                     StudioNavItem(tab.label, icon, uiState.studioTab == tab, accessibilityLabel = "Studio "+tab.label) {
                                         vm.selectStudioTab(tab)
                                     }
                                 }
                             }
-                            Box(Modifier.width(1.dp).height(28.dp).background(palette.border))
-                            destinations.filter { it != NavDestination.STUDIO }.forEach { dest ->
-                                Box(Modifier.width(48.dp)) {
+                            StudioNavDivider()
+                            destinations.filter { it != NavDestination.STUDIO }.forEachIndexed { index, dest ->
+                                if (index > 0) StudioNavDivider()
+                                Box(Modifier.width(48.dp), contentAlignment = Alignment.Center) {
                                     StudioNavItem(dest.label, dest.navigationIcon, false) { vm.navigateTo(dest) }
                                 }
                             }
                         }
                     }else{
                     Row(Modifier.fillMaxWidth().selectableGroup().padding(3.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(2.dp)){
-                        destinations.forEach { dest ->
+                        destinations.forEachIndexed { index, dest ->
+                            if (index > 0) StudioNavDivider()
                             Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
                                 StudioNavItem(dest.label, dest.navigationIcon, uiState.navDestination == dest) { vm.navigateTo(dest) }
                             }
@@ -458,12 +462,17 @@ private val NavDestination.navigationIcon: ImageVector
     }
 
 @Composable
+private fun StudioNavDivider() {
+    Box(Modifier.width(1.dp).height(24.dp).background(LocalVexoPalette.current.border))
+}
+
+@Composable
 private fun StudioNavItem(label: String, glyph: ImageVector, active: Boolean, accessibilityLabel: String = label, onClick: () -> Unit) {
     val palette = LocalVexoPalette.current
     val fill by animateColorAsState(if (active) palette.accent.copy(alpha = .15f) else Color.Transparent, label = "nav selection")
     StudioIconTooltip(label) {
         Box(
-            Modifier.fillMaxWidth().height(48.dp).clip(palette.navShape).background(fill)
+            Modifier.size(48.dp).clip(CircleShape).background(fill)
                 .semantics { contentDescription = accessibilityLabel }
                 .selectable(selected = active, role = Role.Tab, onClick = onClick),
             contentAlignment = Alignment.Center

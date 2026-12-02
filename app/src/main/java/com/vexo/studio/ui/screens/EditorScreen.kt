@@ -147,7 +147,7 @@ fun EditorScreen(
     val palette = LocalVexoPalette.current
     val configuration = LocalConfiguration.current
     val isLandscape=StudioLayoutPolicy.splitWorkspace(configuration.screenWidthDp.toFloat(),configuration.orientation==Configuration.ORIENTATION_LANDSCAPE)
-    val requestedShare=settings.previewShare.takeIf{it.isFinite()}?.coerceIn(.30f,.65f)?:.43f
+    val requestedShare=settings.previewShare.takeIf{it.isFinite()}?.coerceIn(.30f,.65f)?: AppSettings.DEFAULT_PREVIEW_SHARE
     val previewShare=if(isLandscape)StudioLayoutPolicy.splitPreviewShare(configuration.screenWidthDp.toFloat(),requestedShare)else requestedShare
 
     if (uiState.isFullscreenPreview) {
@@ -241,11 +241,13 @@ fun EditorScreen(
         }
     } else {
         Column(modifier = Modifier.fillMaxSize().clipToBounds()) {
+            PreviewToolbar(vm, uiState)
             PreviewBlock(
                 vm = vm,
                 uiState = uiState,
                 sceneSnapshot = sceneSnapshot,
                 targetFps = settings.previewFps,
+                showToolbar = false,
                 renderScale = settings.previewScale,
                 showDiagnostics = settings.showPreviewDiagnostics,
                 adaptiveQuality = settings.adaptivePreview,
@@ -288,59 +290,66 @@ private fun PreviewBlock(
     continuousRendering: Boolean,
     modifier: Modifier = Modifier,
     renderScale: Float = 1f,
+    showToolbar: Boolean = true,
     showDiagnostics:Boolean=false,
     adaptiveQuality:Boolean=false,
     glassBlurDp:Float?=null,
     onGlassFrame:((android.graphics.Bitmap?)->Unit)?=null
 ) {
-    val palette = LocalVexoPalette.current
-    Column(modifier=modifier.clipToBounds()){
-        BoxWithConstraints(Modifier.fillMaxWidth().background(palette.glassPanel)){
-            val fontScale=LocalDensity.current.fontScale
-            val compact=StudioLayoutPolicy.compactToolbar(maxWidth.value,fontScale)
-            val overflowHistory=StudioLayoutPolicy.overflowHistory(maxWidth.value,fontScale)
-            var ratios by remember{mutableStateOf(false)}
-            var more by remember{mutableStateOf(false)}
-            val selectedPreview=uiState.previewSelectedComposition&&uiState.selectedCompositionIndex!=0
-            Row(Modifier.fillMaxWidth().padding(horizontal=2.dp),verticalAlignment=Alignment.CenterVertically){
-                if(!overflowHistory){
-                    IconButton(onClick=vm::undo,enabled=uiState.canUndo,modifier=Modifier.size(40.dp)){Icon(Icons.Outlined.Undo,"Undo",modifier=Modifier.size(18.dp),tint=if(uiState.canUndo)palette.textPrimary else palette.border)}
-                    IconButton(onClick=vm::redo,enabled=uiState.canRedo,modifier=Modifier.size(40.dp)){Icon(Icons.Outlined.Redo,"Redo",modifier=Modifier.size(18.dp),tint=if(uiState.canRedo)palette.textPrimary else palette.border)}
-                }
-                Box(Modifier.weight(1f)){
-                    Row(Modifier.fillMaxWidth().clip(palette.buttonShape).background(palette.panelElevated).clickable{ratios=true}.padding(horizontal=6.dp,vertical=10.dp),verticalAlignment=Alignment.CenterVertically){
-                        Text(uiState.project.canvas.aspectRatio.label,style=MaterialTheme.typography.labelSmall,color=palette.accent,maxLines=1,overflow=TextOverflow.Ellipsis,modifier=Modifier.weight(1f))
-                        Icon(Icons.Default.ExpandMore,"Aspect ratio",modifier=Modifier.size(16.dp),tint=palette.textSecondary)
-                    }
-                    DropdownMenu(expanded=ratios,onDismissRequest={ratios=false}){
-                        AspectRatioPreset.entries.forEach{ratio->
-                            DropdownMenuItem(text={Text(ratio.label,color=if(ratio==uiState.project.canvas.aspectRatio)palette.accent else palette.textPrimary)},onClick={vm.setAspectRatio(ratio);ratios=false})
-                        }
-                    }
-                }
-                if(!compact){
-                    Text(if(selectedPreview)"C${uiState.selectedCompositionIndex}" else "FINAL",style=MaterialTheme.typography.labelSmall,color=if(selectedPreview)palette.accent else palette.textSecondary,
-                        modifier=Modifier.clickable(enabled=uiState.selectedCompositionIndex!=0){vm.toggleCompositionPreview()}.padding(horizontal=6.dp,vertical=12.dp))
-                    IconButton(onClick=vm::toggleSafeAreaGuides,modifier=Modifier.size(40.dp)){Icon(Icons.Outlined.GridOn,"Safe area",tint=if(uiState.project.canvas.showSafeAreaGuides)palette.accent else palette.textSecondary,modifier=Modifier.size(18.dp))}
-                    IconButton(onClick=vm::resetPreviewCamera,modifier=Modifier.size(40.dp)){Icon(Icons.Outlined.CropFree,"Reset zoom",tint=palette.textSecondary,modifier=Modifier.size(18.dp))}
-                }else{
-                    Box{
-                        IconButton(onClick={more=true},modifier=Modifier.size(40.dp)){Icon(Icons.Default.MoreVert,"Preview actions",tint=palette.textSecondary)}
-                        DropdownMenu(expanded=more,onDismissRequest={more=false}){
-                            if(overflowHistory){
-                                DropdownMenuItem(enabled=uiState.canUndo,text={Text("Undo")},onClick={vm.undo();more=false})
-                                DropdownMenuItem(enabled=uiState.canRedo,text={Text("Redo")},onClick={vm.redo();more=false})
-                            }
-                            DropdownMenuItem(enabled=uiState.selectedCompositionIndex!=0,text={Text(if(selectedPreview)"Preview final composition" else "Preview selected composition")},onClick={vm.toggleCompositionPreview();more=false})
-                            DropdownMenuItem(text={Text(if(uiState.project.canvas.showSafeAreaGuides)"Hide safe area" else "Show safe area")},onClick={vm.toggleSafeAreaGuides();more=false})
-                            DropdownMenuItem(text={Text("Reset preview zoom")},onClick={vm.resetPreviewCamera();more=false})
-                        }
-                    }
-                }
-                IconButton(onClick=vm::toggleFullscreenPreview,modifier=Modifier.size(44.dp)){Icon(Icons.Outlined.Fullscreen,"Fullscreen",tint=palette.textPrimary,modifier=Modifier.size(21.dp))}
-            }
-        }
+    Column(modifier = modifier.clipToBounds()) {
+        if (showToolbar) PreviewToolbar(vm, uiState)
         VexoPreviewSurface(aspectRatio=uiState.project.canvas.aspectRatio,sceneSnapshot=sceneSnapshot.collectAsState().value,onTransformGesture=vm::updatePreviewTransform,modifier=Modifier.weight(1f).fillMaxWidth().clipToBounds(),targetFps=targetFps,continuousRendering=continuousRendering,renderScale=renderScale,showDiagnostics=showDiagnostics,adaptiveQuality=adaptiveQuality,glassBlurDp=glassBlurDp,onGlassFrame=onGlassFrame)
+    }
+}
+
+@UnstableApi
+@Composable
+private fun PreviewToolbar(vm: StudioViewModel, uiState: StudioUiState) {
+    val palette = LocalVexoPalette.current
+    BoxWithConstraints(Modifier.fillMaxWidth().background(palette.glassPanel)){
+        val fontScale=LocalDensity.current.fontScale
+        val compact=StudioLayoutPolicy.compactToolbar(maxWidth.value,fontScale)
+        val overflowHistory=StudioLayoutPolicy.overflowHistory(maxWidth.value,fontScale)
+        var ratios by remember{mutableStateOf(false)}
+        var more by remember{mutableStateOf(false)}
+        val selectedPreview=uiState.previewSelectedComposition&&uiState.selectedCompositionIndex!=0
+        Row(Modifier.fillMaxWidth().padding(horizontal=2.dp),verticalAlignment=Alignment.CenterVertically){
+            if(!overflowHistory){
+                IconButton(onClick=vm::undo,enabled=uiState.canUndo,modifier=Modifier.size(40.dp)){Icon(Icons.Outlined.Undo,"Undo",modifier=Modifier.size(18.dp),tint=if(uiState.canUndo)palette.textPrimary else palette.border)}
+                IconButton(onClick=vm::redo,enabled=uiState.canRedo,modifier=Modifier.size(40.dp)){Icon(Icons.Outlined.Redo,"Redo",modifier=Modifier.size(18.dp),tint=if(uiState.canRedo)palette.textPrimary else palette.border)}
+            }
+            Box(Modifier.weight(1f)){
+                Row(Modifier.fillMaxWidth().clip(palette.buttonShape).background(palette.panelElevated).clickable{ratios=true}.padding(horizontal=6.dp,vertical=10.dp),verticalAlignment=Alignment.CenterVertically){
+                    Text(uiState.project.canvas.aspectRatio.label,style=MaterialTheme.typography.labelSmall,color=palette.accent,maxLines=1,overflow=TextOverflow.Ellipsis,modifier=Modifier.weight(1f))
+                    Icon(Icons.Default.ExpandMore,"Aspect ratio",modifier=Modifier.size(16.dp),tint=palette.textSecondary)
+                }
+                DropdownMenu(expanded=ratios,onDismissRequest={ratios=false}){
+                    AspectRatioPreset.entries.forEach{ratio->
+                        DropdownMenuItem(text={Text(ratio.label,color=if(ratio==uiState.project.canvas.aspectRatio)palette.accent else palette.textPrimary)},onClick={vm.setAspectRatio(ratio);ratios=false})
+                    }
+                }
+            }
+            if(!compact){
+                Text(if(selectedPreview)"C${uiState.selectedCompositionIndex}" else "FINAL",style=MaterialTheme.typography.labelSmall,color=if(selectedPreview)palette.accent else palette.textSecondary,
+                    modifier=Modifier.clickable(enabled=uiState.selectedCompositionIndex!=0){vm.toggleCompositionPreview()}.padding(horizontal=6.dp,vertical=12.dp))
+                IconButton(onClick=vm::toggleSafeAreaGuides,modifier=Modifier.size(40.dp)){Icon(Icons.Outlined.GridOn,"Safe area",tint=if(uiState.project.canvas.showSafeAreaGuides)palette.accent else palette.textSecondary,modifier=Modifier.size(18.dp))}
+                IconButton(onClick=vm::resetPreviewCamera,modifier=Modifier.size(40.dp)){Icon(Icons.Outlined.CropFree,"Reset zoom",tint=palette.textSecondary,modifier=Modifier.size(18.dp))}
+            }else{
+                Box{
+                    IconButton(onClick={more=true},modifier=Modifier.size(40.dp)){Icon(Icons.Default.MoreVert,"Preview actions",tint=palette.textSecondary)}
+                    DropdownMenu(expanded=more,onDismissRequest={more=false}){
+                        if(overflowHistory){
+                            DropdownMenuItem(enabled=uiState.canUndo,text={Text("Undo")},onClick={vm.undo();more=false})
+                            DropdownMenuItem(enabled=uiState.canRedo,text={Text("Redo")},onClick={vm.redo();more=false})
+                        }
+                        DropdownMenuItem(enabled=uiState.selectedCompositionIndex!=0,text={Text(if(selectedPreview)"Preview final composition" else "Preview selected composition")},onClick={vm.toggleCompositionPreview();more=false})
+                        DropdownMenuItem(text={Text(if(uiState.project.canvas.showSafeAreaGuides)"Hide safe area" else "Show safe area")},onClick={vm.toggleSafeAreaGuides();more=false})
+                        DropdownMenuItem(text={Text("Reset preview zoom")},onClick={vm.resetPreviewCamera();more=false})
+                    }
+                }
+            }
+            IconButton(onClick=vm::toggleFullscreenPreview,modifier=Modifier.size(44.dp)){Icon(Icons.Outlined.Fullscreen,"Fullscreen",tint=palette.textPrimary,modifier=Modifier.size(21.dp))}
+        }
     }
 }
 
@@ -908,28 +917,28 @@ private fun PropertiesTab(
             )
             RegisteredSlider("opacity", layer.common.opacity, settings.showPropertyHelpHints, { v ->
                 beginDrag(); vm.updateLayer(layer.common.id, false) { it.copy(common = it.common.copy(opacity = v)) }
-            }, ::endDrag)
+            }, ::endDrag, exactNumericInput = true)
             RegisteredSlider("posX", layer.common.posX, settings.showPropertyHelpHints, { v ->
                 beginDrag(); vm.updateLayer(layer.common.id, false) { it.copy(common = it.common.copy(posX = v)) }
-            }, ::endDrag)
+            }, ::endDrag, exactNumericInput = true)
             RegisteredSlider("posY", layer.common.posY, settings.showPropertyHelpHints, { v ->
                 beginDrag(); vm.updateLayer(layer.common.id, false) { it.copy(common = it.common.copy(posY = v)) }
-            }, ::endDrag)
+            }, ::endDrag, exactNumericInput = true)
             StudioToggleRow("Uniform Scale", layer.common.scaleIsUniform) { v -> vm.updateLayer(layer.common.id) { it.copy(common = it.common.copy(scaleIsUniform = v,scaleY=if(v)it.common.scaleX else it.common.scaleY)) } }
             StudioChipSelector("Anchor X", com.vexo.studio.model.AnchorMode.entries, layer.common.anchorX, { it.name }) { v -> vm.updateLayer(layer.common.id) { it.copy(common=it.common.copy(anchorX=v)) } }
             StudioChipSelector("Anchor Y", com.vexo.studio.model.AnchorMode.entries, layer.common.anchorY, { it.name }) { v -> vm.updateLayer(layer.common.id) { it.copy(common=it.common.copy(anchorY=v)) } }
-            StudioSlider("Pivot X", layer.common.alignmentX, 0f, 1f, 0.5f, "", 0.01f, onValueChange = { v -> beginDrag(); vm.updateLayer(layer.common.id, false) { it.copy(common = it.common.copy(alignmentX = v)) } }, onCommit = ::endDrag)
-            StudioSlider("Pivot Y", layer.common.alignmentY, 0f, 1f, 0.5f, "", 0.01f, onValueChange = { v -> beginDrag(); vm.updateLayer(layer.common.id, false) { it.copy(common = it.common.copy(alignmentY = v)) } }, onCommit = ::endDrag)
+            StudioSlider("Pivot X", layer.common.alignmentX, 0f, 1f, 0.5f, "", 0.01f, onValueChange = { v -> beginDrag(); vm.updateLayer(layer.common.id, false) { it.copy(common = it.common.copy(alignmentX = v)) } }, onCommit = ::endDrag, exactNumericInput = true)
+            StudioSlider("Pivot Y", layer.common.alignmentY, 0f, 1f, 0.5f, "", 0.01f, onValueChange = { v -> beginDrag(); vm.updateLayer(layer.common.id, false) { it.copy(common = it.common.copy(alignmentY = v)) } }, onCommit = ::endDrag, exactNumericInput = true)
             RegisteredSlider("scaleX", layer.common.scaleX, settings.showPropertyHelpHints, { v ->
                 beginDrag(); vm.updateLayer(layer.common.id, false) { it.copy(common = it.common.copy(scaleX = v,scaleY=if(it.common.scaleIsUniform)v else it.common.scaleY)) }
-            }, ::endDrag)
+            }, ::endDrag, exactNumericInput = true)
             if(layer.common.scaleIsUniform)Text("Scale Y follows Scale X",style=MaterialTheme.typography.labelSmall,color=palette.textSecondary)
             else RegisteredSlider("scaleY", layer.common.scaleY, settings.showPropertyHelpHints, { v ->
                 beginDrag(); vm.updateLayer(layer.common.id, false) { it.copy(common = it.common.copy(scaleY = v)) }
-            }, ::endDrag)
+            }, ::endDrag, exactNumericInput = true)
             RegisteredSlider("rotationDeg", layer.common.rotationDeg, settings.showPropertyHelpHints, { v ->
                 beginDrag(); vm.updateLayer(layer.common.id, false) { it.copy(common = it.common.copy(rotationDeg = v)) }
-            }, ::endDrag)
+            }, ::endDrag, exactNumericInput = true)
         }
 
         // Section 2: Audio-Reactive Measures

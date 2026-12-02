@@ -891,7 +891,7 @@ data class AppSettings(
     val controlScale: Float = 1f,
     val uiTextScale: Float = 1f,
     val previewFps: Int = 30,
-    val previewShare: Float = 0.43f,
+    val previewShare: Float = DEFAULT_PREVIEW_SHARE,
     val portraitOverlay: Boolean = false,
     val wallpaperUri: String = "",
     val wallpaperBlurDp: Float = 16f,
@@ -902,7 +902,11 @@ data class AppSettings(
     val profileBio: String = "",
     val profilePhotoUri: String = "",
     val uppercaseInterfaceText: Boolean = false
-)
+) {
+    companion object {
+        const val DEFAULT_PREVIEW_SHARE = 0.50f
+    }
+}
 
 @Serializable
 data class PropertyDescriptor(
