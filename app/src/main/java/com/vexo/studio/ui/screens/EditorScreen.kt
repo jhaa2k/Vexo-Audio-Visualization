@@ -531,6 +531,9 @@ private fun LayersTab(
                 }
             },confirmButton={TextButton(onClick={showDependencies=false}){Text("CLOSE")}})
         }
+        var canvasOpen by rememberSaveable(uiState.project.id) { mutableStateOf(false) }
+        var cameraOpen by rememberSaveable(uiState.project.id) { mutableStateOf(false) }
+        val showProjectControls = activeComp.index == 0
         Row(
             Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -545,50 +548,45 @@ private fun LayersTab(
                     PanelText("Multi-select", color = palette.accent)
                 }
             }
-        }
-        if(timeline){
-            LayerTimelinePanel(vm,uiState,activeComp)
-            return@Column
-        }
-        if(searchOpen)CompactStudioSearch(layerQuery,{layerQuery=it.take(80)},"Search layers",Modifier.fillMaxWidth().padding(horizontal=6.dp))
-        var canvasOpen by rememberSaveable(uiState.project.id) { mutableStateOf(false) }
-        var cameraOpen by rememberSaveable(uiState.project.id) { mutableStateOf(false) }
-        if (activeComp.index == 0) {
-            Column(Modifier.fillMaxWidth().padding(horizontal = 6.dp)) {
-                Column(
-                    Modifier.fillMaxWidth().clip(palette.shape)
-                        .background(palette.glassPanel).border(1.dp, palette.border, palette.shape)
-                ) {
-                    Row(
-                        Modifier.fillMaxWidth().heightIn(min = 48.dp)
-                            .clickable(role = Role.Button, onClickLabel = if (canvasOpen) "Collapse" else "Expand") {
-                                canvasOpen = !canvasOpen
-                            }.padding(horizontal = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        PanelText("Canvas background", Modifier.weight(1f),
-                            style = MaterialTheme.typography.bodyMedium, color = palette.textPrimary)
-                        Icon(if (canvasOpen) Icons.Default.ExpandLess else StudioIcons.ChevronDown,
-                            null, tint = palette.textSecondary, modifier = Modifier.size(18.dp))
-                    }
-                    if (canvasOpen) {
-                        Box(Modifier.padding(horizontal = 12.dp)) {
-                            StudioColorPickerRow("Background", uiState.project.canvas.backgroundColorArgb, vm::setCanvasColor)
-                        }
-                    }
+            if (showProjectControls) {
+                TextButton(onClick = { canvasOpen = !canvasOpen }) {
+                    PanelText("Canvas background", color = if (canvasOpen) palette.accent else palette.textPrimary)
+                    Icon(
+                        if (canvasOpen) Icons.Default.ExpandLess else StudioIcons.ChevronDown,
+                        null, tint = palette.textSecondary, modifier = Modifier.size(16.dp)
+                    )
                 }
-                TextButton(onClick = { cameraOpen = true }, modifier = Modifier.fillMaxWidth()) {
+                TextButton(onClick = { cameraOpen = true }) {
                     val enabled = uiState.project.canvas.camera.enabled
                     PanelText("Project camera", color = palette.textPrimary)
-                    Spacer(Modifier.width(8.dp))
-                    PanelText(if (enabled) "On" else "Off", style = MaterialTheme.typography.labelSmall,
-                        color = if (enabled) palette.accent else palette.textSecondary)
+                    Spacer(Modifier.width(6.dp))
+                    PanelText(
+                        if (enabled) "On" else "Off", style = MaterialTheme.typography.labelSmall,
+                        color = if (enabled) palette.accent else palette.textSecondary
+                    )
                 }
             }
-            if (cameraOpen) ProjectCameraDialog(uiState.project.canvas.camera,
-                uiState.project.audioProviders.map { it.index }, onDismiss = { cameraOpen = false },
-                onApply = { vm.setProjectCamera(it); cameraOpen = false })
         }
+        if (showProjectControls && canvasOpen) {
+            Box(Modifier.fillMaxWidth().padding(horizontal = 6.dp)
+                .clip(palette.shape).background(palette.glassPanel)
+                .border(1.dp, palette.border, palette.shape).padding(horizontal = 12.dp)) {
+                StudioColorPickerRow("Background", uiState.project.canvas.backgroundColorArgb, vm::setCanvasColor)
+            }
+        }
+        if (showProjectControls && cameraOpen) {
+            ProjectCameraDialog(
+                uiState.project.canvas.camera,
+                uiState.project.audioProviders.map { it.index },
+                onDismiss = { cameraOpen = false },
+                onApply = { vm.setProjectCamera(it); cameraOpen = false }
+            )
+        }
+        if (timeline) {
+            LayerTimelinePanel(vm, uiState, activeComp)
+            return@Column
+        }
+        if (searchOpen) CompactStudioSearch(layerQuery, { layerQuery = it.take(80) }, "Search layers", Modifier.fillMaxWidth().padding(horizontal = 6.dp))
         LazyColumn(
             modifier = Modifier
                 .weight(1f).fillMaxWidth()
