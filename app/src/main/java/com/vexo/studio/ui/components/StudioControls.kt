@@ -89,8 +89,7 @@ fun StudioSlider(
     helpText: String? = null,
     showHelpIcon: Boolean = true,
     onValueChange: (Float) -> Unit,
-    onCommit: () -> Unit = {},
-    exactNumericInput: Boolean = false
+    onCommit: () -> Unit = {}
 ) {
     val palette = LocalVexoPalette.current
     val currentChange by rememberUpdatedState(onValueChange)
@@ -100,9 +99,8 @@ fun StudioSlider(
 
     val clamped = SliderValuePolicy.safe(value,min,max,defaultValue)
 
-    fun quantize(raw: Float): Float {
-        return SliderValuePolicy.quantize(raw,min,max,step,defaultValue)
-    }
+    val inputStep = SliderValuePolicy.inputStep(step)
+    val numericValue = SliderValuePolicy.format(clamped, inputStep)
 
     Column(
         modifier = Modifier
@@ -120,7 +118,7 @@ fun StudioSlider(
                     .weight(1f)
                     .pointerInput(defaultValue) {
                         detectTapGestures(onDoubleTap = {
-                            currentChange(quantize(defaultValue))
+                            currentChange(SliderValuePolicy.safe(defaultValue, min, max, min))
                             currentCommit()
                         })
                     }
@@ -145,13 +143,7 @@ fun StudioSlider(
                 }
             }
 
-            val formatted = if (exactNumericInput) {
-                clamped.toString().removeSuffix(".0") + if (units.isNotEmpty()) " $units" else ""
-            } else if (step >= 1f) {
-                "${clamped.roundToInt()}${if (units.isNotEmpty()) " $units" else ""}"
-            } else {
-                "${if (step < 0.01f) "%.3f".format(clamped) else "%.2f".format(clamped)}${if (units.isNotEmpty()) " $units" else ""}"
-            }
+            val formatted = if (units.isEmpty()) numericValue else "$numericValue $units"
             Box(
                 modifier = Modifier
                     .border(1.dp, palette.border, palette.shape)
@@ -176,15 +168,21 @@ fun StudioSlider(
             modifier = Modifier.fillMaxWidth().height(StudioLayoutPolicy.sliderTouchHeight(palette.controlScale).dp),
             min = min,
             max = max,
-            step = step,
+            step = inputStep,
             defaultValue = defaultValue,
             onCommit = { currentCommit() }
         )
     }
 
     if (showNumericDialog) {
-        var input by remember { mutableStateOf(if (exactNumericInput) clamped.toString().removeSuffix(".0") else if (step >= 1f) clamped.roundToInt().toString() else String.format(java.util.Locale.ROOT,"%.3f",clamped)) }
-        val parsed=SliderValuePolicy.parse(input)
+        var input by rememberSaveable { mutableStateOf(numericValue) }
+        val parsed = SliderValuePolicy.parse(input)
+        val nudgeBase = SliderValuePolicy.safe(parsed ?: clamped, min, max, defaultValue)
+        val stepLabel = SliderValuePolicy.format(inputStep, inputStep)
+        fun adjust(direction: Int) {
+            val next = SliderValuePolicy.nudge(nudgeBase, inputStep, direction, min, max)
+            input = SliderValuePolicy.format(next, inputStep)
+        }
         AlertDialog(
             onDismissRequest = { showNumericDialog = false },
             title = { Text(label.uppercase(), style = MaterialTheme.typography.titleMedium) },
@@ -200,14 +198,19 @@ fun StudioSlider(
                         onValueChange = { input = it },
                         singleLine = true,
                         isError = parsed==null,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal)
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        modifier = Modifier.fillMaxWidth()
                     )
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        TextButton(enabled = nudgeBase > min, onClick = { adjust(-1) }) { Text("−$stepLabel") }
+                        TextButton(enabled = nudgeBase < max, onClick = { adjust(1) }) { Text("+$stepLabel") }
+                    }
                 }
             },
             confirmButton = {
                 TextButton(enabled=parsed!=null,onClick = {
                     parsed?.let {
-                        onValueChange(if (exactNumericInput) SliderValuePolicy.safe(it, min, max, defaultValue) else quantize(it))
+                        onValueChange(SliderValuePolicy.safe(it, min, max, defaultValue))
                         onCommit()
                         showNumericDialog = false
                     }
@@ -215,7 +218,7 @@ fun StudioSlider(
             },
             dismissButton = {
                 TextButton(onClick = {
-                    onValueChange(quantize(defaultValue))
+                    onValueChange(SliderValuePolicy.safe(defaultValue, min, max, min))
                     onCommit()
                     showNumericDialog = false
                 }) { Text("RESET") }
@@ -246,8 +249,7 @@ fun RegisteredSlider(
     value: Float,
     showHelpIcon: Boolean = true,
     onValueChange: (Float) -> Unit,
-    onCommit: () -> Unit = {},
-    exactNumericInput: Boolean = false
+    onCommit: () -> Unit = {}
 ) {
     val desc: PropertyDescriptor = PropertyRegistry.descriptors[descriptorKey]
         ?: PropertyDescriptor(descriptorKey, descriptorKey, "", value, 0f, 10f, 0.1f, "")
@@ -262,8 +264,7 @@ fun RegisteredSlider(
         helpText = desc.help,
         showHelpIcon = showHelpIcon,
         onValueChange = onValueChange,
-        onCommit = onCommit,
-        exactNumericInput = exactNumericInput
+        onCommit = onCommit
     )
 }
 
@@ -418,7 +419,7 @@ private fun StudioColorWheelDialog(label:String,argb:Int,onApply:(Int)->Unit,onC
                         drawCircle(Color.Black,8.dp.toPx(),mark,style=Stroke(3.dp.toPx()))
                         drawCircle(Color.White,8.dp.toPx(),mark,style=Stroke(1.5.dp.toPx()))
                     }
-                    StudioSlider("Hue",hue,0f,359.9f,0f,"°",1f,onValueChange={hue=it;sync()})
+                    StudioSlider("Hue",hue,0f,359.9f,0f,"°",.1f,onValueChange={hue=it;sync()})
                     StudioSlider("Saturation",saturation,0f,1f,1f,"",.01f,onValueChange={saturation=it;sync()})
                     StudioSlider("Brightness",value,0f,1f,1f,"",.01f,onValueChange={value=it;sync()})
                     StudioSlider("Opacity",alpha,0f,1f,1f,"",.01f,onValueChange={alpha=it;sync()})

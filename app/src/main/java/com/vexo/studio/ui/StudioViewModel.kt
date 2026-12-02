@@ -492,9 +492,16 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
         commitProjectChange(p.copy(canvas=p.canvas.copy(camera=camera)))
     }
 
-    fun setCanvasColor(argb:Int){
-        val p=_uiState.value.project
-        commitProjectChange(p.copy(canvas=p.canvas.copy(backgroundColorArgb=argb)))
+    fun setCanvasBackground(background: com.vexo.studio.model.CanvasConfig) {
+        val project = _uiState.value.project
+        val canvas = project.canvas.copy(
+            backgroundColorArgb = background.backgroundColorArgb,
+            backgroundGradientEnabled = background.backgroundGradientEnabled,
+            backgroundEndColorArgb = background.backgroundEndColorArgb,
+            backgroundAngleDeg = background.backgroundAngleDeg,
+            backgroundOpacity = background.backgroundOpacity
+        )
+        if (canvas != project.canvas) commitProjectChange(project.copy(canvas = canvas))
     }
 
     fun addCreativeLayer(name:String){

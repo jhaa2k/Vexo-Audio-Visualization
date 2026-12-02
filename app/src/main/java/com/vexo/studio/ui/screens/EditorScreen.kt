@@ -550,11 +550,7 @@ private fun LayersTab(
             }
             if (showProjectControls) {
                 TextButton(onClick = { canvasOpen = !canvasOpen }) {
-                    PanelText("Canvas background", color = if (canvasOpen) palette.accent else palette.textPrimary)
-                    Icon(
-                        if (canvasOpen) Icons.Default.ExpandLess else StudioIcons.ChevronDown,
-                        null, tint = palette.textSecondary, modifier = Modifier.size(16.dp)
-                    )
+                    PanelText("Canvas background", color = palette.textPrimary)
                 }
                 TextButton(onClick = { cameraOpen = true }) {
                     val enabled = uiState.project.canvas.camera.enabled
@@ -568,11 +564,11 @@ private fun LayersTab(
             }
         }
         if (showProjectControls && canvasOpen) {
-            Box(Modifier.fillMaxWidth().padding(horizontal = 6.dp)
-                .clip(palette.shape).background(palette.glassPanel)
-                .border(1.dp, palette.border, palette.shape).padding(horizontal = 12.dp)) {
-                StudioColorPickerRow("Background", uiState.project.canvas.backgroundColorArgb, vm::setCanvasColor)
-            }
+            CanvasBackgroundDialog(
+                uiState.project.id, uiState.project.canvas,
+                onDismiss = { canvasOpen = false },
+                onApply = { vm.setCanvasBackground(it); canvasOpen = false }
+            )
         }
         if (showProjectControls && cameraOpen) {
             ProjectCameraDialog(
@@ -915,28 +911,28 @@ private fun PropertiesTab(
             )
             RegisteredSlider("opacity", layer.common.opacity, settings.showPropertyHelpHints, { v ->
                 beginDrag(); vm.updateLayer(layer.common.id, false) { it.copy(common = it.common.copy(opacity = v)) }
-            }, ::endDrag, exactNumericInput = true)
+            }, ::endDrag)
             RegisteredSlider("posX", layer.common.posX, settings.showPropertyHelpHints, { v ->
                 beginDrag(); vm.updateLayer(layer.common.id, false) { it.copy(common = it.common.copy(posX = v)) }
-            }, ::endDrag, exactNumericInput = true)
+            }, ::endDrag)
             RegisteredSlider("posY", layer.common.posY, settings.showPropertyHelpHints, { v ->
                 beginDrag(); vm.updateLayer(layer.common.id, false) { it.copy(common = it.common.copy(posY = v)) }
-            }, ::endDrag, exactNumericInput = true)
+            }, ::endDrag)
             StudioToggleRow("Uniform Scale", layer.common.scaleIsUniform) { v -> vm.updateLayer(layer.common.id) { it.copy(common = it.common.copy(scaleIsUniform = v,scaleY=if(v)it.common.scaleX else it.common.scaleY)) } }
             StudioChipSelector("Anchor X", com.vexo.studio.model.AnchorMode.entries, layer.common.anchorX, { it.name }) { v -> vm.updateLayer(layer.common.id) { it.copy(common=it.common.copy(anchorX=v)) } }
             StudioChipSelector("Anchor Y", com.vexo.studio.model.AnchorMode.entries, layer.common.anchorY, { it.name }) { v -> vm.updateLayer(layer.common.id) { it.copy(common=it.common.copy(anchorY=v)) } }
-            StudioSlider("Pivot X", layer.common.alignmentX, 0f, 1f, 0.5f, "", 0.01f, onValueChange = { v -> beginDrag(); vm.updateLayer(layer.common.id, false) { it.copy(common = it.common.copy(alignmentX = v)) } }, onCommit = ::endDrag, exactNumericInput = true)
-            StudioSlider("Pivot Y", layer.common.alignmentY, 0f, 1f, 0.5f, "", 0.01f, onValueChange = { v -> beginDrag(); vm.updateLayer(layer.common.id, false) { it.copy(common = it.common.copy(alignmentY = v)) } }, onCommit = ::endDrag, exactNumericInput = true)
+            StudioSlider("Pivot X", layer.common.alignmentX, 0f, 1f, 0.5f, "", 0.01f, onValueChange = { v -> beginDrag(); vm.updateLayer(layer.common.id, false) { it.copy(common = it.common.copy(alignmentX = v)) } }, onCommit = ::endDrag)
+            StudioSlider("Pivot Y", layer.common.alignmentY, 0f, 1f, 0.5f, "", 0.01f, onValueChange = { v -> beginDrag(); vm.updateLayer(layer.common.id, false) { it.copy(common = it.common.copy(alignmentY = v)) } }, onCommit = ::endDrag)
             RegisteredSlider("scaleX", layer.common.scaleX, settings.showPropertyHelpHints, { v ->
                 beginDrag(); vm.updateLayer(layer.common.id, false) { it.copy(common = it.common.copy(scaleX = v,scaleY=if(it.common.scaleIsUniform)v else it.common.scaleY)) }
-            }, ::endDrag, exactNumericInput = true)
+            }, ::endDrag)
             if(layer.common.scaleIsUniform)Text("Scale Y follows Scale X",style=MaterialTheme.typography.labelSmall,color=palette.textSecondary)
             else RegisteredSlider("scaleY", layer.common.scaleY, settings.showPropertyHelpHints, { v ->
                 beginDrag(); vm.updateLayer(layer.common.id, false) { it.copy(common = it.common.copy(scaleY = v)) }
-            }, ::endDrag, exactNumericInput = true)
+            }, ::endDrag)
             RegisteredSlider("rotationDeg", layer.common.rotationDeg, settings.showPropertyHelpHints, { v ->
                 beginDrag(); vm.updateLayer(layer.common.id, false) { it.copy(common = it.common.copy(rotationDeg = v)) }
-            }, ::endDrag, exactNumericInput = true)
+            }, ::endDrag)
         }
 
         // Section 2: Audio-Reactive Measures

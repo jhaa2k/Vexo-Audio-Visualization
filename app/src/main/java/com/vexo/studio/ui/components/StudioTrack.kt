@@ -39,6 +39,7 @@ internal fun CompactStudioSlider(
     val scale = palette.controlScale
     val safe = SliderValuePolicy.safe(value, min, max, defaultValue ?: min)
     val range = (max - min).coerceAtLeast(.0001f)
+    val currentValue by rememberUpdatedState(safe)
     val fraction = ((safe - min) / range).coerceIn(0f, 1f)
     fun quantize(raw: Float) = SliderValuePolicy.quantize(raw, min, max, step, defaultValue ?: min)
     fun valueAt(x: Float, width: Float, inset: Float): Float {
@@ -67,9 +68,25 @@ internal fun CompactStudioSlider(
             )
         }.pointerInput(enabled, min, max, step, defaultValue, scale) {
             if (!enabled) return@pointerInput
-            detectHorizontalDragGestures(onDragEnd = { commit() }, onDragCancel = { cancel() }) { event, _ ->
+            var dragStartValue = 0f
+            var dragDistance = 0f
+            detectHorizontalDragGestures(
+                onDragStart = {
+                    dragStartValue = currentValue
+                    dragDistance = 0f
+                },
+                onDragEnd = { commit() },
+                onDragCancel = { cancel() }
+            ) { event, delta ->
                 event.consume()
-                change(valueAt(event.position.x, size.width.toFloat(), (9f * scale).dp.toPx()))
+                val inset = (9f * scale).dp.toPx()
+                if (step > 0f) {
+                    dragDistance += delta
+                    val trackWidth = (size.width - 2f * inset).coerceAtLeast(1f)
+                    change(quantize(dragStartValue + range * dragDistance / trackWidth))
+                } else {
+                    change(valueAt(event.position.x, size.width.toFloat(), inset))
+                }
             }
         }
     ) {

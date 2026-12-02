@@ -808,7 +808,11 @@ data class CanvasConfig(
     val aspectRatio: AspectRatioPreset = AspectRatioPreset.RATIO_16_9,
     val backgroundColorArgb: Int = 0xFF000000.toInt(),
     val showSafeAreaGuides: Boolean = false,
-    val camera: ProjectCamera = ProjectCamera()
+    val camera: ProjectCamera = ProjectCamera(),
+    val backgroundGradientEnabled: Boolean = false,
+    val backgroundEndColorArgb: Int = 0xFF34345A.toInt(),
+    val backgroundAngleDeg: Float = 90f,
+    val backgroundOpacity: Float = 1f
 )
 
 @Serializable

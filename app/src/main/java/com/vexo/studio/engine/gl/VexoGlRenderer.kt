@@ -18,6 +18,7 @@ import android.opengl.GLSurfaceView
 import android.opengl.GLUtils
 import android.opengl.Matrix
 import com.vexo.studio.engine.audio.AudioProviderSnapshot
+import com.vexo.studio.engine.scene.CanvasBackground
 import com.vexo.studio.engine.scene.KeyframeEvaluator
 import com.vexo.studio.engine.scene.MeasureEvaluator
 import com.vexo.studio.engine.scene.ParticleSimulator
@@ -25,6 +26,7 @@ import com.vexo.studio.engine.scene.SceneGraph
 import com.vexo.studio.model.BarsSegmentType
 import com.vexo.studio.model.BarsShapePath
 import com.vexo.studio.model.BlendMode
+import com.vexo.studio.model.CanvasConfig
 import com.vexo.studio.model.CompositionNode
 import com.vexo.studio.model.ImageShape
 import com.vexo.studio.model.ImageSourceType
@@ -378,7 +380,8 @@ class VexoGlRenderer(
             val target=if(smooth)fboPool.obtain("edge_scratch",fbo.width,fbo.height)else fbo
             GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, target.fboId)
             GLES20.glViewport(0, 0, target.width, target.height)
-            clearBackground(if(comp.index==0)scene.project.canvas.backgroundColorArgb else 0x00000000)
+            if (comp.index == 0) drawCanvasBackground(scene.project.canvas, target.width, target.height)
+            else clearBackground(0)
             renderComposition(comp, scene, deltaSec, target.width, target.height, compTextures,applyCamera=false)
             if(smooth)resolveCompositionEdges(target,fbo)
             compTextures[comp.index] = fbo.textureId
@@ -387,7 +390,7 @@ class VexoGlRenderer(
         // Render Final Composition (index 0) to default framebuffer
         GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, 0)
         GLES20.glViewport(0, 0, viewportW, viewportH)
-        clearBackground(scene.project.canvas.backgroundColorArgb)
+        drawCanvasBackground(scene.project.canvas, viewportW, viewportH)
 
         val finalComp = resolved.order.firstOrNull { it.index == displayIndex }
         if (finalComp != null) {
@@ -1632,6 +1635,39 @@ class VexoGlRenderer(
                 GLES20.glBlendFuncSeparate(GLES20.GL_DST_COLOR, GLES20.GL_ONE_MINUS_SRC_ALPHA, GLES20.GL_ONE, GLES20.GL_ONE_MINUS_SRC_ALPHA)
             BlendMode.OVERWRITE -> Unit
         }
+    }
+
+    private fun drawCanvasBackground(canvas: CanvasConfig, width: Int, height: Int) {
+        val start = CanvasBackground.withOpacity(canvas.backgroundColorArgb, canvas.backgroundOpacity)
+        if (!canvas.backgroundGradientEnabled || colorShader == null) {
+            clearBackground(start)
+            return
+        }
+        val end = CanvasBackground.withOpacity(canvas.backgroundEndColorArgb, canvas.backgroundOpacity)
+        val axis = CanvasBackground.axis(canvas.backgroundAngleDeg, width, height)
+        val w = width.toFloat()
+        val h = height.toFloat()
+        ensureColorCapacity(6)
+        fun vertex(index: Int, x: Float, y: Float) {
+            vertexScratch[index * 2] = x
+            vertexScratch[index * 2 + 1] = y
+            val t = axis.fraction(x - w * .5f, y - h * .5f)
+            for (channel in 0..3) {
+                val shift = if (channel == 3) 24 else (2 - channel) * 8
+                val from = (start ushr shift) and 255
+                val to = (end ushr shift) and 255
+                colorScratch[index * 4 + channel] = (from + (to - from) * t) / 255f
+            }
+        }
+        vertex(0, 0f, 0f)
+        vertex(1, w, 0f)
+        vertex(2, 0f, h)
+        vertex(3, 0f, h)
+        vertex(4, w, 0f)
+        vertex(5, w, h)
+        Matrix.orthoM(mvpMatrix, 0, 0f, w, h, 0f, -1f, 1f)
+        applyBlendMode(BlendMode.OVERWRITE)
+        drawColorVertices(6, 1f)
     }
 
     private fun clearBackground(argb: Int) {
