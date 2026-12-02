@@ -142,13 +142,15 @@ fun EditorScreen(
     onPickImage: () -> Unit,
     onImportPreset: () -> Unit,
     onExportPreset: () -> Unit,
-    onSceneGlass:((android.graphics.Bitmap?)->Unit)?=null
+    onSceneGlass:((android.graphics.Bitmap?)->Unit)?=null,
+    landscapeInspectorVisible:Boolean=true
 ) {
     val palette = LocalVexoPalette.current
     val configuration = LocalConfiguration.current
     val isLandscape=StudioLayoutPolicy.splitWorkspace(configuration.screenWidthDp.toFloat(),configuration.orientation==Configuration.ORIENTATION_LANDSCAPE)
+    val landscapeEditor=StudioLayoutPolicy.landscapeEditor(configuration.screenWidthDp.toFloat(),configuration.orientation==Configuration.ORIENTATION_LANDSCAPE)
     val requestedShare=settings.previewShare.takeIf{it.isFinite()}?.coerceIn(.30f,.65f)?: AppSettings.DEFAULT_PREVIEW_SHARE
-    val previewShare=if(isLandscape)StudioLayoutPolicy.splitPreviewShare(configuration.screenWidthDp.toFloat(),requestedShare)else requestedShare
+    val previewShare=if(landscapeEditor)StudioLayoutPolicy.landscapePreviewShare(configuration.screenWidthDp.toFloat()-53f) else if(isLandscape)StudioLayoutPolicy.splitPreviewShare(configuration.screenWidthDp.toFloat(),requestedShare)else requestedShare
 
     if (uiState.isFullscreenPreview) {
         var landscapePreview by rememberSaveable { mutableStateOf(false) }
@@ -187,7 +189,7 @@ fun EditorScreen(
 
     if (isLandscape) {
         Row(modifier = Modifier.fillMaxSize()) {
-            Column(modifier = Modifier.weight(previewShare).fillMaxHeight()) {
+            Column(modifier = Modifier.weight(if(landscapeEditor&&!landscapeInspectorVisible)1f else previewShare).fillMaxHeight()) {
                 PreviewBlock(
                     vm = vm,
                     uiState = uiState,
@@ -207,9 +209,11 @@ fun EditorScreen(
                     onNext = { vm.playbackController.next() },
                     onSeek = { vm.playbackController.seekTo(it) },
                     onPickAudio = onPickAudio,
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier.fillMaxWidth(),
+                    landscapeSingleRow=landscapeEditor
                 )
             }
+            if(!landscapeEditor||landscapeInspectorVisible){
             Box(
                 modifier = Modifier
                     .width(1.dp)
@@ -223,8 +227,10 @@ fun EditorScreen(
                 onPickImage = onPickImage,
                 onImportPreset = onImportPreset,
                 onExportPreset = onExportPreset,
-                modifier = Modifier.weight(1f - previewShare).fillMaxHeight()
+                modifier = Modifier.weight(1f - previewShare).fillMaxHeight(),
+                compactLandscape=landscapeEditor
             )
+            }
         }
     } else if (settings.portraitOverlay && uiState.project.canvas.aspectRatio.heightRatio > uiState.project.canvas.aspectRatio.widthRatio) {
         var glassFrame by remember { mutableStateOf<android.graphics.Bitmap?>(null) }
@@ -362,7 +368,8 @@ fun CompactTransportBar(
     onSeek: (Long) -> Unit,
     onPickAudio: () -> Unit,
     modifier: Modifier = Modifier,
-    glassBacked:Boolean=false
+    glassBacked:Boolean=false,
+    landscapeSingleRow:Boolean=false
 ) {
     val palette=LocalVexoPalette.current
     val maxDur=playback.durationMs.coerceAtLeast(1L).toFloat()
@@ -373,6 +380,20 @@ fun CompactTransportBar(
     val shortWorkspace=StudioLayoutPolicy.compactVerticalWorkspace(LocalConfiguration.current.screenHeightDp.toFloat())
     BoxWithConstraints(modifier){
     val compact=StudioLayoutPolicy.compactTransport(maxWidth.value)||shortWorkspace
+    if(landscapeSingleRow&&maxWidth.value>=330f){
+        Row(Modifier.fillMaxWidth().background(palette.panel).padding(horizontal=3.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(2.dp)){
+            val hasTracks=playback.queue.isNotEmpty()
+            StudioIconButton(StudioIcons.Import,"Import audio",onPickAudio,tint=palette.accent)
+            StudioIconButton(StudioIcons.Previous,"Previous track",onPrev,enabled=hasTracks)
+            StudioIconButton(if(playback.isPlaying)StudioIcons.Pause else StudioIcons.Play,if(playback.isPlaying)"Pause" else "Play",onTogglePlay,enabled=hasTracks,tint=palette.accent)
+            StudioIconButton(StudioIcons.Next,"Next track",onNext,enabled=hasTracks)
+            Text(formatDuration(pos.toLong()),style=MaterialTheme.typography.labelSmall,color=palette.accent)
+            key(playback.queue.getOrNull(playback.currentIndex)?.id){
+                CompactStudioSlider(label="Playback position",value=pos,onChange={scrub=it},modifier=Modifier.weight(1f).height(40.dp),max=maxDur,enabled=enabled,onCommit={scrub?.let{seek(it.toLong())};scrub=null},onCancel={scrub=null})
+            }
+            if(maxWidth.value>=400f)Text(formatDuration(playback.durationMs),style=MaterialTheme.typography.labelSmall,color=palette.textSecondary)
+        }
+    }else{
     Column(Modifier.fillMaxWidth().padding(horizontal=3.dp,vertical=if(compact)1.dp else 3.dp).clip(palette.playerShape).background(if(glassBacked)Color.Transparent else palette.glassPanel,palette.playerShape).border(1.dp,palette.border.copy(alpha=.8f),palette.playerShape).padding(horizontal=if(compact)5.dp else 10.dp,vertical=if(compact)1.dp else 4.dp)){
         Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
             Column(Modifier.weight(1f)){
@@ -404,6 +425,7 @@ fun CompactTransportBar(
         }
     }
     }
+    }
 }
 
 @UnstableApi
@@ -416,14 +438,15 @@ private fun StudioWorkspacePanel(
     onImportPreset: () -> Unit,
     onExportPreset: () -> Unit,
     modifier: Modifier = Modifier,
-    glassBacked:Boolean=false
+    glassBacked:Boolean=false,
+    compactLandscape:Boolean=false
 ) {
     val palette = LocalVexoPalette.current
     Column(modifier = modifier.background(if(glassBacked)Color.Transparent else palette.glassPanel).clipToBounds()) {
         Box(Modifier.weight(1f).fillMaxWidth().clipToBounds()) {
         when (uiState.studioTab) {
             StudioTab.LAYERS -> LayersTab(vm = vm, uiState = uiState)
-            StudioTab.PROPERTIES -> PropertiesTab(vm = vm, uiState = uiState, settings = settings)
+            StudioTab.PROPERTIES -> PropertiesTab(vm = vm, uiState = uiState, settings = settings,compactLandscape=compactLandscape)
             StudioTab.ASSETS -> AssetsTab(vm = vm, uiState = uiState, onPickImage = onPickImage)
             StudioTab.PRESETS -> PresetsTab(vm = vm, onImportPreset = onImportPreset, onExportPreset = onExportPreset)
         }
@@ -787,12 +810,14 @@ private fun LayerViewTab(label: String, selected: Boolean, onClick: () -> Unit) 
 private fun PropertiesTab(
     vm: StudioViewModel,
     uiState: StudioUiState,
-    settings: AppSettings
+    settings: AppSettings,
+    compactLandscape:Boolean=false
 ) {
     val palette = LocalVexoPalette.current
     var editTarget by rememberSaveable(uiState.selectedLayerId) { mutableStateOf("LAYER") } // LAYER or PROVIDER
     val expandedSections = remember(uiState.project.id,uiState.selectedLayerId,editTarget) { mutableStateMapOf<String, Boolean>() }
     var propertyQuery by rememberSaveable(uiState.project.id,editTarget){mutableStateOf("")}
+    var landscapeSearchOpen by rememberSaveable{mutableStateOf(false)}
     val anchorState=remember(uiState.project.id,uiState.selectedLayerId,uiState.selectedProviderIndex,editTarget){mutableStateOf<VexoProject?>(null)}
 
     fun beginDrag() {
@@ -819,7 +844,7 @@ private fun PropertiesTab(
             .padding(6.dp),
         verticalArrangement = Arrangement.spacedBy(5.dp)
     ) {
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(Modifier.fillMaxWidth(),horizontalArrangement = Arrangement.spacedBy(4.dp),verticalAlignment=Alignment.CenterVertically) {
             listOf("LAYER", "PROVIDER").forEach { mode ->
                 val active = editTarget == mode
                 Box(
@@ -828,19 +853,22 @@ private fun PropertiesTab(
                         .border(1.dp, if (active) palette.accent else palette.border, palette.shape)
                         .background(if (active) palette.accent else palette.glassPanel, palette.shape)
                         .clickable { editTarget = mode }
-                        .padding(vertical = 8.dp),
+                        .padding(vertical = if(compactLandscape)10.dp else 8.dp),
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
-                        text = if (mode == "LAYER") "SELECTED LAYER" else "AUDIO PROVIDER",
+                        text = if(compactLandscape){if(mode=="LAYER")"LAYER" else "AUDIO"}else if (mode == "LAYER") "SELECTED LAYER" else "AUDIO PROVIDER",
                         style = MaterialTheme.typography.labelSmall,
                         color = if (active) palette.accentOn else palette.textPrimary
                     )
                 }
             }
+            if(compactLandscape)IconButton(onClick={landscapeSearchOpen=!landscapeSearchOpen;if(!landscapeSearchOpen)propertyQuery=""},modifier=Modifier.size(44.dp)){
+                Icon(StudioIcons.Search,"Search properties",tint=if(landscapeSearchOpen)palette.accent else palette.textSecondary,modifier=Modifier.size(18.dp))
+            }
         }
 
-        Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
+        if(!compactLandscape||landscapeSearchOpen||propertyQuery.isNotBlank())Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
             CompactStudioSearch(propertyQuery,{propertyQuery=it.take(80)},"Find property / section",Modifier.weight(1f))
         }
         if(propertyQuery.isNotBlank())Text("Matching sections only. Open one section at a time.",style=MaterialTheme.typography.labelSmall,color=palette.textSecondary)
@@ -851,7 +879,8 @@ private fun PropertiesTab(
                 settings = settings,
                 expandedSections = expandedSections,
                 onBeginDrag = ::beginDrag,
-                onEndDrag = ::endDrag
+                onEndDrag = ::endDrag,
+                compactLandscape=compactLandscape
             )
             return@Column
         }
@@ -1834,7 +1863,8 @@ private fun AudioProviderEditorSection(
     settings: AppSettings,
     expandedSections: MutableMap<String, Boolean>,
     onBeginDrag: () -> Unit,
-    onEndDrag: () -> Unit
+    onEndDrag: () -> Unit,
+    compactLandscape:Boolean=false
 ) {
     val palette = LocalVexoPalette.current
     val provider = uiState.project.audioProviders.firstOrNull { it.index == uiState.selectedProviderIndex }
@@ -1869,7 +1899,7 @@ private fun AudioProviderEditorSection(
         }
     }
 
-    ProviderMonitor(vm,provider)
+    ProviderMonitor(vm,provider,compact=compactLandscape)
     var providerAction by remember(provider.id){mutableStateOf("")}
     var providerName by remember(provider.id){mutableStateOf(provider.tag)}
     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())){
