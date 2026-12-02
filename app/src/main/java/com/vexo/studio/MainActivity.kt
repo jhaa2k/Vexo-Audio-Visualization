@@ -40,6 +40,7 @@ import kotlinx.coroutines.delay
 import androidx.compose.material.icons.outlined.Save
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.selected
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -136,6 +137,8 @@ private fun VexoRootApp(vm: StudioViewModel, settings:com.vexo.studio.model.AppS
     val palette = LocalVexoPalette.current
     val uiState by vm.uiState.collectAsState()
     val playback by vm.playbackState.collectAsState()
+    val landscapeStudio=uiState.navDestination==NavDestination.STUDIO && !uiState.isFullscreenPreview && com.vexo.studio.ui.components.StudioLayoutPolicy.landscapeEditor(configuration.screenWidthDp.toFloat(),configuration.orientation==android.content.res.Configuration.ORIENTATION_LANDSCAPE)
+    var landscapeInspectorVisible by rememberSaveable { mutableStateOf(true) }
     val sceneSnapshot = vm.sceneSnapshot
     val exportState by vm.exportState.collectAsState()
     DisposableEffect(context){
@@ -297,7 +300,7 @@ private fun VexoRootApp(vm: StudioViewModel, settings:com.vexo.studio.model.AppS
             }
         },
         bottomBar = {
-            if (!uiState.isFullscreenPreview) {
+            if (!uiState.isFullscreenPreview && !landscapeStudio) {
                 Column(Modifier.navigationBarsPadding().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))) {
                 if (uiState.navDestination!=NavDestination.STUDIO && playback.queue.isNotEmpty()) {
                     com.vexo.studio.ui.screens.CompactTransportBar(playback, {vm.playbackController.togglePlayPause()}, {vm.playbackController.previous()}, {vm.playbackController.next()}, {vm.playbackController.seekTo(it)}, {audioPicker.launch(arrayOf("audio/*"))}, Modifier.fillMaxWidth().padding(horizontal=8.dp))
@@ -346,7 +349,12 @@ private fun VexoRootApp(vm: StudioViewModel, settings:com.vexo.studio.model.AppS
         Box(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding)){
             Column(Modifier.fillMaxSize()){
             when (uiState.navDestination) {
-                NavDestination.STUDIO -> EditorScreen(
+                NavDestination.STUDIO -> Row(Modifier.fillMaxSize()) {
+                    if(landscapeStudio){
+                        LandscapeStudioRail(uiState.studioTab,landscapeInspectorVisible,{landscapeInspectorVisible=!landscapeInspectorVisible},{tab->vm.selectStudioTab(tab);landscapeInspectorVisible=true},vm::navigateTo)
+                    }
+                    Box(Modifier.weight(1f).fillMaxHeight()){
+                    EditorScreen(
                     vm = vm,
                     uiState = uiState,
                     playback = playback,
@@ -361,8 +369,11 @@ private fun VexoRootApp(vm: StudioViewModel, settings:com.vexo.studio.model.AppS
                     },
                     onImportPreset = { presetImportPicker.launch(arrayOf("application/json", "application/octet-stream", "*/*")) },
                     onExportPreset = { presetExportPicker.launch(com.vexo.studio.data.VixoFileName.create(uiState.project.name)) },
-                    onSceneGlass={sceneGlass=it}
+                    onSceneGlass={sceneGlass=it},
+                    landscapeInspectorVisible=landscapeInspectorVisible
                 )
+                    }
+                }
                 NavDestination.PROJECTS -> ProjectsScreen(vm=vm,uiState=uiState,onImportProject={projectImportPicker.launch(arrayOf("*/*"))},onExportProject={id,name->exportProjectId=id;projectExportPicker.launch(com.vexo.studio.data.VixoFileName.project(name))})
                 NavDestination.AUDIO -> AudioLibraryScreen(
                     vm = vm,
@@ -460,6 +471,31 @@ private val NavDestination.navigationIcon: ImageVector
         NavDestination.EXPORT -> StudioIcons.Export
         NavDestination.SETTINGS -> StudioIcons.Settings
     }
+
+@Composable
+private fun LandscapeStudioRail(activeTab:StudioTab,inspectorVisible:Boolean,onFocus:()->Unit,onTab:(StudioTab)->Unit,onDestination:(NavDestination)->Unit){
+    val p=LocalVexoPalette.current
+    Row(Modifier.fillMaxHeight().background(p.panel)){
+        Column(Modifier.width(52.dp).fillMaxHeight().verticalScroll(rememberScrollState()).selectableGroup().padding(vertical=2.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(2.dp)){
+            StudioNavItem(if(inspectorVisible)"Preview focus" else "Show inspector",StudioIcons.Center,!inspectorVisible,onClick=onFocus)
+            Box(Modifier.width(28.dp).height(1.dp).background(p.border))
+            StudioTab.entries.forEach{tab->
+                val glyph=when(tab){
+                    StudioTab.LAYERS->StudioIcons.Layers
+                    StudioTab.PROPERTIES->StudioIcons.Sliders
+                    StudioTab.ASSETS->StudioIcons.Image
+                    StudioTab.PRESETS->StudioIcons.Grid
+                }
+                StudioNavItem(tab.label,glyph,inspectorVisible&&activeTab==tab,accessibilityLabel="Studio "+tab.label){onTab(tab)}
+            }
+            Box(Modifier.width(28.dp).height(1.dp).background(p.border))
+            listOf(NavDestination.PROJECTS,NavDestination.AUDIO,NavDestination.EXPORT,NavDestination.SETTINGS).forEach{dest->
+                StudioNavItem(dest.label,dest.navigationIcon,false){onDestination(dest)}
+            }
+        }
+        Box(Modifier.width(1.dp).fillMaxHeight().background(p.border))
+    }
+}
 
 @Composable
 private fun StudioNavDivider() {
