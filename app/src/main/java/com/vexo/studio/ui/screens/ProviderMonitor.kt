@@ -21,17 +21,18 @@ import com.vexo.studio.ui.theme.StudioText as Text
 
 @androidx.media3.common.util.UnstableApi
 @Composable
-internal fun ProviderMonitor(vm:StudioViewModel,provider:AudioProviderConfig){
+internal fun ProviderMonitor(vm:StudioViewModel,provider:AudioProviderConfig,compact:Boolean=false){
     val p=LocalVexoPalette.current
     val snapshots by vm.audioSnapshots.collectAsState()
     val snapshot=snapshots[provider.index].takeIf{provider.enabled}
+    var profilesOpen by remember(provider.id){mutableStateOf(false)}
     fun level(v:Float)=if(v.isFinite())v.coerceIn(0f,1f)else 0f
-    Column(Modifier.fillMaxWidth().background(p.glassPanel,p.shape).border(1.dp,p.border,p.shape).padding(10.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
+    Column(Modifier.fillMaxWidth().background(p.glassPanel,p.shape).border(1.dp,p.border,p.shape).padding(if(compact)6.dp else 10.dp),verticalArrangement=Arrangement.spacedBy(if(compact)4.dp else 8.dp)){
         Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
             Text("LIVE ANALYSIS / #${provider.index}",style=MaterialTheme.typography.labelMedium,color=p.accent,modifier=Modifier.weight(1f))
             Text(if(!provider.enabled)"OFF" else if(snapshot==null)"NO SIGNAL" else "FFT ${provider.fftSize}",style=MaterialTheme.typography.labelSmall,color=p.textSecondary)
         }
-        Canvas(Modifier.fillMaxWidth().height(64.dp).background(p.panelElevated,p.shape)){
+        Canvas(Modifier.fillMaxWidth().height(if(compact)34.dp else 64.dp).background(p.panelElevated,p.shape)){
             val data=snapshot?.bars
             val count=48
             val slot=size.width/count
@@ -56,6 +57,8 @@ internal fun ProviderMonitor(vm:StudioViewModel,provider:AudioProviderConfig){
             }
         }
         Text("${provider.lowerHz.toInt()} – ${provider.higherHz.toInt()} HZ · ${provider.sampleOutCount} SAMPLES",style=MaterialTheme.typography.labelSmall,color=p.textSecondary)
+        if(compact)TextButton(onClick={profilesOpen=!profilesOpen},modifier=Modifier.fillMaxWidth()){Text(if(profilesOpen)"HIDE RESPONSE PROFILES" else "RESPONSE PROFILES")}
+        if(!compact||profilesOpen){
         Text("QUICK RESPONSE",style=MaterialTheme.typography.labelMedium,color=p.accent)
         ProviderResponseProfile.entries.chunked(2).forEach{row->
             Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(6.dp)){
@@ -65,5 +68,6 @@ internal fun ProviderMonitor(vm:StudioViewModel,provider:AudioProviderConfig){
             }
         }
         Text("Profiles adjust analysis only. Undo restores previous values.",style=MaterialTheme.typography.labelSmall,color=p.textSecondary)
+        }
     }
 }
