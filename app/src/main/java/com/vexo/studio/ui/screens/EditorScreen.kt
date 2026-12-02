@@ -379,8 +379,9 @@ fun CompactTransportBar(
     val seek by rememberUpdatedState(onSeek)
     val shortWorkspace=StudioLayoutPolicy.compactVerticalWorkspace(LocalConfiguration.current.screenHeightDp.toFloat())
     BoxWithConstraints(modifier){
-    val compact=StudioLayoutPolicy.compactTransport(maxWidth.value)||shortWorkspace
-    if(landscapeSingleRow&&maxWidth.value>=330f){
+    val transportWidth=maxWidth.value
+    val compact=StudioLayoutPolicy.compactTransport(transportWidth)||shortWorkspace
+    if(landscapeSingleRow&&transportWidth>=330f){
         Row(Modifier.fillMaxWidth().background(palette.panel).padding(horizontal=3.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(2.dp)){
             val hasTracks=playback.queue.isNotEmpty()
             StudioIconButton(StudioIcons.Import,"Import audio",onPickAudio,tint=palette.accent)
@@ -391,7 +392,7 @@ fun CompactTransportBar(
             key(playback.queue.getOrNull(playback.currentIndex)?.id){
                 CompactStudioSlider(label="Playback position",value=pos,onChange={scrub=it},modifier=Modifier.weight(1f).height(40.dp),max=maxDur,enabled=enabled,onCommit={scrub?.let{seek(it.toLong())};scrub=null},onCancel={scrub=null})
             }
-            if(maxWidth.value>=400f)Text(formatDuration(playback.durationMs),style=MaterialTheme.typography.labelSmall,color=palette.textSecondary)
+            if(transportWidth>=400f)Text(formatDuration(playback.durationMs),style=MaterialTheme.typography.labelSmall,color=palette.textSecondary)
         }
     }else{
     Column(Modifier.fillMaxWidth().padding(horizontal=3.dp,vertical=if(compact)1.dp else 3.dp).clip(palette.playerShape).background(if(glassBacked)Color.Transparent else palette.glassPanel,palette.playerShape).border(1.dp,palette.border.copy(alpha=.8f),palette.playerShape).padding(horizontal=if(compact)5.dp else 10.dp,vertical=if(compact)1.dp else 4.dp)){
