@@ -33,6 +33,8 @@ object SpectrumStudioMesh {
         val w=width.toFloat();val h=height.toFloat();val dim=minOf(w,h)
         val custom=if(c.customPathEnabled) CustomSpectrumPath.create(c.customPathPoints,c.customPathClosed) else null
         val style=styleFor(c);val closed=closed(c,custom)
+        val round = custom == null && (c.creativePath == CreativeSpectrumPath.CIRCLE ||
+            (c.creativePath == CreativeSpectrumPath.LEGACY && c.shapePath == BarsShapePath.CIRCLE))
         val stroke=(c.creativeStrokeWidth.coerceIn(.25f,24f)*dim/720f).coerceAtLeast(.65f)
         val horizontal=c.creativePath in setOf(CreativeSpectrumPath.SINE,CreativeSpectrumPath.DIAGONAL,CreativeSpectrumPath.ZIGZAG)
         fun rawPoint(t:Float):P{
@@ -73,10 +75,10 @@ object SpectrumStudioMesh {
             val base=c.baselineOffset.coerceIn(-1f,1f)*dim*.3f + if(c.mirror)-length*.5f else 0f
             val peak=c.baselineOffset.coerceIn(-1f,1f)*dim*.3f+((peaks?.getOrNull(idx)?:raw).coerceAtLeast(0f).pow(c.amplitudeCurve.coerceIn(.25f,3f))*abs(gain)).coerceIn(0f,hi)*dim*.42f*direction*(if(c.mirror).5f else 1f)
             val phaseColor=t*c.gradientRepeats.coerceIn(1,8)+c.colorBlendOffset
-            val blend=if(c.gradientRepeats<=1 && !c.gradientCycle)phaseColor.coerceIn(0f,1f) else 1f-abs(2f*(phaseColor-floor(phaseColor))-1f)
+            val blend=if(c.gradientRepeats<=1 && !c.gradientCycle && !(closed && round))phaseColor.coerceIn(0f,1f) else 1f-abs(2f*(phaseColor-floor(phaseColor))-1f)
             val color=MeasureEvaluator.blendArgb(c.colorFromArgb,c.colorToArgb,when(c.barGradientMode){
                 SpectrumGradientMode.PATH->blend
-                SpectrumGradientMode.HEIGHT->0f
+                SpectrumGradientMode.HEIGHT->SpectrumCreativeControls.gradient(c,1f)
                 SpectrumGradientMode.AMPLITUDE->SpectrumCreativeControls.gradient(c,amplitude.coerceIn(0f,1f))
                 SpectrumGradientMode.ALTERNATING->SpectrumCreativeControls.gradient(c,if(i%2==0)0f else 1f)
             })
@@ -97,6 +99,9 @@ object SpectrumStudioMesh {
             }
         }
         fun alpha(col:Int,f:Float)=(((col ushr 24)*f.coerceIn(0f,1f)).roundToInt() shl 24) or (col and 0xFFFFFF)
+        fun heightColor(progress: Float): Int = MeasureEvaluator.blendArgb(
+            c.colorFromArgb, c.colorToArgb, SpectrumCreativeControls.gradient(c, progress)
+        )
         // Convex fill and inset stroke rings. The ring never covers the interior,
         // so zero fill opacity leaves a genuine transparent hole.
         val outline=(c.barStrokeWidth.coerceIn(0f,24f)*dim/720f)
@@ -115,7 +120,7 @@ object SpectrumStudioMesh {
             fun dot(a:P,b:P)=a.x*b.x+a.y*b.y
             fun fillColor(p:P):Int{
                 val fraction=if(abs(s.tip-s.base)>.0001f)((dot(p-s.origin,s.normal)-s.base)/(s.tip-s.base)).coerceIn(0f,1f) else 0f
-                val col=if(c.barGradientMode==SpectrumGradientMode.HEIGHT)MeasureEvaluator.blendArgb(c.colorFromArgb,c.colorToArgb,SpectrumCreativeControls.gradient(c,fraction)) else s.color
+                val col=if(c.barGradientMode==SpectrumGradientMode.HEIGHT)heightColor(fraction) else s.color
                 return alpha(col,c.barFillOpacity)
             }
             var inner=points
@@ -141,10 +146,14 @@ object SpectrumStudioMesh {
         val connected=style in setOf(CreativeSpectrumStyle.LINE,CreativeSpectrumStyle.FILL,CreativeSpectrumStyle.DOUBLE_LINE,CreativeSpectrumStyle.RIBBON,CreativeSpectrumStyle.ZIGZAG,CreativeSpectrumStyle.WAVE_POINTS)
         if(connected&&n>1){
             val segments=if(closed)n else n-1
-            val divisions=c.curveSubdivisions.coerceIn(1,8)
+            val curveDivisions = c.curveSubdivisions.coerceIn(1, 8)
+            val divisions = if (round) {
+                val radius = (abs(c.circleRadius) + hi * .42f) * dim * maxOf(c.pathStretchX, c.pathStretchY)
+                maxOf(curveDivisions, (SpectrumGeometry.quarterSegments(radius) * 4 + n - 1) / n)
+            } else curveDivisions
             fun sampleAt(index:Int)=samples[if(closed)((index%n)+n)%n else index.coerceIn(0,n-1)]
             fun curve(p0:P,p1:P,p2:P,p3:P,t:Float):P {
-                if(divisions==1)return p1+(p2-p1)*t
+                if(curveDivisions==1)return p1+(p2-p1)*t
                 val t2=t*t;val t3=t2*t;val tension=c.waveCurveTension.coerceIn(0f,1f)
                 val q=p1*(2f*t3-3f*t2+1f)+(p2-p0)*(tension*(t3-2f*t2+t))+
                     p2*(-2f*t3+3f*t2)+(p3-p1)*(tension*(t3-t2))
@@ -152,6 +161,13 @@ object SpectrumStudioMesh {
                     SpectrumCreativeControls.limitCurve(q.y,p1.y,p2.y,c.limitWaveOvershoot))
             }
             fun at(i:Int,t:Float,offset:(Sample)->Float):P{
+                if (round) {
+                    fun level(index: Int) = P(offset(sampleAt(index)), 0f)
+                    val distance = curve(level(i - 1), level(i), level(i + 1), level(i + 2), t).x
+                    val progress = (i + .5f + t) / n
+                    val delta = .25f / n
+                    return point(progress) + (point(progress + delta) - point(progress - delta)).unit().normal() * distance
+                }
                 fun p(index:Int):P{val s=sampleAt(index);return s.p(0f,offset(s))}
                 return curve(p(i-1),p(i),p(i+1),p(i+2),t)
             }
@@ -201,9 +217,15 @@ object SpectrumStudioMesh {
                 for(j in 0 until divisions){
                     val t0=j.toFloat()/divisions;val t1=(j+1f)/divisions
                     val a=at(i,t0,low);val b=at(i,t1,low);val d=at(i,t0,high);val e=at(i,t1,high)
-                    val ca=color(i,t0);val cb=color(i,t1)
-                    tri(a,b,d,alpha(ca,lowAlpha),alpha(cb,lowAlpha),alpha(ca,highAlpha))
-                    tri(d,b,e,alpha(ca,highAlpha),alpha(cb,lowAlpha),alpha(cb,highAlpha))
+                    val ca = color(i, t0)
+                    val cb = color(i, t1)
+                    val byHeight = c.barGradientMode == SpectrumGradientMode.HEIGHT
+                    val lowA = alpha(if (byHeight) heightColor(0f) else ca, lowAlpha)
+                    val lowB = if (byHeight) lowA else alpha(cb, lowAlpha)
+                    val highA = alpha(ca, highAlpha)
+                    val highB = alpha(cb, highAlpha)
+                    tri(a, b, d, lowA, lowB, highA)
+                    tri(d, b, e, highA, lowB, highB)
                 }
             }
             for(i in 0 until segments){

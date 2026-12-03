@@ -618,18 +618,21 @@ fun SettingsScreen(
         }
         StudioSlider("Slider control size", settings.controlScale, 0.85f, 1.25f, 1f, "x", 0.05f, onValueChange = { value -> vm.updateSettings { it.copy(controlScale = value) } })
         StudioSlider("Interface text size", settings.uiTextScale, 0.9f, 1.25f, 1f, "x", 0.05f, onValueChange = { value -> vm.updateSettings { it.copy(uiTextScale = value) } })
+        StudioToggleRow("Uppercase interface text", settings.uppercaseInterfaceText) { enabled ->
+            vm.updateSettings { it.copy(uppercaseInterfaceText = enabled) }
+        }
 
         }
         ExpandableSectionHeader("Editor & performance", sections["editor"] == true, { toggleAccordion(sections,"editor") }) {
         StudioToggleRow("Portrait overlay workspace", settings.portraitOverlay) { value -> vm.updateSettings { it.copy(portraitOverlay = value) } }
-        StudioSlider("Preview area", settings.previewShare * 100f, 30f, 65f, 43f, "%", 1f, onValueChange = { value -> vm.updateSettings { it.copy(previewShare = value / 100f) } })
+        StudioSlider("Preview area", settings.previewShare * 100f, 30f, 65f, AppSettings.DEFAULT_PREVIEW_SHARE * 100f, "%", 1f, onValueChange = { value -> vm.updateSettings { it.copy(previewShare = value / 100f) } })
         StudioChipSelector("Preview FPS limit", listOf(15, 24, 30, 60), settings.previewFps, { "$it FPS" }) { fps -> vm.updateSettings { it.copy(previewFps = fps) } }
         StudioChipSelector("Preview render quality",listOf(.5f,.75f,1f),settings.previewScale,{"${(it*100).toInt()}%"}){v->vm.updateSettings{it.copy(previewScale=v)}}
         StudioToggleRow("Adaptive preview quality",settings.adaptivePreview){v->vm.updateSettings{it.copy(adaptivePreview=v)}}
         StudioToggleRow("Live preview diagnostics",settings.showPreviewDiagnostics){v->vm.updateSettings{it.copy(showPreviewDiagnostics=v)}}
         Text("Reports measured render callbacks, CPU submission time and estimated texture/FBO allocation. Not total GPU memory or GPU execution time.",style=MaterialTheme.typography.labelSmall)
         Text("Lower preview resolution reduces GPU load. MP4 export resolution stays unchanged.",style=MaterialTheme.typography.labelSmall)
-        TextButton(onClick = { vm.updateSettings { current -> current.copy(themePreset = ThemePreset.LIME_STUDIO, customAccentArgb = 0xFFC5F84A.toInt(), glassEnabled = false, glassOpacity = 1f, backdropBlurDp = 36f, cornerRadiusDp = 12f, separateCornerRadii=false, cardRadiusDp=12f, buttonRadiusDp=12f, dialogRadiusDp=20f, navigationRadiusDp=32f, playerRadiusDp=16f, controlScale = 1f, uiTextScale = 1f, previewFps = 30, previewScale=1f, adaptivePreview=false, showPreviewDiagnostics=false, previewShare = 0.43f, portraitOverlay = false) } }) { Text("RESET INTERFACE SETTINGS") }
+        TextButton(onClick = { vm.updateSettings { current -> current.copy(themePreset = ThemePreset.LIME_STUDIO, customAccentArgb = 0xFFC5F84A.toInt(), glassEnabled = false, glassOpacity = 1f, backdropBlurDp = 36f, cornerRadiusDp = 12f, separateCornerRadii=false, cardRadiusDp=12f, buttonRadiusDp=12f, dialogRadiusDp=20f, navigationRadiusDp=32f, playerRadiusDp=16f, controlScale = 1f, uiTextScale = 1f, uppercaseInterfaceText = false, previewFps = 30, previewScale=1f, adaptivePreview=false, showPreviewDiagnostics=false, previewShare = AppSettings.DEFAULT_PREVIEW_SHARE, portraitOverlay = false) } }) { Text("RESET INTERFACE SETTINGS") }
 
         }
         ExpandableSectionHeader("Audio analysis", sections["audio"] == true, { toggleAccordion(sections,"audio") }) {

@@ -293,7 +293,9 @@ class AudioProviderEngine(initialConfig: AudioProviderConfig) {
             val bin1 = (hz1 / hzPerBin).toInt().coerceIn(bin0, numBins - 1)
 
             var agg = 0f
-            if (config.sampleProvider == SampleProviderType.SPECTRUM2) {
+            if(config.continuousSpectrum){
+                agg=ContinuousSpectrum.band(linearSpectrum,hz0/hzPerBin,hz1/hzPerBin,config.sampleProvider==SampleProviderType.SPECTRUM2)
+            } else if (config.sampleProvider == SampleProviderType.SPECTRUM2) {
                 var sqSum = 0f
                 for (b in bin0..bin1) {
                     val v = linearSpectrum[b]
@@ -327,7 +329,7 @@ class AudioProviderEngine(initialConfig: AudioProviderConfig) {
             val slot = if (config.mirrorSamples && i >= activeCount / 2) {
                 activeCount - 1 - i
             } else i
-            val srcIdx = (slot % uniqueCount).coerceIn(0, uniqueCount - 1)
+            val srcIdx = if(config.continuousSpectrum) ContinuousSpectrum.sourceIndex(i,activeCount,uniqueCount,repeat,config.mirrorSamples) else (slot % uniqueCount).coerceIn(0, uniqueCount - 1)
             filteredBars[gap + i] = mappedBars[srcIdx]
         }
     }
@@ -340,11 +342,13 @@ class AudioProviderEngine(initialConfig: AudioProviderConfig) {
             System.arraycopy(filteredBars, 0, mappedBars, 0, n)
             return
         }
+        val gap=if(config.continuousSpectrum)config.startAndEndGap.coerceIn(0,n/3) else 0
         for (i in 0 until n) {
+            if(i<gap||i>=n-gap){mappedBars[i]=0f;continue}
             var sum = 0f
             var wSum = 0f
             for (k in -radius..radius) {
-                val idx = (i + k).coerceIn(0, n - 1)
+                val idx = (i + k).coerceIn(gap, n - 1-gap)
                 val w = (radius + 1 - abs(k)).toFloat()
                 sum += filteredBars[idx] * w
                 wSum += w

@@ -333,7 +333,8 @@ data class AudioProviderConfig(
     val onsetBaselineMs: Float = 320f,
     val onsetThresholdRatio: Float = 2.1f,
     val bandAttackMs: Float = 0f,
-    val bandReleaseMs: Float = 0f
+    val bandReleaseMs: Float = 0f,
+    val continuousSpectrum: Boolean = false
 )
 
 @Serializable enum class AudioOnsetMode { BAR_ENERGY, SPECTRAL_FLUX }
@@ -646,7 +647,10 @@ sealed interface LayerConfig {
         val boundaryRestitution:Float=.8f,
         val vortexCenterX:Float=.5f,
         val vortexCenterY:Float=.5f,
-        val vortexStrength:Float=1f
+        val vortexStrength:Float=1f,
+        val particleSizeVariation: Float = 0f,
+        val initialRotationDegrees: Float = 0f,
+        val spinVariationDegreesPerSecond: Float = 0f
     ) : LayerConfig
 
     @Serializable
@@ -805,7 +809,11 @@ data class CanvasConfig(
     val aspectRatio: AspectRatioPreset = AspectRatioPreset.RATIO_16_9,
     val backgroundColorArgb: Int = 0xFF000000.toInt(),
     val showSafeAreaGuides: Boolean = false,
-    val camera: ProjectCamera = ProjectCamera()
+    val camera: ProjectCamera = ProjectCamera(),
+    val backgroundGradientEnabled: Boolean = false,
+    val backgroundEndColorArgb: Int = 0xFF34345A.toInt(),
+    val backgroundAngleDeg: Float = 90f,
+    val backgroundOpacity: Float = 1f
 )
 
 @Serializable
@@ -888,7 +896,7 @@ data class AppSettings(
     val controlScale: Float = 1f,
     val uiTextScale: Float = 1f,
     val previewFps: Int = 30,
-    val previewShare: Float = 0.43f,
+    val previewShare: Float = DEFAULT_PREVIEW_SHARE,
     val portraitOverlay: Boolean = false,
     val wallpaperUri: String = "",
     val wallpaperBlurDp: Float = 16f,
@@ -897,8 +905,13 @@ data class AppSettings(
     val profileName: String = "",
     val profileGender: String = "",
     val profileBio: String = "",
-    val profilePhotoUri: String = ""
-)
+    val profilePhotoUri: String = "",
+    val uppercaseInterfaceText: Boolean = false
+) {
+    companion object {
+        const val DEFAULT_PREVIEW_SHARE = 0.50f
+    }
+}
 
 @Serializable
 data class PropertyDescriptor(
@@ -1275,7 +1288,12 @@ data class CreativeImageConfig(
     LIGHTNING("Lightning"),
     SPARKLE("Sparkle"),
     FLOWER("Flower"),
-    SNOWFLAKE("Snowflake")
+    SNOWFLAKE("Snowflake"),
+    SOFT_CIRCLE("Soft circle"),
+    LINE("Line"),
+    CHEVRON("Chevron"),
+    TEARDROP("Teardrop"),
+    RANDOM_ALL("Expanded mix")
 }
 @Serializable enum class ParticleEmitter { LEGACY, POINT, LINE, BOX, RING, DISC, BOX_EDGE, SPIRAL, STAR, HEART, FIGURE_EIGHT }
 @Serializable enum class ParticleBoundaryMode { FREE, WRAP, BOUNCE, KILL }

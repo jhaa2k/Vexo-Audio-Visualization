@@ -1,5 +1,6 @@
 package com.vexo.studio.engine.gl
 
+import com.vexo.studio.engine.scene.ParticleShapeSelection
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -17,6 +18,7 @@ import android.opengl.GLSurfaceView
 import android.opengl.GLUtils
 import android.opengl.Matrix
 import com.vexo.studio.engine.audio.AudioProviderSnapshot
+import com.vexo.studio.engine.scene.CanvasBackground
 import com.vexo.studio.engine.scene.KeyframeEvaluator
 import com.vexo.studio.engine.scene.MeasureEvaluator
 import com.vexo.studio.engine.scene.ParticleSimulator
@@ -24,6 +26,7 @@ import com.vexo.studio.engine.scene.SceneGraph
 import com.vexo.studio.model.BarsSegmentType
 import com.vexo.studio.model.BarsShapePath
 import com.vexo.studio.model.BlendMode
+import com.vexo.studio.model.CanvasConfig
 import com.vexo.studio.model.CompositionNode
 import com.vexo.studio.model.ImageShape
 import com.vexo.studio.model.ImageSourceType
@@ -377,7 +380,8 @@ class VexoGlRenderer(
             val target=if(smooth)fboPool.obtain("edge_scratch",fbo.width,fbo.height)else fbo
             GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, target.fboId)
             GLES20.glViewport(0, 0, target.width, target.height)
-            clearBackground(if(comp.index==0)scene.project.canvas.backgroundColorArgb else 0x00000000)
+            if (comp.index == 0) drawCanvasBackground(scene.project.canvas, target.width, target.height)
+            else clearBackground(0)
             renderComposition(comp, scene, deltaSec, target.width, target.height, compTextures,applyCamera=false)
             if(smooth)resolveCompositionEdges(target,fbo)
             compTextures[comp.index] = fbo.textureId
@@ -386,7 +390,7 @@ class VexoGlRenderer(
         // Render Final Composition (index 0) to default framebuffer
         GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, 0)
         GLES20.glViewport(0, 0, viewportW, viewportH)
-        clearBackground(scene.project.canvas.backgroundColorArgb)
+        drawCanvasBackground(scene.project.canvas, viewportW, viewportH)
 
         val finalComp = resolved.order.firstOrNull { it.index == displayIndex }
         if (finalComp != null) {
@@ -743,26 +747,32 @@ class VexoGlRenderer(
     }
 
     private fun drawConnectedSpectrum(cfg: LayerConfig.Bars, bars: FloatArray, opacity: Float, w: Int, h: Int) {
-        val closed = cfg.shapePath == BarsShapePath.CIRCLE || cfg.shapePath == BarsShapePath.SIDED_POLYGON
+        val radial = cfg.shapePath == BarsShapePath.CIRCLE || cfg.shapePath == BarsShapePath.SIDED_POLYGON
+        val closed = radial && cfg.pathGap <= 0f
         val count = bars.size
         val minDim = minOf(w, h).toFloat()
-        val segments = if (closed && cfg.pathGap <= 0f) count else count - 1
-        val copies=if(cfg.mirror)2 else 1
-        val needed = segments * copies * 12
-        if (vertexScratch.size < needed || colorScratch.size < segments * copies * 24) {
-            vertexScratch = FloatArray(needed)
-            colorScratch = FloatArray(segments * copies * 24)
-            vertexBuf = allocFloatBuffer(vertexScratch.size)
-            colorBuf = allocFloatBuffer(colorScratch.size)
-        }
-        fun point(i: Int,side:Float): Pair<Float, Float> {
+        val segments = if (closed) count else count - 1
+        val round = cfg.shapePath == BarsShapePath.CIRCLE
+        val divisions = if (round) {
+            val radius = (cfg.circleRadius + kotlin.math.abs(cfg.maxHeightScale) * .42f) * minDim
+            (SpectrumGeometry.quarterSegments(radius) * 4 + count - 1) / count
+        } else 1
+        val copies = if (cfg.mirror) 2 else 1
+        ensureColorCapacity(segments * divisions * copies * 6)
+        val angleStart = Math.toRadians(cfg.pathAngleDeg.toDouble()).toFloat()
+        val angleStep = com.vexo.studio.engine.scene.LegacySpectrumMath.arcStep(count, cfg.pathGap)
+        fun amplitude(i: Int, side: Float): Float {
             val idx = if (cfg.flipInput) count - 1 - i else i
             val gain = cfg.heightScale * cfg.barHeightMultiplier
-            val raw = com.vexo.studio.engine.scene.LegacySpectrumMath.signedAmplitude(bars[idx],gain,cfg.minHeightScale,cfg.maxHeightScale)
-            val amp = raw * minDim * 0.42f *side*(if(cfg.alternatingDirection && i%2==1)-1f else 1f)*(if(cfg.mirror).5f else 1f)
-            val t = i.toFloat() / (if (closed) count else count - 1)
-            if (!closed) return if (cfg.shapePath == BarsShapePath.VERTICAL_LINE) (w * 0.5f + amp) to (h * (0.07f + t * 0.86f)) else (w * (0.07f + t * 0.86f)) to (h * 0.5f - amp)
-            val angle = Math.toRadians(cfg.pathAngleDeg.toDouble()).toFloat() + i*com.vexo.studio.engine.scene.LegacySpectrumMath.arcStep(count,cfg.pathGap)
+            val raw = com.vexo.studio.engine.scene.LegacySpectrumMath.signedAmplitude(bars[idx], gain, cfg.minHeightScale, cfg.maxHeightScale)
+            val direction = if (cfg.alternatingDirection && i % 2 == 1) -1f else 1f
+            return raw * minDim * .42f * side * direction * (if (cfg.mirror) .5f else 1f)
+        }
+        fun point(i: Int,side:Float): Pair<Float, Float> {
+            val amp = amplitude(i, side)
+            val t = i.toFloat() / (count - 1)
+            if (!radial) return if (cfg.shapePath == BarsShapePath.VERTICAL_LINE) (w * 0.5f + amp) to (h * (0.07f + t * 0.86f)) else (w * (0.07f + t * 0.86f)) to (h * 0.5f - amp)
+            val angle = angleStart + i * angleStep
             val base = if (cfg.shapePath == BarsShapePath.SIDED_POLYGON) {
                 val sector = 2f * PI.toFloat() / cfg.polygonSides.coerceIn(3, 24)
                 val local = ((angle % sector) + sector) % sector - sector * 0.5f
@@ -783,6 +793,61 @@ class VexoGlRenderer(
             }
             val slot=if(cfg.barWidthAffectedByShape==true)spacing else minDim/count
             return (fixed?:slot*cfg.barWidth).coerceIn(1f,32f)*.5f
+        }
+        if (round) {
+            val total = segments * divisions
+            fun edge(k: Int, amplitudes: FloatArray): FloatArray {
+                val slot = k / divisions
+                val next = (slot + 1) % count
+                val t = (k % divisions).toFloat() / divisions
+                val theta = angleStart + k * angleStep / divisions
+                val nx = cos(theta)
+                val ny = sin(theta)
+                val radius = cfg.circleRadius * minDim + amplitudes[slot] + (amplitudes[next] - amplitudes[slot]) * t
+                val half = halfWidth(slot)
+                val inner = (radius - half).coerceAtLeast(0f)
+                val outer = (radius + half).coerceAtLeast(0f)
+                return floatArrayOf(w * .5f + nx * inner, h * .5f + ny * inner,
+                    w * .5f + nx * outer, h * .5f + ny * outer)
+            }
+            fun color(k: Int): Int {
+                val phase = k.toFloat() / total + cfg.colorBlendOffset
+                val blend = if (closed) {
+                    val wrapped = phase - kotlin.math.floor(phase)
+                    1f - kotlin.math.abs(2f * wrapped - 1f)
+                } else phase.coerceIn(0f, 1f)
+                return MeasureEvaluator.blendArgb(cfg.colorFromArgb, cfg.colorToArgb, blend)
+            }
+            fun emit(edge: FloatArray, offset: Int, color: Int) {
+                vertexScratch[vi++] = edge[offset]
+                vertexScratch[vi++] = edge[offset + 1]
+                colorScratch[ci++] = ((color ushr 16) and 255) / 255f
+                colorScratch[ci++] = ((color ushr 8) and 255) / 255f
+                colorScratch[ci++] = (color and 255) / 255f
+                colorScratch[ci++] = ((color ushr 24) and 255) / 255f
+            }
+            for (copy in 0 until copies) {
+                val side = if (copy == 0) 1f else -1f
+                val amplitudes = FloatArray(count) { amplitude(it, side) }
+                val first = edge(0, amplitudes)
+                var current = first
+                var currentColor = color(0)
+                for (k in 0 until total) {
+                    val closes = closed && k + 1 == total
+                    val next = if (closes) first else edge(k + 1, amplitudes)
+                    val nextColor = color(if (closes) 0 else k + 1)
+                    emit(current, 0, currentColor)
+                    emit(current, 2, currentColor)
+                    emit(next, 0, nextColor)
+                    emit(next, 0, nextColor)
+                    emit(current, 2, currentColor)
+                    emit(next, 2, nextColor)
+                    current = next
+                    currentColor = nextColor
+                }
+            }
+            drawColorVertices(vi / 2, opacity)
+            return
         }
         for(copy in 0 until copies) for (i in 0 until segments) {
             val half=halfWidth(i)
@@ -1029,24 +1094,27 @@ class VexoGlRenderer(
 
         val shapeMode=cfg.particleShape!=com.vexo.studio.model.ParticleShape.TEXTURE
         for(i in 0 until count){
-            val spriteUv=if(shapeMode)ParticleShapeAtlas.uv[com.vexo.studio.engine.scene.ParticleShapeSelection.index(cfg.particleShape,sim.outPhase[i])]else particleSpriteUv
+            val spriteUv=if(shapeMode)ParticleShapeAtlas.uv[ParticleShapeSelection.index(cfg.particleShape,sim.outPhase[i])]else particleSpriteUv
             val col=com.vexo.studio.engine.scene.ParticleCreativeTools.color(cfg,sim.outProgress[i],sim.outPhase[i])
             val r=((col ushr 16) and 255)/255f*((cfg.colorArgb ushr 16) and 255)/255f
             val green=((col ushr 8) and 255)/255f*((cfg.colorArgb ushr 8) and 255)/255f
             val b=(col and 255)/255f*(cfg.colorArgb and 255)/255f
             val a=((col ushr 24) and 255)/255f*sim.outAlpha[i]*((cfg.colorArgb ushr 24) and 255)/255f
             if(a<=.001f||sim.outSize[i]<=0f)continue
-            val half=sim.outSize[i]*minDim*.5f
+            val half = sim.outSize[i] * minDim * .5f * ParticleShapeSelection.sizeMultiplier(sim.outPhase[i], cfg.particleSizeVariation)
             val widthHalf=half*aspectRoot
             val heightHalf=half/aspectRoot
             val length=widthHalf*com.vexo.studio.engine.scene.ParticleTrailMath.stretch(
                 cfg.trailLength,sim.outVx[i],sim.outVy[i],w,h)
+            // Trails stay aligned with the velocity vector.
+            val spin = if (cfg.trailLength > 0f) 0f else ParticleShapeSelection.rotation(
+                sim.outPhase[i], sim.outAge[i], cfg.randomRotation, cfg.spinDegreesPerSecond,
+                cfg.initialRotationDegrees, cfg.spinVariationDegreesPerSecond
+            )
             for(mx in 0 until if(cfg.mirrorX)2 else 1) for(my in 0 until if(cfg.mirrorY)2 else 1){
                 val px=(if(mx==1)1f-sim.outX[i] else sim.outX[i])*w
                 val py=(if(my==1)1f-sim.outY[i] else sim.outY[i])*h
                 val direction=if(cfg.velocityAngle||cfg.trailLength>0f) kotlin.math.atan2(sim.outVy[i]*(if(my==1)-1 else 1)*h,sim.outVx[i]*(if(mx==1)-1 else 1)*w) else 0f
-                // A trail stays aligned with velocity; free rotation applies without trails.
-                val spin=if(cfg.trailLength>0f)0f else com.vexo.studio.engine.scene.ParticleShapeSelection.rotation(sim.outPhase[i],sim.outAge[i],cfg.randomRotation,cfg.spinDegreesPerSecond)
                 val angle=direction+spin*(if((mx+my)%2==0)1f else -1f)
                 val ca=cos(angle);val sa=sin(angle)
                 fun point(x:Float,y:Float){
@@ -1567,6 +1635,39 @@ class VexoGlRenderer(
                 GLES20.glBlendFuncSeparate(GLES20.GL_DST_COLOR, GLES20.GL_ONE_MINUS_SRC_ALPHA, GLES20.GL_ONE, GLES20.GL_ONE_MINUS_SRC_ALPHA)
             BlendMode.OVERWRITE -> Unit
         }
+    }
+
+    private fun drawCanvasBackground(canvas: CanvasConfig, width: Int, height: Int) {
+        val start = CanvasBackground.withOpacity(canvas.backgroundColorArgb, canvas.backgroundOpacity)
+        if (!canvas.backgroundGradientEnabled || colorShader == null) {
+            clearBackground(start)
+            return
+        }
+        val end = CanvasBackground.withOpacity(canvas.backgroundEndColorArgb, canvas.backgroundOpacity)
+        val axis = CanvasBackground.axis(canvas.backgroundAngleDeg, width, height)
+        val w = width.toFloat()
+        val h = height.toFloat()
+        ensureColorCapacity(6)
+        fun vertex(index: Int, x: Float, y: Float) {
+            vertexScratch[index * 2] = x
+            vertexScratch[index * 2 + 1] = y
+            val t = axis.fraction(x - w * .5f, y - h * .5f)
+            for (channel in 0..3) {
+                val shift = if (channel == 3) 24 else (2 - channel) * 8
+                val from = (start ushr shift) and 255
+                val to = (end ushr shift) and 255
+                colorScratch[index * 4 + channel] = (from + (to - from) * t) / 255f
+            }
+        }
+        vertex(0, 0f, 0f)
+        vertex(1, w, 0f)
+        vertex(2, 0f, h)
+        vertex(3, 0f, h)
+        vertex(4, w, 0f)
+        vertex(5, w, h)
+        Matrix.orthoM(mvpMatrix, 0, 0f, w, h, 0f, -1f, 1f)
+        applyBlendMode(BlendMode.OVERWRITE)
+        drawColorVertices(6, 1f)
     }
 
     private fun clearBackground(argb: Int) {

@@ -19,6 +19,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.dp
+import com.vexo.studio.engine.scene.CanvasBackground
 import com.vexo.studio.engine.scene.*
 import com.vexo.studio.engine.gl.*
 import com.vexo.studio.model.*
@@ -110,7 +111,21 @@ private fun renderThumbnail(project:VexoProject):Bitmap{
     val w=256;val h=144
     val bmp=Bitmap.createBitmap(w,h,Bitmap.Config.ARGB_8888)
     val canvas=android.graphics.Canvas(bmp)
-    canvas.drawColor(project.canvas.backgroundColorArgb)
+    val background = project.canvas
+    val start = CanvasBackground.withOpacity(background.backgroundColorArgb, background.backgroundOpacity)
+    if (background.backgroundGradientEnabled) {
+        val end = CanvasBackground.withOpacity(background.backgroundEndColorArgb, background.backgroundOpacity)
+        val axis = CanvasBackground.axis(background.backgroundAngleDeg, w, h)
+        val x = axis.dx * axis.halfLength
+        val y = axis.dy * axis.halfLength
+        val fill = Paint().apply {
+            shader = android.graphics.LinearGradient(
+                w * .5f - x, h * .5f - y, w * .5f + x, h * .5f + y,
+                start, end, android.graphics.Shader.TileMode.CLAMP
+            )
+        }
+        canvas.drawRect(0f, 0f, w.toFloat(), h.toFloat(), fill)
+    } else canvas.drawColor(start)
     val paint=Paint(Paint.ANTI_ALIAS_FLAG).apply{color=android.graphics.Color.WHITE}
     for(comp in SceneGraph.resolveOutput(project,0).order){
         for(layer in comp.layers){

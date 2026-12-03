@@ -48,19 +48,28 @@ class StudioJourneyDeviceTest {
     private fun visible(label:String)=find(inst.uiAutomation.rootInActiveWindow,label)!=null
     private fun tap(label:String){
         await("Missing control: "+label){visible(label)}
-        var node=find(inst.uiAutomation.rootInActiveWindow,label)
-        while(node!=null){
-            if(node.isClickable&&node.performAction(AccessibilityNodeInfo.ACTION_CLICK))return
-            node=node.parent
+        // A preceding click can invalidate virtual Compose accessibility nodes while
+        // the new pane enters. Reacquire the tree instead of failing on a stale node.
+        await("Control not clickable: "+label,5000L){
+            var node=find(inst.uiAutomation.rootInActiveWindow,label)
+            while(node!=null){
+                val current=node
+                if(current.isEnabled && current.isVisibleToUser &&
+                    current.actionList.any{it.id==AccessibilityNodeInfo.ACTION_CLICK} &&
+                    current.performAction(AccessibilityNodeInfo.ACTION_CLICK))return@await true
+                node=current.parent
+            }
+            false
         }
-        fail("Control not clickable: "+label)
     }
     @Test fun realActivityNavigationAndFullscreenControls(){
         permission()
         ActivityScenario.launch(MainActivity::class.java).use{
             await("Studio did not load",30000L){visible("Studio Layers")}
             tap("Studio Properties")
+            await("Properties tab did not become selected"){find(inst.uiAutomation.rootInActiveWindow,"Studio Properties")?.isSelected==true}
             tap("Studio Layers")
+            await("Layers tab did not become selected"){find(inst.uiAutomation.rootInActiveWindow,"Studio Layers")?.isSelected==true}
             tap("Studio menu")
             tap("Settings")
             await("Creator profile missing"){visible("CREATOR PROFILE")}

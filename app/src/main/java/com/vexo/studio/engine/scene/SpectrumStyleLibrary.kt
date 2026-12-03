@@ -3,22 +3,27 @@ import com.vexo.studio.model.*
 import kotlin.random.Random
 
 data class SpectrumStyleRecipe(val name:String,val path:CreativeSpectrumPath,val style:CreativeSpectrumStyle,val count:Int,val radius:Float,val width:Float,val mirror:Boolean,val from:Int,val to:Int, val gain:Float=.9f, val spread:Float=.55f, val turns:Float=2f, val second:CreativeSpectrumStyle?=null, val waveform:Boolean=false, val curve:Int=1, val colors:Int=1, val strokeWidth:Float=0f, val fill:Float=1f, val gradient:SpectrumGradientMode=SpectrumGradientMode.PATH, val dash:Float=1f, val ribbon:Float=1f){
-    fun apply(base:LayerConfig.Bars)=base.copy(
-        creativePath=path,creativeStyle=style,shapePath=BarsShapePath.HORIZONTAL_LINE,
-        segment1=BarsSegmentType.BARS,segment2=if(second==null)BarsSegmentType.NONE else BarsSegmentType.BARS,secondaryCreativeStyle=second?:CreativeSpectrumStyle.BARS,
-        segment2Width=width*.65f,segment2HeightMultiplier=-.65f,segment2Mirror=false,segment2FixedHeight=0f,segment2ColorFrom=to,segment2ColorTo=from,
-        barCount=count,circleRadius=radius,barWidth=width,mirror=mirror,barSpacing=.12f,
-        pathAngleDeg=0f,pathGap=0f,pathTurns=turns,pathSpread=spread,
-        heightScale=if(path==CreativeSpectrumPath.LEGACY)gain*1.6f else gain,barHeightMultiplier=1f,
-        sampleOffset=0f,sampleRepeats=1,amplitudeCurve=1f,baselineOffset=0f,signedWaveform=waveform,curveSubdivisions=curve,gradientRepeats=colors,customPathEnabled=false,pathStretchX=1f,pathStretchY=1f,
-        minHeightScale=.012f,maxHeightScale=.9f,fixedHeight=0f,flipInput=false,alternatingDirection=false,
-        colorFromArgb=from,colorToArgb=to,colorBlendOffset=0f,
-        creativeStrokeWidth=3f,creativeTipSize=1f,creativeFillAlpha=.65f,roundness=1f,stepCount=8,
-        barStrokeWidth=strokeWidth,barStrokeColorArgb=to,barFillOpacity=fill,barTipWidth=1f,barGradientMode=gradient,segment2StrokeWidth=0f,segment2StrokeColorArgb=from,segment2FillOpacity=1f,
-        waveRibbonWidth=ribbon,waveLineGap=2.5f,waveCurveTension=.5f,waveDashRatio=dash,waveDashCount=24,
-        waveDashPhase=0f,waveDashSpeed=0f,preserveWavePeaks=false,gradientSpeed=0f,gradientCycle=false,
-        showPeaks=style==CreativeSpectrumStyle.PEAKS
-    )
+    fun apply(base: LayerConfig.Bars): LayerConfig.Bars {
+        val connected = style == CreativeSpectrumStyle.LINE || style == CreativeSpectrumStyle.DOUBLE_LINE ||
+            style == CreativeSpectrumStyle.FILL || style == CreativeSpectrumStyle.RIBBON
+        return base.copy(
+            creativePath=path,creativeStyle=style,shapePath=BarsShapePath.HORIZONTAL_LINE,
+            segment1=BarsSegmentType.BARS,segment2=if(second==null)BarsSegmentType.NONE else BarsSegmentType.BARS,secondaryCreativeStyle=second?:CreativeSpectrumStyle.BARS,
+            segment2Width=width*.65f,segment2HeightMultiplier=-.65f,segment2Mirror=false,segment2FixedHeight=0f,segment2ColorFrom=to,segment2ColorTo=from,
+            barCount=count,circleRadius=radius,barWidth=width,mirror=mirror,barSpacing=.12f,
+            pathAngleDeg=0f,pathGap=0f,pathTurns=turns,pathSpread=spread,
+            heightScale=if(path==CreativeSpectrumPath.LEGACY)gain*1.6f else gain,barHeightMultiplier=1f,
+            sampleOffset=0f,sampleRepeats=1,amplitudeCurve=1f,baselineOffset=0f,signedWaveform=waveform,curveSubdivisions=if(connected)maxOf(3,curve)else curve,gradientRepeats=colors,customPathEnabled=false,pathStretchX=1f,pathStretchY=1f,
+            minHeightScale=.012f,maxHeightScale=.9f,fixedHeight=0f,flipInput=false,alternatingDirection=false,
+            colorFromArgb=from,colorToArgb=to,colorBlendOffset=0f,
+            creativeStrokeWidth=3f,creativeTipSize=1f,creativeFillAlpha=.65f,roundness=1f,stepCount=8,
+            barStrokeWidth=strokeWidth,barStrokeColorArgb=to,barFillOpacity=fill,barTipWidth=1f,barGradientMode=gradient,segment2StrokeWidth=0f,segment2StrokeColorArgb=from,segment2FillOpacity=1f,
+            waveRibbonWidth=ribbon,waveLineGap=2.5f,waveCurveTension=.5f,waveDashRatio=dash,waveDashCount=24,
+            waveDashPhase=0f,waveDashSpeed=0f,preserveWavePeaks=waveform,limitWaveOvershoot=connected,gradientSpeed=0f,gradientCycle=false,
+            spectrumSampling=if(connected)SpectrumSampling.RMS else SpectrumSampling.PEAK,
+            showPeaks=style==CreativeSpectrumStyle.PEAKS
+        )
+    }
 }
 object SpectrumStyleLibrary{
     val recipes=listOf(
@@ -26,7 +31,7 @@ object SpectrumStyleLibrary{
         SpectrumStyleRecipe("Orbit Dots",CreativeSpectrumPath.OVAL,CreativeSpectrumStyle.DOTS,58,0.32f,0.8f,false,0xFFF0B9FF.toInt(),0xFF7948F8.toInt()),
         SpectrumStyleRecipe("LED Meter",CreativeSpectrumPath.LEGACY,CreativeSpectrumStyle.STEPS,34,0.25f,0.72f,false,0xFF65E06A.toInt(),0xFFFFF070.toInt()),
         SpectrumStyleRecipe("Sine Trace",CreativeSpectrumPath.SINE,CreativeSpectrumStyle.LINE,100,0.25f,0.13f,false,0xFF37F9E1.toInt(),0xFF4A76FF.toInt()),
-        SpectrumStyleRecipe("Mountain Fill",CreativeSpectrumPath.LEGACY,CreativeSpectrumStyle.FILL,72,0.25f,0.9f,false,0xFF5A70FF.toInt(),0xFFEC57CE.toInt()),
+        SpectrumStyleRecipe("Mountain Fill",CreativeSpectrumPath.LEGACY,CreativeSpectrumStyle.FILL,72,0.25f,0.9f,false,0xFF5A70FF.toInt(),0xFFEC57CE.toInt(),gradient=SpectrumGradientMode.HEIGHT),
         SpectrumStyleRecipe("Outline Hex",CreativeSpectrumPath.HEXAGON,CreativeSpectrumStyle.OUTLINE,60,0.28f,0.68f,false,0xFF99F8D9.toInt(),0xFF1AA9FF.toInt()),
         SpectrumStyleRecipe("Spiked Star",CreativeSpectrumPath.STAR,CreativeSpectrumStyle.TRIANGLE,70,0.28f,0.8f,false,0xFFFFF292.toInt(),0xFFF76634.toInt()),
         SpectrumStyleRecipe("Crystal Heart",CreativeSpectrumPath.HEART,CreativeSpectrumStyle.DIAMOND,54,0.3f,0.72f,false,0xFFFF668C.toInt(),0xFFFFDEF3.toInt()),
@@ -52,7 +57,7 @@ object SpectrumStyleLibrary{
         SpectrumStyleRecipe("Twin Circle Wave",CreativeSpectrumPath.CIRCLE,CreativeSpectrumStyle.DOUBLE_LINE,128,.28f,.7f,true,0xFFFF49B1.toInt(),0xFF45B6FF.toInt(),.85f),
         SpectrumStyleRecipe("Neon Crown",CreativeSpectrumPath.CIRCLE,CreativeSpectrumStyle.TAPERED,96,.28f,.9f,false,0xFFFA41C5.toInt(),0xFF60CBFF.toInt(),1.25f),
         SpectrumStyleRecipe("Phonk Halo",CreativeSpectrumPath.CIRCLE,CreativeSpectrumStyle.CAPSULE,120,.25f,.7f,false,0xFFFF2D59.toInt(),0xFFFFB02E.toInt(),1.25f,second=CreativeSpectrumStyle.DOTS),
-        SpectrumStyleRecipe("Circular Filled Wave",CreativeSpectrumPath.CIRCLE,CreativeSpectrumStyle.FILL,128,.25f,.85f,true,0xFFAB5EFF.toInt(),0xFF60F4FF.toInt(),.8f),
+        SpectrumStyleRecipe("Circular Filled Wave",CreativeSpectrumPath.CIRCLE,CreativeSpectrumStyle.FILL,128,.25f,.85f,true,0xFFAB5EFF.toInt(),0xFF60F4FF.toInt(),.8f,gradient=SpectrumGradientMode.HEIGHT),
         SpectrumStyleRecipe("Inward Outward Ring",CreativeSpectrumPath.CIRCLE,CreativeSpectrumStyle.BARS,100,.28f,.65f,false,0xFFFFFFFF.toInt(),0xFF81FFC9.toInt(),.95f,second=CreativeSpectrumStyle.BARS),
         SpectrumStyleRecipe("White Minimal Wave",CreativeSpectrumPath.LEGACY,CreativeSpectrumStyle.LINE,144,.24f,.7f,true,0xFFFFFFFF.toInt(),0xFFB9C4D4.toInt(),.7f),
         SpectrumStyleRecipe("Ocean Ribbon",CreativeSpectrumPath.SINE,CreativeSpectrumStyle.RIBBON,128,.24f,.9f,true,0xFF19DCF6.toInt(),0xFF376DFF.toInt(),.65f,.18f,1.5f),

@@ -1,15 +1,15 @@
 package com.vexo.studio.ui.screens
 
 import android.content.res.Configuration
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.zIndex
-import androidx.compose.ui.semantics.ProgressBarRangeInfo
-import androidx.compose.ui.semantics.progressBarRangeInfo
-import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.geometry.Offset
@@ -20,7 +20,6 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.ui.semantics.Role
@@ -43,27 +42,18 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Layers
-import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material.icons.outlined.Image
-import androidx.compose.material.icons.outlined.Dashboard
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.ArrowUpward
-import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.CropFree
 import androidx.compose.material.icons.outlined.Delete
-import androidx.compose.material.icons.outlined.Edit
-import androidx.compose.material.icons.outlined.FolderOpen
 import androidx.compose.material.icons.outlined.Fullscreen
 import androidx.compose.material.icons.outlined.FullscreenExit
 import androidx.compose.material.icons.outlined.GridOn
 import androidx.compose.material.icons.outlined.Lock
-import androidx.compose.material.icons.outlined.LockOpen
 import androidx.compose.material.icons.filled.Pause
-import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.outlined.Redo
-import androidx.compose.material.icons.filled.SkipNext
-import androidx.compose.material.icons.filled.SkipPrevious
 import androidx.compose.material.icons.outlined.Undo
 import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material.icons.outlined.VisibilityOff
@@ -78,10 +68,9 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material.icons.outlined.Refresh
-import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
 import com.vexo.studio.ui.theme.StudioText as Text
 import androidx.compose.material3.TextButton
+import com.vexo.studio.ui.theme.StudioText as PanelText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.key
 import androidx.compose.runtime.CompositionLocalProvider
@@ -95,6 +84,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -107,10 +97,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.media3.common.util.UnstableApi
 import com.vexo.studio.engine.gl.RenderSceneSnapshot
+import com.vexo.studio.engine.scene.BatchLayerAction
 import com.vexo.studio.engine.gl.VexoPreviewSurface
 import com.vexo.studio.model.AppSettings
 import com.vexo.studio.model.AspectRatioPreset
-import com.vexo.studio.model.AudioProviderConfig
 import com.vexo.studio.model.BarsSegmentType
 import com.vexo.studio.model.BarsShapePath
 import com.vexo.studio.model.BlendMode
@@ -129,15 +119,17 @@ import com.vexo.studio.model.ShapeKind
 import com.vexo.studio.model.SpawnAreaType
 import com.vexo.studio.model.StudioTab
 import com.vexo.studio.model.VexoProject
-import com.vexo.studio.model.VexoTemplates
 import com.vexo.studio.model.WindowType
 import com.vexo.studio.playback.PlaybackUiState
 import com.vexo.studio.ui.StudioUiState
 import com.vexo.studio.ui.StudioViewModel
-import com.vexo.studio.ui.components.drawStudioTrack
+import com.vexo.studio.ui.components.CompactStudioSlider
+import com.vexo.studio.ui.components.StudioIconButton
+import com.vexo.studio.ui.components.StudioIcons
 import com.vexo.studio.ui.components.RegisteredSlider
 import com.vexo.studio.ui.components.StudioChipSelector
 import com.vexo.studio.ui.components.StudioColorPickerRow
+import com.vexo.studio.ui.components.studioPaneEnter
 import com.vexo.studio.ui.components.StudioSlider
 import com.vexo.studio.ui.components.StudioToggleRow
 import com.vexo.studio.ui.theme.LocalVexoPalette
@@ -154,13 +146,15 @@ fun EditorScreen(
     onPickImage: () -> Unit,
     onImportPreset: () -> Unit,
     onExportPreset: () -> Unit,
-    onSceneGlass:((android.graphics.Bitmap?)->Unit)?=null
+    onSceneGlass:((android.graphics.Bitmap?)->Unit)?=null,
+    landscapeInspectorVisible:Boolean=true
 ) {
     val palette = LocalVexoPalette.current
     val configuration = LocalConfiguration.current
     val isLandscape=StudioLayoutPolicy.splitWorkspace(configuration.screenWidthDp.toFloat(),configuration.orientation==Configuration.ORIENTATION_LANDSCAPE)
-    val requestedShare=settings.previewShare.takeIf{it.isFinite()}?.coerceIn(.30f,.65f)?:.43f
-    val previewShare=if(isLandscape)StudioLayoutPolicy.splitPreviewShare(configuration.screenWidthDp.toFloat(),requestedShare)else requestedShare
+    val landscapeEditor=StudioLayoutPolicy.landscapeEditor(configuration.screenWidthDp.toFloat(),configuration.orientation==Configuration.ORIENTATION_LANDSCAPE)
+    val requestedShare=settings.previewShare.takeIf{it.isFinite()}?.coerceIn(.30f,.65f)?: AppSettings.DEFAULT_PREVIEW_SHARE
+    val previewShare=if(landscapeEditor)StudioLayoutPolicy.landscapePreviewShare(configuration.screenWidthDp.toFloat()-53f) else if(isLandscape)StudioLayoutPolicy.splitPreviewShare(configuration.screenWidthDp.toFloat(),requestedShare)else requestedShare
 
     if (uiState.isFullscreenPreview) {
         var landscapePreview by rememberSaveable { mutableStateOf(false) }
@@ -199,7 +193,7 @@ fun EditorScreen(
 
     if (isLandscape) {
         Row(modifier = Modifier.fillMaxSize()) {
-            Column(modifier = Modifier.weight(previewShare).fillMaxHeight()) {
+            Column(modifier = Modifier.weight(if(landscapeEditor&&!landscapeInspectorVisible)1f else previewShare).fillMaxHeight()) {
                 PreviewBlock(
                     vm = vm,
                     uiState = uiState,
@@ -219,9 +213,11 @@ fun EditorScreen(
                     onNext = { vm.playbackController.next() },
                     onSeek = { vm.playbackController.seekTo(it) },
                     onPickAudio = onPickAudio,
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier.fillMaxWidth(),
+                    landscapeSingleRow=landscapeEditor
                 )
             }
+            if(!landscapeEditor||landscapeInspectorVisible){
             Box(
                 modifier = Modifier
                     .width(1.dp)
@@ -235,8 +231,10 @@ fun EditorScreen(
                 onPickImage = onPickImage,
                 onImportPreset = onImportPreset,
                 onExportPreset = onExportPreset,
-                modifier = Modifier.weight(1f - previewShare).fillMaxHeight()
+                modifier = Modifier.weight(1f - previewShare).fillMaxHeight(),
+                compactLandscape=landscapeEditor
             )
+            }
         }
     } else if (settings.portraitOverlay && uiState.project.canvas.aspectRatio.heightRatio > uiState.project.canvas.aspectRatio.widthRatio) {
         var glassFrame by remember { mutableStateOf<android.graphics.Bitmap?>(null) }
@@ -253,11 +251,13 @@ fun EditorScreen(
         }
     } else {
         Column(modifier = Modifier.fillMaxSize().clipToBounds()) {
+            PreviewToolbar(vm, uiState)
             PreviewBlock(
                 vm = vm,
                 uiState = uiState,
                 sceneSnapshot = sceneSnapshot,
                 targetFps = settings.previewFps,
+                showToolbar = false,
                 renderScale = settings.previewScale,
                 showDiagnostics = settings.showPreviewDiagnostics,
                 adaptiveQuality = settings.adaptivePreview,
@@ -300,59 +300,66 @@ private fun PreviewBlock(
     continuousRendering: Boolean,
     modifier: Modifier = Modifier,
     renderScale: Float = 1f,
+    showToolbar: Boolean = true,
     showDiagnostics:Boolean=false,
     adaptiveQuality:Boolean=false,
     glassBlurDp:Float?=null,
     onGlassFrame:((android.graphics.Bitmap?)->Unit)?=null
 ) {
-    val palette = LocalVexoPalette.current
-    Column(modifier=modifier.clipToBounds()){
-        BoxWithConstraints(Modifier.fillMaxWidth().background(palette.glassPanel)){
-            val fontScale=LocalDensity.current.fontScale
-            val compact=StudioLayoutPolicy.compactToolbar(maxWidth.value,fontScale)
-            val overflowHistory=StudioLayoutPolicy.overflowHistory(maxWidth.value,fontScale)
-            var ratios by remember{mutableStateOf(false)}
-            var more by remember{mutableStateOf(false)}
-            val selectedPreview=uiState.previewSelectedComposition&&uiState.selectedCompositionIndex!=0
-            Row(Modifier.fillMaxWidth().padding(horizontal=2.dp),verticalAlignment=Alignment.CenterVertically){
-                if(!overflowHistory){
-                    IconButton(onClick=vm::undo,enabled=uiState.canUndo,modifier=Modifier.size(40.dp)){Icon(Icons.Outlined.Undo,"Undo",modifier=Modifier.size(18.dp),tint=if(uiState.canUndo)palette.textPrimary else palette.border)}
-                    IconButton(onClick=vm::redo,enabled=uiState.canRedo,modifier=Modifier.size(40.dp)){Icon(Icons.Outlined.Redo,"Redo",modifier=Modifier.size(18.dp),tint=if(uiState.canRedo)palette.textPrimary else palette.border)}
-                }
-                Box(Modifier.weight(1f)){
-                    Row(Modifier.fillMaxWidth().clip(palette.buttonShape).background(palette.panelElevated).clickable{ratios=true}.padding(horizontal=6.dp,vertical=10.dp),verticalAlignment=Alignment.CenterVertically){
-                        Text(uiState.project.canvas.aspectRatio.label,style=MaterialTheme.typography.labelSmall,color=palette.accent,maxLines=1,overflow=TextOverflow.Ellipsis,modifier=Modifier.weight(1f))
-                        Icon(Icons.Default.ExpandMore,"Aspect ratio",modifier=Modifier.size(16.dp),tint=palette.textSecondary)
-                    }
-                    DropdownMenu(expanded=ratios,onDismissRequest={ratios=false}){
-                        AspectRatioPreset.entries.forEach{ratio->
-                            DropdownMenuItem(text={Text(ratio.label,color=if(ratio==uiState.project.canvas.aspectRatio)palette.accent else palette.textPrimary)},onClick={vm.setAspectRatio(ratio);ratios=false})
-                        }
-                    }
-                }
-                if(!compact){
-                    Text(if(selectedPreview)"C${uiState.selectedCompositionIndex}" else "FINAL",style=MaterialTheme.typography.labelSmall,color=if(selectedPreview)palette.accent else palette.textSecondary,
-                        modifier=Modifier.clickable(enabled=uiState.selectedCompositionIndex!=0){vm.toggleCompositionPreview()}.padding(horizontal=6.dp,vertical=12.dp))
-                    IconButton(onClick=vm::toggleSafeAreaGuides,modifier=Modifier.size(40.dp)){Icon(Icons.Outlined.GridOn,"Safe area",tint=if(uiState.project.canvas.showSafeAreaGuides)palette.accent else palette.textSecondary,modifier=Modifier.size(18.dp))}
-                    IconButton(onClick=vm::resetPreviewCamera,modifier=Modifier.size(40.dp)){Icon(Icons.Outlined.CropFree,"Reset zoom",tint=palette.textSecondary,modifier=Modifier.size(18.dp))}
-                }else{
-                    Box{
-                        IconButton(onClick={more=true},modifier=Modifier.size(40.dp)){Icon(Icons.Default.MoreVert,"Preview actions",tint=palette.textSecondary)}
-                        DropdownMenu(expanded=more,onDismissRequest={more=false}){
-                            if(overflowHistory){
-                                DropdownMenuItem(enabled=uiState.canUndo,text={Text("Undo")},onClick={vm.undo();more=false})
-                                DropdownMenuItem(enabled=uiState.canRedo,text={Text("Redo")},onClick={vm.redo();more=false})
-                            }
-                            DropdownMenuItem(enabled=uiState.selectedCompositionIndex!=0,text={Text(if(selectedPreview)"Preview final composition" else "Preview selected composition")},onClick={vm.toggleCompositionPreview();more=false})
-                            DropdownMenuItem(text={Text(if(uiState.project.canvas.showSafeAreaGuides)"Hide safe area" else "Show safe area")},onClick={vm.toggleSafeAreaGuides();more=false})
-                            DropdownMenuItem(text={Text("Reset preview zoom")},onClick={vm.resetPreviewCamera();more=false})
-                        }
-                    }
-                }
-                IconButton(onClick=vm::toggleFullscreenPreview,modifier=Modifier.size(44.dp)){Icon(Icons.Outlined.Fullscreen,"Fullscreen",tint=palette.textPrimary,modifier=Modifier.size(21.dp))}
-            }
-        }
+    Column(modifier = modifier.clipToBounds()) {
+        if (showToolbar) PreviewToolbar(vm, uiState)
         VexoPreviewSurface(aspectRatio=uiState.project.canvas.aspectRatio,sceneSnapshot=sceneSnapshot.collectAsState().value,onTransformGesture=vm::updatePreviewTransform,modifier=Modifier.weight(1f).fillMaxWidth().clipToBounds(),targetFps=targetFps,continuousRendering=continuousRendering,renderScale=renderScale,showDiagnostics=showDiagnostics,adaptiveQuality=adaptiveQuality,glassBlurDp=glassBlurDp,onGlassFrame=onGlassFrame)
+    }
+}
+
+@UnstableApi
+@Composable
+private fun PreviewToolbar(vm: StudioViewModel, uiState: StudioUiState) {
+    val palette = LocalVexoPalette.current
+    BoxWithConstraints(Modifier.fillMaxWidth().background(palette.glassPanel)){
+        val fontScale=LocalDensity.current.fontScale
+        val compact=StudioLayoutPolicy.compactToolbar(maxWidth.value,fontScale)
+        val overflowHistory=StudioLayoutPolicy.overflowHistory(maxWidth.value,fontScale)
+        var ratios by remember{mutableStateOf(false)}
+        var more by remember{mutableStateOf(false)}
+        val selectedPreview=uiState.previewSelectedComposition&&uiState.selectedCompositionIndex!=0
+        Row(Modifier.fillMaxWidth().padding(horizontal=2.dp),verticalAlignment=Alignment.CenterVertically){
+            if(!overflowHistory){
+                IconButton(onClick=vm::undo,enabled=uiState.canUndo,modifier=Modifier.size(40.dp)){Icon(Icons.Outlined.Undo,"Undo",modifier=Modifier.size(18.dp),tint=if(uiState.canUndo)palette.textPrimary else palette.border)}
+                IconButton(onClick=vm::redo,enabled=uiState.canRedo,modifier=Modifier.size(40.dp)){Icon(Icons.Outlined.Redo,"Redo",modifier=Modifier.size(18.dp),tint=if(uiState.canRedo)palette.textPrimary else palette.border)}
+            }
+            Box(Modifier.weight(1f)){
+                Row(Modifier.fillMaxWidth().clip(palette.buttonShape).background(palette.panelElevated).clickable{ratios=true}.padding(horizontal=6.dp,vertical=10.dp),verticalAlignment=Alignment.CenterVertically){
+                    Text(uiState.project.canvas.aspectRatio.label,style=MaterialTheme.typography.labelSmall,color=palette.accent,maxLines=1,overflow=TextOverflow.Ellipsis,modifier=Modifier.weight(1f))
+                    Icon(Icons.Default.ExpandMore,"Aspect ratio",modifier=Modifier.size(16.dp),tint=palette.textSecondary)
+                }
+                DropdownMenu(expanded=ratios,onDismissRequest={ratios=false}){
+                    AspectRatioPreset.entries.forEach{ratio->
+                        DropdownMenuItem(text={Text(ratio.label,color=if(ratio==uiState.project.canvas.aspectRatio)palette.accent else palette.textPrimary)},onClick={vm.setAspectRatio(ratio);ratios=false})
+                    }
+                }
+            }
+            if(!compact){
+                Text(if(selectedPreview)"C${uiState.selectedCompositionIndex}" else "FINAL",style=MaterialTheme.typography.labelSmall,color=if(selectedPreview)palette.accent else palette.textSecondary,
+                    modifier=Modifier.clickable(enabled=uiState.selectedCompositionIndex!=0){vm.toggleCompositionPreview()}.padding(horizontal=6.dp,vertical=12.dp))
+                IconButton(onClick=vm::toggleSafeAreaGuides,modifier=Modifier.size(40.dp)){Icon(Icons.Outlined.GridOn,"Safe area",tint=if(uiState.project.canvas.showSafeAreaGuides)palette.accent else palette.textSecondary,modifier=Modifier.size(18.dp))}
+                IconButton(onClick=vm::resetPreviewCamera,modifier=Modifier.size(40.dp)){Icon(Icons.Outlined.CropFree,"Reset zoom",tint=palette.textSecondary,modifier=Modifier.size(18.dp))}
+            }else{
+                Box{
+                    IconButton(onClick={more=true},modifier=Modifier.size(40.dp)){Icon(Icons.Default.MoreVert,"Preview actions",tint=palette.textSecondary)}
+                    DropdownMenu(expanded=more,onDismissRequest={more=false}){
+                        if(overflowHistory){
+                            DropdownMenuItem(enabled=uiState.canUndo,text={Text("Undo")},onClick={vm.undo();more=false})
+                            DropdownMenuItem(enabled=uiState.canRedo,text={Text("Redo")},onClick={vm.redo();more=false})
+                        }
+                        DropdownMenuItem(enabled=uiState.selectedCompositionIndex!=0,text={Text(if(selectedPreview)"Preview final composition" else "Preview selected composition")},onClick={vm.toggleCompositionPreview();more=false})
+                        DropdownMenuItem(text={Text(if(uiState.project.canvas.showSafeAreaGuides)"Hide safe area" else "Show safe area")},onClick={vm.toggleSafeAreaGuides();more=false})
+                        DropdownMenuItem(text={Text("Reset preview zoom")},onClick={vm.resetPreviewCamera();more=false})
+                    }
+                }
+            }
+            IconButton(onClick=vm::toggleFullscreenPreview,modifier=Modifier.size(44.dp)){Icon(Icons.Outlined.Fullscreen,"Fullscreen",tint=palette.textPrimary,modifier=Modifier.size(21.dp))}
+        }
     }
 }
 
@@ -365,7 +372,8 @@ fun CompactTransportBar(
     onSeek: (Long) -> Unit,
     onPickAudio: () -> Unit,
     modifier: Modifier = Modifier,
-    glassBacked:Boolean=false
+    glassBacked:Boolean=false,
+    landscapeSingleRow:Boolean=false
 ) {
     val palette=LocalVexoPalette.current
     val maxDur=playback.durationMs.coerceAtLeast(1L).toFloat()
@@ -375,32 +383,52 @@ fun CompactTransportBar(
     val seek by rememberUpdatedState(onSeek)
     val shortWorkspace=StudioLayoutPolicy.compactVerticalWorkspace(LocalConfiguration.current.screenHeightDp.toFloat())
     BoxWithConstraints(modifier){
-    val compact=StudioLayoutPolicy.compactTransport(maxWidth.value)||shortWorkspace
+    val transportWidth=maxWidth.value
+    val compact=StudioLayoutPolicy.compactTransport(transportWidth)||shortWorkspace
+    if(landscapeSingleRow&&transportWidth>=330f){
+        Row(Modifier.fillMaxWidth().background(palette.panel).padding(horizontal=3.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(2.dp)){
+            val hasTracks=playback.queue.isNotEmpty()
+            StudioIconButton(StudioIcons.Import,"Import audio",onPickAudio,tint=palette.accent)
+            StudioIconButton(StudioIcons.Previous,"Previous track",onPrev,enabled=hasTracks)
+            StudioIconButton(if(playback.isPlaying)StudioIcons.Pause else StudioIcons.Play,if(playback.isPlaying)"Pause" else "Play",onTogglePlay,enabled=hasTracks,tint=palette.accent)
+            StudioIconButton(StudioIcons.Next,"Next track",onNext,enabled=hasTracks)
+            Text(formatDuration(pos.toLong()),style=MaterialTheme.typography.labelSmall,color=palette.accent)
+            key(playback.queue.getOrNull(playback.currentIndex)?.id){
+                CompactStudioSlider(label="Playback position",value=pos,onChange={scrub=it},modifier=Modifier.weight(1f).height(40.dp),max=maxDur,enabled=enabled,onCommit={scrub?.let{seek(it.toLong())};scrub=null},onCancel={scrub=null})
+            }
+            if(transportWidth>=400f)Text(formatDuration(playback.durationMs),style=MaterialTheme.typography.labelSmall,color=palette.textSecondary)
+        }
+    }else{
     Column(Modifier.fillMaxWidth().padding(horizontal=3.dp,vertical=if(compact)1.dp else 3.dp).clip(palette.playerShape).background(if(glassBacked)Color.Transparent else palette.glassPanel,palette.playerShape).border(1.dp,palette.border.copy(alpha=.8f),palette.playerShape).padding(horizontal=if(compact)5.dp else 10.dp,vertical=if(compact)1.dp else 4.dp)){
         Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
             Column(Modifier.weight(1f)){
                 Text(if(playback.importTotal>0)"Importing ${playback.importCompleted}/${playback.importTotal}" else if(playback.queue.isEmpty())"Import music" else playback.trackMeta.title,style=MaterialTheme.typography.bodySmall,fontWeight=FontWeight.SemiBold,color=palette.textPrimary,maxLines=1,overflow=TextOverflow.Ellipsis)
                 if(!compact)Text(if(playback.queue.isEmpty())"Select audio" else playback.trackMeta.artist,style=MaterialTheme.typography.labelSmall,color=palette.textSecondary,maxLines=1,overflow=TextOverflow.Ellipsis)
             }
-            IconButton(onClick=onPickAudio,modifier=Modifier.size(36.dp)){Icon(Icons.Outlined.FolderOpen,"Import audio",tint=palette.accent,modifier=Modifier.size(18.dp))}
-            IconButton(onClick=onPrev,enabled=playback.queue.isNotEmpty(),modifier=Modifier.size(36.dp)){Icon(Icons.Default.SkipPrevious,"Previous",tint=palette.textPrimary,modifier=Modifier.size(20.dp))}
-            IconButton(onClick=onTogglePlay,enabled=playback.queue.isNotEmpty(),modifier=Modifier.size(44.dp).clip(palette.buttonShape).background(if(playback.queue.isNotEmpty())palette.accent else palette.border,palette.buttonShape)){Icon(if(playback.isPlaying)Icons.Default.Pause else Icons.Default.PlayArrow,if(playback.isPlaying)"Pause" else "Play",tint=palette.accentOn,modifier=Modifier.size(23.dp))}
-            IconButton(onClick=onNext,enabled=playback.queue.isNotEmpty(),modifier=Modifier.size(36.dp)){Icon(Icons.Default.SkipNext,"Next",tint=palette.textPrimary,modifier=Modifier.size(20.dp))}
+            val hasTracks = playback.queue.isNotEmpty()
+            StudioIconButton(StudioIcons.Import, "Import audio", onPickAudio, tint = palette.accent)
+            StudioIconButton(StudioIcons.Previous, "Previous track", onPrev, enabled = hasTracks)
+            StudioIconButton(if (playback.isPlaying) StudioIcons.Pause else StudioIcons.Play,
+                if (playback.isPlaying) "Pause" else "Play", onTogglePlay, enabled = hasTracks, tint = palette.accent)
+            StudioIconButton(StudioIcons.Next, "Next track", onNext, enabled = hasTracks)
         }
         Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){
             Text(formatDuration(pos.toLong()),style=MaterialTheme.typography.labelSmall,color=palette.accent)
-            Canvas(Modifier.weight(1f).height(if(compact)22.dp else 28.dp).semantics{
-                progressBarRangeInfo=ProgressBarRangeInfo(pos,0f..maxDur)
-                if(enabled)setProgress{v->seek(v.coerceIn(0f,maxDur).toLong());true}
-            }.pointerInput(enabled,maxDur){
-                if(enabled)detectTapGestures{point->val p=((point.x-9.dp.toPx())/(size.width-18.dp.toPx()).coerceAtLeast(1f)).coerceIn(0f,1f)*maxDur;seek(p.toLong())}
-            }.pointerInput(enabled,maxDur){
-                if(enabled)detectHorizontalDragGestures(onDragStart={point->scrub=((point.x-9.dp.toPx())/(size.width-18.dp.toPx()).coerceAtLeast(1f)).coerceIn(0f,1f)*maxDur},onDragEnd={scrub?.let{seek(it.toLong())};scrub=null},onDragCancel={scrub=null}){change,_->change.consume();scrub=((change.position.x-9.dp.toPx())/(size.width-18.dp.toPx()).coerceAtLeast(1f)).coerceIn(0f,1f)*maxDur}
-            }){
-                drawStudioTrack(palette,pos/maxDur,enabled)
+            key(playback.queue.getOrNull(playback.currentIndex)?.id) {
+                CompactStudioSlider(
+                    label = "Playback position",
+                    value = pos,
+                    onChange = { scrub = it },
+                    modifier = Modifier.weight(1f).height(if (compact) 28.dp else 32.dp),
+                    max = maxDur,
+                    enabled = enabled,
+                    onCommit = { scrub?.let { seek(it.toLong()) }; scrub = null },
+                    onCancel = { scrub = null }
+                )
             }
             Text(formatDuration(playback.durationMs),style=MaterialTheme.typography.labelSmall,color=palette.textSecondary)
         }
+    }
     }
     }
 }
@@ -415,14 +443,17 @@ private fun StudioWorkspacePanel(
     onImportPreset: () -> Unit,
     onExportPreset: () -> Unit,
     modifier: Modifier = Modifier,
-    glassBacked:Boolean=false
+    glassBacked:Boolean=false,
+    compactLandscape:Boolean=false
 ) {
     val palette = LocalVexoPalette.current
     Column(modifier = modifier.background(if(glassBacked)Color.Transparent else palette.glassPanel).clipToBounds()) {
-        Box(Modifier.weight(1f).fillMaxWidth().clipToBounds()) {
+        Box(Modifier.weight(1f).fillMaxWidth().clipToBounds().studioPaneEnter(
+            uiState.studioTab, enabled = uiState.studioTab != StudioTab.PRESETS
+        )) {
         when (uiState.studioTab) {
             StudioTab.LAYERS -> LayersTab(vm = vm, uiState = uiState)
-            StudioTab.PROPERTIES -> PropertiesTab(vm = vm, uiState = uiState, settings = settings)
+            StudioTab.PROPERTIES -> PropertiesTab(vm = vm, uiState = uiState, settings = settings,compactLandscape=compactLandscape)
             StudioTab.ASSETS -> AssetsTab(vm = vm, uiState = uiState, onPickImage = onPickImage)
             StudioTab.PRESETS -> PresetsTab(vm = vm, onImportPreset = onImportPreset, onExportPreset = onExportPreset)
         }
@@ -448,7 +479,10 @@ private fun LayersTab(
     var layerQuery by remember { mutableStateOf("") }
     var timeline by rememberSaveable(uiState.project.id){mutableStateOf(false)}
     var multi by rememberSaveable(uiState.project.id,uiState.selectedCompositionIndex){mutableStateOf(false)}
-    var selectedIds by remember(uiState.project.id,uiState.selectedCompositionIndex){mutableStateOf(setOf<String>())}
+    var selectedIds by rememberSaveable(
+        uiState.project.id, uiState.selectedCompositionIndex,
+        stateSaver = listSaver<Set<String>, String>(save = { it.toList() }, restore = { it.toSet() })
+    ) { mutableStateOf(emptySet<String>()) }
     var confirmBatchDelete by remember{mutableStateOf(false)}
     var batchGroup by remember{mutableStateOf(false)}
     var batchMove by remember{mutableStateOf(false)}
@@ -460,13 +494,33 @@ private fun LayersTab(
     val validIds=selectedIds.intersect(activeComp.layers.map{it.common.id}.toSet())
     val visibleLayers=activeComp.layers.filter{layerQuery.isBlank()||it.common.name.contains(layerQuery,true)||it.common.groupName.contains(layerQuery,true)||it.type.label.contains(layerQuery,true)}
     Column(modifier = Modifier.fillMaxSize()) {
+        if (multi) {
+            LayerSelectionScreen(
+                layers = activeComp.layers,
+                initialQuery = layerQuery,
+                selectedIds = validIds,
+                onSelectionChange = { selectedIds = it },
+                canMove = uiState.project.compositions.size > 1,
+                onGroup = { batchGroup = true },
+                onMove = { batchMove = true },
+                onPrecompose = { batchPrecompose = true },
+                onAction = { action ->
+                    if (action == BatchLayerAction.DELETE) confirmBatchDelete = true
+                    else vm.batchEditLayers(validIds, action)
+                },
+                onClose = { multi = false; selectedIds = emptySet() }
+            )
+            return@Column
+        }
         var compositionMenu by remember { mutableStateOf(false) }
         var showDependencies by remember{mutableStateOf(false)}
-        Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
             Box(Modifier.weight(1f)) {
-                Row(Modifier.fillMaxWidth().clickable { compositionMenu = true }.padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text(activeComp.name, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium)
-                    Icon(Icons.Default.ExpandMore, "Select composition", tint = palette.textSecondary)
+                Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(palette.buttonShape)
+                    .clickable(role = Role.Button, onClickLabel = "Choose composition") { compositionMenu = true }
+                    .padding(start = 8.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    PanelText(activeComp.name, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium)
+                    Icon(StudioIcons.ChevronDown, null, tint = palette.textSecondary, modifier = Modifier.size(18.dp))
                 }
                 DropdownMenu(expanded = compositionMenu, onDismissRequest = { compositionMenu = false }) {
                     uiState.project.compositions.forEach { comp -> DropdownMenuItem(text = { Text(comp.name) }, onClick = { vm.selectComposition(comp.index); compositionMenu = false }) }
@@ -477,9 +531,17 @@ private fun LayersTab(
                     if(activeComp.index!=0)DropdownMenuItem(text={Text("Delete composition",color=palette.danger)},onClick={compositionMenu=false;deleteComp=true})
                 }
             }
-            TextButton(onClick={searchOpen=!searchOpen;if(!searchOpen)layerQuery=""}){Text(if(searchOpen)"Close" else "Find")}
-            if(uiState.clipboardLayerType!=null)TextButton(onClick=vm::pasteLayer){Text("Paste")}
-            TextButton(onClick = { showAddLayerDialog = true }) { Icon(Icons.Default.Add, null, tint = palette.accent); Text("Layer", color = palette.accent) }
+            TextButton(onClick = { searchOpen = !searchOpen; if (!searchOpen) layerQuery = "" }) {
+                PanelText(if (searchOpen) "Close" else "Find", color = palette.textSecondary)
+            }
+            if (uiState.clipboardLayerType != null) {
+                TextButton(onClick = vm::pasteLayer) { PanelText("Paste", color = palette.textSecondary) }
+            }
+            TextButton(onClick = { showAddLayerDialog = true }) {
+                Icon(Icons.Default.Add, null, tint = palette.accent, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(4.dp))
+                PanelText("Layer", color = palette.accent)
+            }
         }
         if(showDependencies){
             val nodes=uiState.project.compositions.associateBy{it.index}
@@ -499,39 +561,58 @@ private fun LayersTab(
                 }
             },confirmButton={TextButton(onClick={showDependencies=false}){Text("CLOSE")}})
         }
-        Row(Modifier.fillMaxWidth().height(38.dp).horizontalScroll(rememberScrollState()),verticalAlignment=Alignment.CenterVertically){
-            TextButton(onClick={timeline=false}){Text("LAYERS",color=if(!timeline)palette.accent else palette.textSecondary)}
-            TextButton(onClick={timeline=true;multi=false;selectedIds=emptySet()}){Text("TIMELINE",color=if(timeline)palette.accent else palette.textSecondary)}
-            if(!timeline)TextButton(onClick={multi=!multi;selectedIds=emptySet()}){Text(if(multi)"DONE" else "MULTI SELECT")}
+        var canvasOpen by rememberSaveable(uiState.project.id) { mutableStateOf(false) }
+        var cameraOpen by rememberSaveable(uiState.project.id) { mutableStateOf(false) }
+        val showProjectControls = activeComp.index == 0
+        Row(
+            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(2.dp)
+        ) {
+            Row(Modifier.selectableGroup(), verticalAlignment = Alignment.CenterVertically) {
+                LayerViewTab("Layers", !timeline) { timeline = false }
+                LayerViewTab("Timeline", timeline) { timeline = true }
+            }
+            if (!timeline) {
+                TextButton(onClick = { multi = true; selectedIds = emptySet() }) {
+                    PanelText("Multi-select", color = palette.accent)
+                }
+            }
+            if (showProjectControls) {
+                TextButton(onClick = { canvasOpen = !canvasOpen }) {
+                    PanelText("Canvas background", color = palette.textPrimary)
+                }
+                TextButton(onClick = { cameraOpen = true }) {
+                    val enabled = uiState.project.canvas.camera.enabled
+                    PanelText("Project camera", color = palette.textPrimary)
+                    Spacer(Modifier.width(6.dp))
+                    PanelText(
+                        if (enabled) "On" else "Off", style = MaterialTheme.typography.labelSmall,
+                        color = if (enabled) palette.accent else palette.textSecondary
+                    )
+                }
+            }
         }
-        if(timeline){
-            LayerTimelinePanel(vm,uiState,activeComp)
+        if (showProjectControls && canvasOpen) {
+            CanvasBackgroundDialog(
+                uiState.project.id, uiState.project.canvas,
+                onDismiss = { canvasOpen = false },
+                onApply = { vm.setCanvasBackground(it); canvasOpen = false }
+            )
+        }
+        if (showProjectControls && cameraOpen) {
+            ProjectCameraDialog(
+                uiState.project.canvas.camera,
+                uiState.project.audioProviders.map { it.index },
+                onDismiss = { cameraOpen = false },
+                onApply = { vm.setProjectCamera(it); cameraOpen = false }
+            )
+        }
+        if (timeline) {
+            LayerTimelinePanel(vm, uiState, activeComp)
             return@Column
         }
-        if(multi){
-            val actions=com.vexo.studio.engine.scene.BatchLayerAction.entries
-            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),verticalAlignment=Alignment.CenterVertically){
-                TextButton(onClick={selectedIds=visibleLayers.map{it.common.id}.toSet()}){Text("ALL SHOWN")}
-                TextButton(onClick={selectedIds=emptySet()}){Text("CLEAR")}
-                Text("SELECTED "+validIds.size,style=MaterialTheme.typography.labelSmall,color=palette.accent)
-                TextButton(enabled=validIds.isNotEmpty(),onClick={batchGroup=true}){Text("GROUP")}
-                TextButton(enabled=validIds.isNotEmpty()&&uiState.project.compositions.size>1,onClick={batchMove=true}){Text("MOVE")}
-                TextButton(enabled=validIds.isNotEmpty(),onClick={batchPrecompose=true}){Text("PRECOMPOSE")}
-            }
-            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())){
-                actions.forEach{action->TextButton(enabled=validIds.isNotEmpty(),onClick={if(action==com.vexo.studio.engine.scene.BatchLayerAction.DELETE)confirmBatchDelete=true else vm.batchEditLayers(validIds,action)}){Text(action.label)}}
-            }
-        }
-        if(searchOpen)CompactStudioSearch(layerQuery,{layerQuery=it.take(80)},"Search layers",Modifier.fillMaxWidth().padding(horizontal=6.dp))
-        var canvasOpen by remember{mutableStateOf(false)}
-        if(activeComp.index==0)ExpandableSectionHeader("Canvas background",canvasOpen,{canvasOpen=!canvasOpen}){StudioColorPickerRow("Background",uiState.project.canvas.backgroundColorArgb,vm::setCanvasColor)}
-        if(activeComp.index==0){
-            var cameraOpen by remember(uiState.project.id){mutableStateOf(false)}
-            TextButton(onClick={cameraOpen=true},modifier=Modifier.fillMaxWidth()){
-                Text(if(uiState.project.canvas.camera.enabled)"PROJECT CAMERA • ON" else "PROJECT CAMERA • OFF",color=if(uiState.project.canvas.camera.enabled)palette.accent else palette.textSecondary)
-            }
-            if(cameraOpen)ProjectCameraDialog(uiState.project.canvas.camera,uiState.project.audioProviders.map{it.index},onDismiss={cameraOpen=false},onApply={vm.setProjectCamera(it);cameraOpen=false})
-        }
+        if (searchOpen) CompactStudioSearch(layerQuery, { layerQuery = it.take(80) }, "Search layers", Modifier.fillMaxWidth().padding(horizontal = 6.dp))
         LazyColumn(
             modifier = Modifier
                 .weight(1f).fillMaxWidth()
@@ -539,18 +620,17 @@ private fun LayersTab(
             verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             items(visibleLayers, key = { it.common.id }) { layer ->
-                val isSelected = if(multi)layer.common.id in validIds else layer.common.id == uiState.selectedLayerId
+                val isSelected = layer.common.id == uiState.selectedLayerId
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(palette.shape)
                         .background(if (isSelected) palette.glassElevated else palette.glassPanel,palette.shape)
                         .border(1.dp, if (isSelected) palette.accent else palette.border, palette.shape)
-                        .clickable { if(multi)selectedIds=if(layer.common.id in selectedIds)selectedIds-layer.common.id else selectedIds+layer.common.id else {vm.selectLayer(layer.common.id); vm.selectStudioTab(StudioTab.PROPERTIES)} }
+                        .clickable { vm.selectLayer(layer.common.id); vm.selectStudioTab(StudioTab.PROPERTIES) }
                         .padding(horizontal = 8.dp, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    if(multi) androidx.compose.material3.Checkbox(checked=isSelected,onCheckedChange={checked->selectedIds=if(checked)selectedIds+layer.common.id else selectedIds-layer.common.id})
                     IconButton(
                         onClick = {
                             vm.updateLayer(layer.common.id) {
@@ -714,17 +794,37 @@ private fun LayersTab(
     }
 }
 
+@Composable
+private fun LayerViewTab(label: String, selected: Boolean, onClick: () -> Unit) {
+    val palette = LocalVexoPalette.current
+    Box(
+        Modifier.heightIn(min = 48.dp).clip(palette.buttonShape)
+            .selectable(selected, role = Role.Tab, onClick = onClick).padding(horizontal = 8.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        PanelText(
+            label, color = if (selected) palette.accent else palette.textSecondary,
+            style = MaterialTheme.typography.labelLarge,
+            modifier = Modifier.clip(palette.buttonShape)
+                .background(if (selected) palette.accent.copy(alpha = .12f) else Color.Transparent)
+                .padding(horizontal = 8.dp, vertical = 5.dp)
+        )
+    }
+}
+
 @UnstableApi
 @Composable
 private fun PropertiesTab(
     vm: StudioViewModel,
     uiState: StudioUiState,
-    settings: AppSettings
+    settings: AppSettings,
+    compactLandscape:Boolean=false
 ) {
     val palette = LocalVexoPalette.current
     var editTarget by rememberSaveable(uiState.selectedLayerId) { mutableStateOf("LAYER") } // LAYER or PROVIDER
     val expandedSections = remember(uiState.project.id,uiState.selectedLayerId,editTarget) { mutableStateMapOf<String, Boolean>() }
     var propertyQuery by rememberSaveable(uiState.project.id,editTarget){mutableStateOf("")}
+    var landscapeSearchOpen by rememberSaveable{mutableStateOf(false)}
     val anchorState=remember(uiState.project.id,uiState.selectedLayerId,uiState.selectedProviderIndex,editTarget){mutableStateOf<VexoProject?>(null)}
 
     fun beginDrag() {
@@ -751,7 +851,7 @@ private fun PropertiesTab(
             .padding(6.dp),
         verticalArrangement = Arrangement.spacedBy(5.dp)
     ) {
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(Modifier.fillMaxWidth(),horizontalArrangement = Arrangement.spacedBy(4.dp),verticalAlignment=Alignment.CenterVertically) {
             listOf("LAYER", "PROVIDER").forEach { mode ->
                 val active = editTarget == mode
                 Box(
@@ -760,19 +860,22 @@ private fun PropertiesTab(
                         .border(1.dp, if (active) palette.accent else palette.border, palette.shape)
                         .background(if (active) palette.accent else palette.glassPanel, palette.shape)
                         .clickable { editTarget = mode }
-                        .padding(vertical = 8.dp),
+                        .padding(vertical = if(compactLandscape)10.dp else 8.dp),
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
-                        text = if (mode == "LAYER") "SELECTED LAYER" else "AUDIO PROVIDER",
+                        text = if(compactLandscape){if(mode=="LAYER")"LAYER" else "AUDIO"}else if (mode == "LAYER") "SELECTED LAYER" else "AUDIO PROVIDER",
                         style = MaterialTheme.typography.labelSmall,
                         color = if (active) palette.accentOn else palette.textPrimary
                     )
                 }
             }
+            if(compactLandscape)IconButton(onClick={landscapeSearchOpen=!landscapeSearchOpen;if(!landscapeSearchOpen)propertyQuery=""},modifier=Modifier.size(44.dp)){
+                Icon(StudioIcons.Search,"Search properties",tint=if(landscapeSearchOpen)palette.accent else palette.textSecondary,modifier=Modifier.size(18.dp))
+            }
         }
 
-        Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
+        if(!compactLandscape||landscapeSearchOpen||propertyQuery.isNotBlank())Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
             CompactStudioSearch(propertyQuery,{propertyQuery=it.take(80)},"Find property / section",Modifier.weight(1f))
         }
         if(propertyQuery.isNotBlank())Text("Matching sections only. Open one section at a time.",style=MaterialTheme.typography.labelSmall,color=palette.textSecondary)
@@ -783,7 +886,8 @@ private fun PropertiesTab(
                 settings = settings,
                 expandedSections = expandedSections,
                 onBeginDrag = ::beginDrag,
-                onEndDrag = ::endDrag
+                onEndDrag = ::endDrag,
+                compactLandscape=compactLandscape
             )
             return@Column
         }
@@ -1479,12 +1583,52 @@ private fun PropertiesTab(
                     }, onCommit = ::endDrag)
                 }
                 ExpandableSectionHeader("Particle shapes & rotation",expandedSections["particle_shapes"]==true,{toggleAccordion(expandedSections,"particle_shapes")}){
-                    StudioChipSelector("Particle Shape",com.vexo.studio.model.ParticleShape.entries,cfg.particleShape,{it.label}){v->vm.updateLayer(layer.common.id){it.copy(config=(it.config as LayerConfig.Particles).copy(particleShape=v))}}
-                    Text("Random Mix assigns a stable shape to each particle. Texture uses the original imported sprite.",style=MaterialTheme.typography.labelSmall,color=palette.textSecondary)
-                    StudioToggleRow("Random Rotation",cfg.randomRotation){v->vm.updateLayer(layer.common.id){it.copy(config=(it.config as LayerConfig.Particles).copy(randomRotation=v))}}
-                    StudioSlider("Spin Speed",cfg.spinDegreesPerSecond,-720f,720f,0f,"°/s",5f,onValueChange={v->beginDrag();vm.updateLayer(layer.common.id,false){it.copy(config=(it.config as LayerConfig.Particles).copy(spinDegreesPerSecond=v))}},onCommit=::endDrag)
-                    if(cfg.trailLength>0f)Text("Spin is suspended while velocity-aligned trails are active.",style=MaterialTheme.typography.labelSmall,color=palette.textSecondary)
-                    TextButton(onClick={vm.updateLayer(layer.common.id){it.copy(config=(it.config as LayerConfig.Particles).copy(particleShape=com.vexo.studio.model.ParticleShape.TEXTURE,randomRotation=false,spinDegreesPerSecond=0f))}}){Text("RESET SHAPES & ROTATION")}
+                    var showShapes by remember { mutableStateOf(false) }
+                    Box {
+                        TextButton(onClick = { showShapes = true }) {
+                            Text(cfg.particleShape.label)
+                            Icon(StudioIcons.ChevronDown, "Choose particle shape", modifier = Modifier.size(18.dp))
+                        }
+                        DropdownMenu(expanded = showShapes, onDismissRequest = { showShapes = false }) {
+                            com.vexo.studio.model.ParticleShape.entries.forEach { shape ->
+                                DropdownMenuItem(
+                                    text = { Text(shape.label, color = if (cfg.particleShape == shape) palette.accent else palette.textPrimary) },
+                                    onClick = {
+                                        showShapes = false
+                                        vm.updateLayer(layer.common.id) { it.copy(config = (it.config as LayerConfig.Particles).copy(particleShape = shape)) }
+                                    }
+                                )
+                            }
+                        }
+                    }
+                    fun editParticle(action: LayerConfig.Particles.() -> LayerConfig.Particles) {
+                        beginDrag()
+                        vm.updateLayer(layer.common.id, false) { it.copy(config = (it.config as LayerConfig.Particles).action()) }
+                    }
+                    StudioSlider("Size variation", cfg.particleSizeVariation * 100f, 0f, 90f, 0f, "%", 1f,
+                        onValueChange = { v -> editParticle { copy(particleSizeVariation = v / 100f) } }, onCommit = ::endDrag)
+                    if (cfg.trailLength > 0f) {
+                        Text("Rotation follows velocity while trails are active.", style = MaterialTheme.typography.labelSmall, color = palette.textSecondary)
+                    } else {
+                        StudioToggleRow("Random rotation", cfg.randomRotation) { v ->
+                            vm.updateLayer(layer.common.id) { it.copy(config = (it.config as LayerConfig.Particles).copy(randomRotation = v)) }
+                        }
+                        StudioSlider("Initial rotation", cfg.initialRotationDegrees, -180f, 180f, 0f, "°", 1f,
+                            onValueChange = { v -> editParticle { copy(initialRotationDegrees = v) } }, onCommit = ::endDrag)
+                        StudioSlider("Spin speed", cfg.spinDegreesPerSecond, -720f, 720f, 0f, "°/s", 5f,
+                            onValueChange = { v -> editParticle { copy(spinDegreesPerSecond = v) } }, onCommit = ::endDrag)
+                        StudioSlider("Spin variation", cfg.spinVariationDegreesPerSecond, 0f, 720f, 0f, "°/s", 5f,
+                            onValueChange = { v -> editParticle { copy(spinVariationDegreesPerSecond = v) } }, onCommit = ::endDrag)
+                    }
+                    TextButton(onClick = {
+                        vm.updateLayer(layer.common.id) {
+                            it.copy(config = (it.config as LayerConfig.Particles).copy(
+                                particleShape = com.vexo.studio.model.ParticleShape.TEXTURE,
+                                randomRotation = false, spinDegreesPerSecond = 0f, initialRotationDegrees = 0f,
+                                spinVariationDegreesPerSecond = 0f, particleSizeVariation = 0f
+                            ))
+                        }
+                    }) { Text("Reset particle appearance") }
                 }
                 ExpandableSectionHeader("Texture, mirrors & trails",expandedSections["Particles_texture"]==true,{toggleAccordion(expandedSections,"Particles_texture")}){
                     MediaAssetButton("IMPORT PARTICLE TEXTURE"){uri->vm.attachLayerAsset(layer.common.id,uri,"particle")}
@@ -1726,7 +1870,8 @@ private fun AudioProviderEditorSection(
     settings: AppSettings,
     expandedSections: MutableMap<String, Boolean>,
     onBeginDrag: () -> Unit,
-    onEndDrag: () -> Unit
+    onEndDrag: () -> Unit,
+    compactLandscape:Boolean=false
 ) {
     val palette = LocalVexoPalette.current
     val provider = uiState.project.audioProviders.firstOrNull { it.index == uiState.selectedProviderIndex }
@@ -1761,7 +1906,7 @@ private fun AudioProviderEditorSection(
         }
     }
 
-    ProviderMonitor(vm,provider)
+    ProviderMonitor(vm,provider,compact=compactLandscape)
     var providerAction by remember(provider.id){mutableStateOf("")}
     var providerName by remember(provider.id){mutableStateOf(provider.tag)}
     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())){
@@ -1863,6 +2008,8 @@ private fun AudioProviderEditorSection(
                 TextButton(onClick={vm.updateAudioProvider(provider.index){style.apply(it)}}){Text(style.label)}
             }
         }
+        StudioToggleRow("Continuous spectrum mapping",provider.continuousSpectrum){v->vm.updateAudioProvider(provider.index){it.copy(continuousSpectrum=v)}}
+        Text("Smooth fractional FFT bands, balanced mirror and repeat. Turn off for legacy mapping.",style=MaterialTheme.typography.labelSmall,color=palette.textSecondary)
         StudioSlider("Bass Boost",provider.bassBoost,.5f,3f,1f,"x",.05f,onValueChange={v->onBeginDrag();vm.updateAudioProvider(provider.index,false){it.copy(bassBoost=v)}},onCommit=onEndDrag)
         StudioSlider("Mid Boost",provider.midBoost,.5f,3f,1f,"x",.05f,onValueChange={v->onBeginDrag();vm.updateAudioProvider(provider.index,false){it.copy(midBoost=v)}},onCommit=onEndDrag)
         StudioSlider("Treble Boost",provider.trebleBoost,.5f,3f,1f,"x",.05f,onValueChange={v->onBeginDrag();vm.updateAudioProvider(provider.index,false){it.copy(trebleBoost=v)}},onCommit=onEndDrag)
@@ -1937,17 +2084,20 @@ internal fun ExpandableSectionHeader(
     if(query.isNotBlank()&&!InspectorSearch.matches(title,query))return
     val opened=expanded
     val palette = LocalVexoPalette.current
+    val sectionBorder by animateColorAsState(if(opened)palette.accent.copy(alpha=.45f) else palette.border,tween(160),label="section border")
+    val sectionBackground by animateColorAsState(if(opened)palette.panelElevated else Color.Transparent,tween(160),label="section heading")
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .border(1.dp, if(opened)palette.accent.copy(alpha=.45f) else palette.border, palette.shape)
+            .border(1.dp, sectionBorder, palette.shape)
             .background(palette.glassPanel, palette.shape)
             .clip(palette.shape)
+            .animateContentSize(tween(180))
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(if(opened)palette.panelElevated else Color.Transparent)
+                .background(sectionBackground)
                 .semantics{stateDescription=if(opened)"Expanded" else "Collapsed"}
                 .clickable(role=Role.Button,onClick = onToggle)
                 .padding(horizontal = 10.dp, vertical = 9.dp),
@@ -2148,7 +2298,9 @@ private fun TransformKeyframePanel(vm:StudioViewModel,ui:StudioUiState,layer:Lay
     Text("Playhead: "+formatDuration(playback.positionMs),style=MaterialTheme.typography.labelMedium)
     StudioSlider("Timeline zoom",zoom,1f,16f,1f,"x",1f,onValueChange={zoom=it;scroll=com.vexo.studio.engine.scene.TimelineWindow.centerFraction(duration,it,playback.positionMs)})
     if(zoom>1f)StudioSlider("Timeline scroll",scroll,0f,1f,0f,"",.01f,onValueChange={scroll=it})
-    TextButton(onClick={scroll=com.vexo.studio.engine.scene.TimelineWindow.centerFraction(duration,zoom,playback.positionMs)}){Text("CENTER PLAYHEAD")}
+    StudioIconButton(StudioIcons.Center, "Center playhead", {
+        scroll = com.vexo.studio.engine.scene.TimelineWindow.centerFraction(duration, zoom, playback.positionMs)
+    })
     Text("Drag a diamond to move it. Tap a diamond to edit or ruler to seek.",style=MaterialTheme.typography.labelSmall)
     Canvas(Modifier.fillMaxWidth().height(44.dp).background(palette.panelElevated,palette.shape).pointerInput(window,track,playback.durationMs){
         detectTapGestures{p->
@@ -2158,7 +2310,8 @@ private fun TransformKeyframePanel(vm:StudioViewModel,ui:StudioUiState,layer:Lay
             else selectedFrame=null
             if(playback.durationMs>0)vm.playbackController.seekTo((hit?.timeMs?:window.timeAt(p.x/size.width.coerceAtLeast(1))).coerceIn(0L,playback.durationMs))
         }
-    }.pointerInput(window,track,snap,ui.project.exportSettings.fps){
+    }.pointerInput(window,track,snap,ui.project.exportSettings.fps,layer.common.locked){
+        if (layer.common.locked) return@pointerInput
         detectHorizontalDragGestures(onDragStart={p->
             val closest=visibleFrames.minByOrNull{kotlin.math.abs(window.fraction(it.timeMs)*size.width-p.x)}
             if(closest!=null&&kotlin.math.abs(window.fraction(closest.timeMs)*size.width-p.x)<=18.dp.toPx()){
@@ -2166,10 +2319,10 @@ private fun TransformKeyframePanel(vm:StudioViewModel,ui:StudioUiState,layer:Lay
             }
         },onDragEnd={
             val old=draggedTime;val next=dragTarget
-            if(old!=null&&next!=null&&old!=next&&vm.moveTransformKeyframe(layer.common.id,key,old,snapTime(next))){selectedFrame=snapTime(next)}
+            if(old!=null&&next!=null&&old!=next&&vm.moveTransformKeyframe(layer.common.id,key,old,next)){selectedFrame=next}
             draggedTime=null;dragTarget=null
         },onDragCancel={draggedTime=null;dragTarget=null}){change,_->
-            if(draggedTime!=null){change.consume();dragTarget=window.timeAt((change.position.x-dragStartX)/size.width.coerceAtLeast(1))}
+            if(draggedTime!=null){change.consume();dragTarget=snapTime(window.timeAt((change.position.x-dragStartX)/size.width.coerceAtLeast(1))).coerceAtMost(duration)}
         }
     }){
         val y=size.height*.5f

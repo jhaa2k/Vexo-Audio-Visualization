@@ -28,6 +28,12 @@ object StudioLayoutPolicy{
         val usable=widthDp-1f
         return share.coerceIn(240f/usable,1f-280f/usable)
     }
+    /** Landscape phones reserve a narrow tool rail and prioritize the canvas. */
+    fun landscapeEditor(widthDp:Float,landscape:Boolean):Boolean = landscape&&widthDp.isFinite()&&widthDp>=560f
+    fun landscapePreviewShare(availableWidthDp:Float):Float {
+        if(!availableWidthDp.isFinite()||availableWidthDp<500f)return .55f
+        return .60f.coerceAtMost(1f-260f/availableWidthDp).coerceAtLeast(.48f)
+    }
     fun compactNavigation(widthDp:Float,fontScale:Float):Boolean =
         !widthDp.isFinite() || widthDp<360f || (fontScale.isFinite()&&fontScale>1.2f&&widthDp<440f)
     fun sliderTouchHeight(scale:Float):Float =

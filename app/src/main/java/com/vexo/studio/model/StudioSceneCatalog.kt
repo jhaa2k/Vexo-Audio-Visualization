@@ -44,7 +44,8 @@ object StudioSceneCatalog {
                 6->p.copy(sampleOutCount=192,attackMs=10f,releaseMs=120f)
                 else->p.copy(sampleOutCount=192,lowerHz=40f,higherHz=if(p.index==1)6000f else 16000f,preSmooth=.08f)
             }
-            tuned.copy(onsetMode=AudioOnsetMode.SPECTRAL_FLUX,onsetBassBias=if(p.index==1).85f else .25f,
+            tuned.copy(continuousSpectrum=true,fftSize=maxOf(tuned.fftSize,if(p.index==1)4096 else 2048),
+                onsetMode=AudioOnsetMode.SPECTRAL_FLUX,onsetBassBias=if(p.index==1).85f else .25f,
                 bassBoost=if(p.index==1)1.35f else 1f,trebleBoost=if(p.index==2)1.2f else 1f,
                 bandAttackMs=if(layout in listOf(1,3,6))20f else 6f,bandReleaseMs=if(layout in listOf(1,3,6))150f else 65f)
         }

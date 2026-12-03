@@ -12,42 +12,43 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.width
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.res.painterResource
 import androidx.compose.foundation.Image
-import androidx.compose.ui.draw.blur
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.foundation.border
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Tune
-import androidx.compose.material.icons.outlined.FolderOpen
-import androidx.compose.material.icons.outlined.LibraryMusic
-import androidx.compose.material.icons.outlined.Dashboard
-import androidx.compose.material.icons.outlined.FileUpload
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material.icons.outlined.ArrowBack
 import kotlinx.coroutines.delay
 import androidx.compose.material.icons.outlined.Save
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.selected
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -72,6 +73,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.documentfile.provider.DocumentFile
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -80,9 +82,7 @@ import com.vexo.studio.model.NavDestination
 import com.vexo.studio.model.StudioTab
 import androidx.compose.material.icons.outlined.Layers
 import androidx.compose.material.icons.outlined.Image
-import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.WindowInsets
@@ -93,9 +93,6 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Surface
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.outlined.Info
@@ -104,6 +101,9 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.draw.clip
 import androidx.compose.runtime.DisposableEffect
 import com.vexo.studio.ui.StudioViewModel
+import com.vexo.studio.ui.components.StudioIconButton
+import com.vexo.studio.ui.components.StudioIcons
+import com.vexo.studio.ui.components.studioPaneEnter
 import com.vexo.studio.ui.screens.AudioLibraryScreen
 import com.vexo.studio.ui.screens.EditorScreen
 import com.vexo.studio.ui.screens.ExportScreen
@@ -122,17 +122,47 @@ class MainActivity : ComponentActivity() {
         window.setFormat(android.graphics.PixelFormat.OPAQUE)
         @Suppress("DEPRECATION")
         setTaskDescription(android.app.ActivityManager.TaskDescription("Vexo",null,android.graphics.Color.BLACK))
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && savedInstanceState == null) {
+            splashScreen.setOnExitAnimationListener { splash ->
+                splash.animate().alpha(0f).setDuration(180L)
+                    .withEndAction { splash.remove() }.start()
+            }
+        }
+        val showStartupBrand = savedInstanceState == null
         setContent {
             val vm: StudioViewModel = viewModel()
-            val loaded by vm.loadedSettings.collectAsState()
-            val settings=loaded
-            if(settings==null){
-                Box(Modifier.fillMaxSize().background(Color.Black))
-            }else{
-                VexoTheme(settings = settings) {
-                    VexoRootApp(vm = vm, settings = settings)
+            val settings by vm.loadedSettings.collectAsState()
+            Box(Modifier.fillMaxSize().background(Color.Black)) {
+                settings?.let { loaded ->
+                    VexoTheme(settings = loaded) {
+                        VexoRootApp(vm = vm, settings = loaded)
+                    }
+                }
+                if (showStartupBrand) {
+                    AnimatedVisibility(visible = settings == null, exit = fadeOut(tween(180))) {
+                        VexoStartupBrand()
+                    }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun VexoStartupBrand(){
+    var entered by remember{mutableStateOf(false)}
+    val progress by animateFloatAsState(if(entered)1f else 0f,tween(320),label="startup brand")
+    LaunchedEffect(Unit){entered=true}
+    Box(Modifier.fillMaxSize().background(Color.Black),contentAlignment=Alignment.Center){
+        Column(horizontalAlignment=Alignment.CenterHorizontally){
+            Image(painterResource(R.drawable.ic_vexo_launcher),contentDescription=null,
+                modifier=Modifier.size(112.dp).graphicsLayer{
+                    scaleX=.88f+.12f*progress;scaleY=scaleX;alpha=.6f+.4f*progress
+                })
+            androidx.compose.material3.Text("VEXO",color=Color(0xFFC5F84A),fontWeight=FontWeight.Bold,
+                fontSize=24.sp,letterSpacing=6.sp,modifier=Modifier.graphicsLayer{alpha=progress})
+            androidx.compose.material3.Text("AUDIO VISUALIZATION STUDIO",color=Color(0xFF92979C),
+                fontSize=10.sp,letterSpacing=1.6.sp,modifier=Modifier.padding(top=6.dp).graphicsLayer{alpha=progress})
         }
     }
 }
@@ -146,6 +176,8 @@ private fun VexoRootApp(vm: StudioViewModel, settings:com.vexo.studio.model.AppS
     val palette = LocalVexoPalette.current
     val uiState by vm.uiState.collectAsState()
     val playback by vm.playbackState.collectAsState()
+    val landscapeStudio=uiState.navDestination==NavDestination.STUDIO && !uiState.isFullscreenPreview && com.vexo.studio.ui.components.StudioLayoutPolicy.landscapeEditor(configuration.screenWidthDp.toFloat(),configuration.orientation==android.content.res.Configuration.ORIENTATION_LANDSCAPE)
+    var landscapeInspectorVisible by rememberSaveable { mutableStateOf(true) }
     val sceneSnapshot = vm.sceneSnapshot
     val exportState by vm.exportState.collectAsState()
     DisposableEffect(context){
@@ -268,9 +300,10 @@ private fun VexoRootApp(vm: StudioViewModel, settings:com.vexo.studio.model.AppS
                         modifier = Modifier.weight(1f)
                     ) {
                         Text(
-                            text = "VEXO",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
+                            text = if (uiState.navDestination == NavDestination.STUDIO) uiState.studioTab.label else uiState.navDestination.label,
+                            style = MaterialTheme.typography.titleSmall,
+                            maxLines = 1,
+                            fontWeight = FontWeight.SemiBold,
                             color = palette.accent
                         )
                         Text(
@@ -283,27 +316,30 @@ private fun VexoRootApp(vm: StudioViewModel, settings:com.vexo.studio.model.AppS
                         )
                     }
                     Box {
-                        IconButton(onClick = { showAppMenu = true },modifier=Modifier.size(36.dp)) { Icon(Icons.Default.MoreVert, "Studio menu", tint = palette.textSecondary) }
+                        StudioIconButton(StudioIcons.More, "Studio menu", { showAppMenu = true })
                         DropdownMenu(expanded = showAppMenu, onDismissRequest = { showAppMenu = false }) {
-                            NavDestination.entries.filter{it!=NavDestination.TEMPLATES}.forEach { dest -> DropdownMenuItem(text = { Text(dest.label) }, onClick = { showAppMenu = false; vm.navigateTo(dest) }) }
+                            DropdownMenuItem(text = { Text("Rename project") }, onClick = {
+                                showAppMenu = false
+                                showRenameProject = true
+                            })
+                            NavDestination.entries.filter { it != NavDestination.TEMPLATES }.forEach { dest ->
+                                DropdownMenuItem(text = { Text(dest.label) },
+                                    leadingIcon = { Icon(dest.navigationIcon, null) },
+                                    onClick = { showAppMenu = false; vm.navigateTo(dest) })
+                            }
                         }
                     }
-                    IconButton(onClick = {vm.saveCurrentProject()},modifier=Modifier.size(36.dp)) {
-                        Icon(Icons.Outlined.Save, "Save to project library", tint = if(uiState.unsaved)palette.accent else palette.textSecondary)
-                    }
-                    Box(
-                        modifier = Modifier
-                            .background(palette.accent, palette.buttonShape)
-                            .clickable { vm.navigateTo(NavDestination.EXPORT) }
-                            .padding(horizontal = 16.dp, vertical = 9.dp)
-                    ) {
-                        Text("EXPORT", style = MaterialTheme.typography.labelMedium, color = palette.accentOn)
+                    StudioIconButton(StudioIcons.Save, "Save project", { vm.saveCurrentProject() },
+                        tint = if (uiState.unsaved) palette.accent else palette.textSecondary)
+                    if (uiState.navDestination != NavDestination.EXPORT) {
+                        StudioIconButton(StudioIcons.Export, "Export video", { vm.navigateTo(NavDestination.EXPORT) },
+                            tint = palette.accent)
                     }
                 }
             }
         },
         bottomBar = {
-            if (!uiState.isFullscreenPreview) {
+            if (!uiState.isFullscreenPreview && !landscapeStudio) {
                 Column(Modifier.navigationBarsPadding().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))) {
                 if (uiState.navDestination!=NavDestination.STUDIO && playback.queue.isNotEmpty()) {
                     com.vexo.studio.ui.screens.CompactTransportBar(playback, {vm.playbackController.togglePlayPause()}, {vm.playbackController.previous()}, {vm.playbackController.next()}, {vm.playbackController.seekTo(it)}, {audioPicker.launch(arrayOf("audio/*"))}, Modifier.fillMaxWidth().padding(horizontal=8.dp))
@@ -312,49 +348,36 @@ private fun VexoRootApp(vm: StudioViewModel, settings:com.vexo.studio.model.AppS
                 Surface(modifier=Modifier.fillMaxWidth().padding(horizontal=12.dp,vertical=if(compactHeight)1.dp else 4.dp),shape=palette.navShape,color=palette.glassPanel,tonalElevation=0.dp,shadowElevation=0.dp,border=androidx.compose.foundation.BorderStroke(1.dp,palette.border)){
                     if(uiState.navDestination==NavDestination.STUDIO){
                         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).selectableGroup().padding(3.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(3.dp)){
-                            StudioTab.entries.forEach{tab->
-                                val icon=when(tab){
-                                    StudioTab.LAYERS->Icons.Outlined.Layers
-                                    StudioTab.PROPERTIES->Icons.Outlined.Tune
-                                    StudioTab.ASSETS->Icons.Outlined.Image
-                                    StudioTab.PRESETS->Icons.Outlined.Dashboard
+                            StudioTab.entries.forEachIndexed { index, tab ->
+                                if (index > 0) StudioNavDivider()
+                                val icon = when (tab) {
+                                    StudioTab.LAYERS -> StudioIcons.Layers
+                                    StudioTab.PROPERTIES -> StudioIcons.Sliders
+                                    StudioTab.ASSETS -> StudioIcons.Image
+                                    StudioTab.PRESETS -> StudioIcons.Grid
                                 }
-                                Box(Modifier.widthIn(min=78.dp,max=112.dp).width(if(tab==StudioTab.PROPERTIES)100.dp else 78.dp)){
-                                    StudioNavItem(tab.label,icon,uiState.studioTab==tab,false,accessibilityLabel="Studio "+tab.label){vm.selectStudioTab(tab)}
+                                Box(Modifier.width(48.dp), contentAlignment = Alignment.Center) {
+                                    StudioNavItem(tab.label, icon, uiState.studioTab == tab, accessibilityLabel = "Studio "+tab.label) {
+                                        vm.selectStudioTab(tab)
+                                    }
                                 }
                             }
-                            Box(Modifier.width(1.dp).height(28.dp).background(palette.border))
-                            destinations.filter{it!=NavDestination.STUDIO}.forEach{dest->
-                                val icon=when(dest){
-                                    NavDestination.PROJECTS->Icons.Outlined.FolderOpen
-                                    NavDestination.AUDIO->Icons.Outlined.LibraryMusic
-                                    NavDestination.EXPORT->Icons.Outlined.FileUpload
-                                    NavDestination.SETTINGS->Icons.Outlined.Settings
-                                    else->Icons.Outlined.Dashboard
-                                }
-                                Box(Modifier.width(78.dp)){
-                                    StudioNavItem(dest.label,icon,false,false){vm.navigateTo(dest)}
+                            StudioNavDivider()
+                            destinations.filter { it != NavDestination.STUDIO }.forEachIndexed { index, dest ->
+                                if (index > 0) StudioNavDivider()
+                                Box(Modifier.width(48.dp), contentAlignment = Alignment.Center) {
+                                    StudioNavItem(dest.label, dest.navigationIcon, false) { vm.navigateTo(dest) }
                                 }
                             }
                         }
                     }else{
-                    BoxWithConstraints(Modifier.fillMaxWidth()){
-                    val compactNav=com.vexo.studio.ui.components.StudioLayoutPolicy.compactNavigation(maxWidth.value,androidx.compose.ui.platform.LocalDensity.current.fontScale)
                     Row(Modifier.fillMaxWidth().selectableGroup().padding(3.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(2.dp)){
-                        destinations.forEach{dest->
-                            val glyph=when(dest){
-                                NavDestination.STUDIO->Icons.Outlined.Dashboard
-                                NavDestination.PROJECTS->Icons.Outlined.FolderOpen
-                                NavDestination.AUDIO->Icons.Outlined.LibraryMusic
-                                NavDestination.TEMPLATES->Icons.Outlined.Dashboard
-                                NavDestination.EXPORT->Icons.Outlined.FileUpload
-                                NavDestination.SETTINGS->Icons.Outlined.Settings
-                            }
-                            Box(Modifier.weight(1f),contentAlignment=Alignment.Center){
-                                StudioNavItem(dest.label,glyph,uiState.navDestination==dest,compactNav){vm.navigateTo(dest)}
+                        destinations.forEachIndexed { index, dest ->
+                            if (index > 0) StudioNavDivider()
+                            Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                                StudioNavItem(dest.label, dest.navigationIcon, uiState.navDestination == dest) { vm.navigateTo(dest) }
                             }
                         }
-                    }
                     }
                     }
                 }
@@ -363,9 +386,17 @@ private fun VexoRootApp(vm: StudioViewModel, settings:com.vexo.studio.model.AppS
         }
     ) { padding ->
         Box(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding)){
-            Column(Modifier.fillMaxSize()){
+            Column(Modifier.fillMaxSize().studioPaneEnter(
+                uiState.navDestination,
+                enabled = uiState.navDestination != NavDestination.STUDIO
+            )){
             when (uiState.navDestination) {
-                NavDestination.STUDIO -> EditorScreen(
+                NavDestination.STUDIO -> Row(Modifier.fillMaxSize()) {
+                    if(landscapeStudio){
+                        LandscapeStudioRail(uiState.studioTab,landscapeInspectorVisible,{landscapeInspectorVisible=!landscapeInspectorVisible},{tab->vm.selectStudioTab(tab);landscapeInspectorVisible=true},vm::navigateTo)
+                    }
+                    Box(Modifier.weight(1f).fillMaxHeight()){
+                    EditorScreen(
                     vm = vm,
                     uiState = uiState,
                     playback = playback,
@@ -380,8 +411,11 @@ private fun VexoRootApp(vm: StudioViewModel, settings:com.vexo.studio.model.AppS
                     },
                     onImportPreset = { presetImportPicker.launch(arrayOf("application/json", "application/octet-stream", "*/*")) },
                     onExportPreset = { presetExportPicker.launch(com.vexo.studio.data.VixoFileName.create(uiState.project.name)) },
-                    onSceneGlass={sceneGlass=it}
+                    onSceneGlass={sceneGlass=it},
+                    landscapeInspectorVisible=landscapeInspectorVisible
                 )
+                    }
+                }
                 NavDestination.PROJECTS -> ProjectsScreen(vm=vm,uiState=uiState,onImportProject={projectImportPicker.launch(arrayOf("*/*"))},onExportProject={id,name->exportProjectId=id;projectExportPicker.launch(com.vexo.studio.data.VixoFileName.project(name))})
                 NavDestination.AUDIO -> AudioLibraryScreen(
                     vm = vm,
@@ -470,13 +504,67 @@ private fun VexoRootApp(vm: StudioViewModel, settings:com.vexo.studio.model.AppS
     }
 }
 
+private val NavDestination.navigationIcon: ImageVector
+    get() = when (this) {
+        NavDestination.STUDIO -> StudioIcons.Layers
+        NavDestination.PROJECTS -> StudioIcons.Folder
+        NavDestination.AUDIO -> StudioIcons.Music
+        NavDestination.TEMPLATES -> StudioIcons.Grid
+        NavDestination.EXPORT -> StudioIcons.Export
+        NavDestination.SETTINGS -> StudioIcons.Settings
+    }
+
 @Composable
-private fun StudioNavItem(label:String,glyph:ImageVector,active:Boolean,compact:Boolean,accessibilityLabel:String=label,onClick:()->Unit){
+private fun LandscapeStudioRail(activeTab:StudioTab,inspectorVisible:Boolean,onFocus:()->Unit,onTab:(StudioTab)->Unit,onDestination:(NavDestination)->Unit){
     val p=LocalVexoPalette.current
-    val fill by animateColorAsState(if(active)p.accent else Color.Transparent,label="nav selection")
-    Column(Modifier.fillMaxWidth().height(48.dp).clip(p.navShape).background(fill,p.navShape).semantics{contentDescription=accessibilityLabel}.selectable(selected=active,role=Role.Tab,onClick=onClick),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.Center){
-        Icon(glyph,null,tint=if(active)p.accentOn else p.textSecondary,modifier=Modifier.size(21.dp))
-        if(!compact||active)Text(label,style=MaterialTheme.typography.labelSmall,color=if(active)p.accentOn else p.textSecondary,maxLines=1,overflow=TextOverflow.Ellipsis)
+    Row(Modifier.fillMaxHeight().background(p.panel)){
+        Column(Modifier.width(52.dp).fillMaxHeight().verticalScroll(rememberScrollState()).selectableGroup().padding(vertical=2.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(2.dp)){
+            StudioNavItem(if(inspectorVisible)"Preview focus" else "Show inspector",StudioIcons.Center,!inspectorVisible,onClick=onFocus)
+            Box(Modifier.width(28.dp).height(1.dp).background(p.border))
+            StudioTab.entries.forEach{tab->
+                val glyph=when(tab){
+                    StudioTab.LAYERS->StudioIcons.Layers
+                    StudioTab.PROPERTIES->StudioIcons.Sliders
+                    StudioTab.ASSETS->StudioIcons.Image
+                    StudioTab.PRESETS->StudioIcons.Grid
+                }
+                StudioNavItem(tab.label,glyph,inspectorVisible&&activeTab==tab,accessibilityLabel="Studio "+tab.label){onTab(tab)}
+            }
+            Box(Modifier.width(28.dp).height(1.dp).background(p.border))
+            listOf(NavDestination.PROJECTS,NavDestination.AUDIO,NavDestination.EXPORT,NavDestination.SETTINGS).forEach{dest->
+                StudioNavItem(dest.label,dest.navigationIcon,false){onDestination(dest)}
+            }
+        }
+        Box(Modifier.width(1.dp).fillMaxHeight().background(p.border))
+    }
+}
+
+@Composable
+private fun StudioNavDivider() {
+    Box(Modifier.width(1.dp).height(24.dp).background(LocalVexoPalette.current.border))
+}
+
+@Composable
+private fun StudioNavItem(label: String, glyph: ImageVector, active: Boolean, accessibilityLabel: String = label, onClick: () -> Unit) {
+    val palette = LocalVexoPalette.current
+    val fill by animateColorAsState(if (active) palette.accent.copy(alpha = .15f) else Color.Transparent, tween(150), label = "nav selection")
+    val tint by animateColorAsState(if (active) palette.accent else palette.textSecondary, tween(150), label = "nav icon color")
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val iconScale by animateFloatAsState(if (pressed) .88f else 1f, tween(120), label = "nav icon press")
+    Box(
+        Modifier.size(48.dp).clip(CircleShape).background(fill)
+            .selectable(
+                selected=active,role=Role.Tab,onClick=onClick,
+                interactionSource=interaction,indication=androidx.compose.foundation.LocalIndication.current
+            )
+            .semantics { contentDescription=accessibilityLabel },
+        contentAlignment=Alignment.Center
+    ){
+        Icon(
+            glyph,null,tint=tint,
+            modifier=Modifier.size(21.dp).graphicsLayer{scaleX=iconScale;scaleY=iconScale}
+        )
     }
 }
 

@@ -353,8 +353,11 @@ object VexoShaders {
             if(uBlurEdgeMode==3)uv=1.0-abs(mod(uv,2.0)-1.0);
             vec4 v=texture2D(uTex,clamp(uv,0.0,1.0));
             if(uBloom.x>0.0){
-                float lum=dot(v.rgb,vec3(0.2126,0.7152,0.0722));
-                if(uBloomExtraction==1)lum=max(v.r,max(v.g,v.b));
+                // Measure source color before coverage is applied. Keep the
+                // filtered output premultiplied so thin antialiased edges glow.
+                vec3 color=clamp(v.rgb/max(v.a,0.00392157),0.0,1.0);
+                float lum=dot(color,vec3(0.2126,0.7152,0.0722));
+                if(uBloomExtraction==1)lum=max(color.r,max(color.g,color.b));
                 else if(uBloomExtraction==2)lum=v.a;
                 float knee=max(0.001,uBloom.y);
                 v*=smoothstep(max(0.0,uBloom.x-knee),uBloom.x+knee,lum);
