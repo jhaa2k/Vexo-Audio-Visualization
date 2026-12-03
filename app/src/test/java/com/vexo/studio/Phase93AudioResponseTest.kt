@@ -34,9 +34,14 @@ class Phase93AudioResponseTest{
     @Test fun responseRecipesPreserveProviderRoutingAndSerialize(){
         val c=AudioProviderConfig(index=7,tag="My provider",mirrorSamples=true,repeatSamples=3,fftSize=2048)
         val all=AudioResponseStyle.entries.map{it.apply(c)}
-        assertEquals(5,all.distinct().size)
+        assertEquals(6,AudioResponseStyle.entries.size)
+        assertEquals(AudioResponseStyle.entries.size,all.distinct().size)
         assertTrue(all.all{it.id==c.id&&it.index==7&&it.tag==c.tag&&it.mirrorSamples&&it.repeatSamples==3&&it.fftSize==2048})
-        val p=VexoProject(audioProviders=listOf(all.first()))
-        assertEquals(p,NativeVexCodec.decode(NativeVexCodec.encode(p)))
+        assertTrue(AudioResponseStyle.LIVE.apply(c).continuousSpectrum)
+        assertFalse(AudioResponseStyle.BALANCED.apply(c).continuousSpectrum)
+        for(profile in all){
+            val p=VexoProject(audioProviders=listOf(profile))
+            assertEquals(p,NativeVexCodec.decode(NativeVexCodec.encode(p)))
+        }
     }
 }
