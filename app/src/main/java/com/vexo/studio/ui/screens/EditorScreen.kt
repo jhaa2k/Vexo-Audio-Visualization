@@ -2005,6 +2005,8 @@ private fun AudioProviderEditorSection(
                 TextButton(onClick={vm.updateAudioProvider(provider.index){style.apply(it)}}){Text(style.label)}
             }
         }
+        StudioToggleRow("Continuous spectrum mapping",provider.continuousSpectrum){v->vm.updateAudioProvider(provider.index){it.copy(continuousSpectrum=v)}}
+        Text("Smooth fractional FFT bands, balanced mirror and repeat. Turn off for legacy mapping.",style=MaterialTheme.typography.labelSmall,color=palette.textSecondary)
         StudioSlider("Bass Boost",provider.bassBoost,.5f,3f,1f,"x",.05f,onValueChange={v->onBeginDrag();vm.updateAudioProvider(provider.index,false){it.copy(bassBoost=v)}},onCommit=onEndDrag)
         StudioSlider("Mid Boost",provider.midBoost,.5f,3f,1f,"x",.05f,onValueChange={v->onBeginDrag();vm.updateAudioProvider(provider.index,false){it.copy(midBoost=v)}},onCommit=onEndDrag)
         StudioSlider("Treble Boost",provider.trebleBoost,.5f,3f,1f,"x",.05f,onValueChange={v->onBeginDrag();vm.updateAudioProvider(provider.index,false){it.copy(trebleBoost=v)}},onCommit=onEndDrag)
