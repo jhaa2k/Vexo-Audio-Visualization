@@ -2,6 +2,10 @@
 
 A compact, modern native Android audio visualizer and layered video creation studio built with Kotlin, Jetpack Compose, Media3 ExoPlayer, OpenGL ES 2.0 shaders, and deterministic MediaCodec MP4 export.
 
+## Windows desktop edition
+
+See [Windows setup and build instructions](desktop/WINDOWS.md).
+
 ## Core Modules
 
 - **Audio Analysis Engine (`engine/audio`)**:
