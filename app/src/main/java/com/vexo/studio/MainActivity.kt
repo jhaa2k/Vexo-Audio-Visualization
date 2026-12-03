@@ -12,9 +12,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.width
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.semantics.role
-import androidx.compose.ui.semantics.onClick as semanticClick
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
@@ -105,7 +102,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.runtime.DisposableEffect
 import com.vexo.studio.ui.StudioViewModel
 import com.vexo.studio.ui.components.StudioIconButton
-import com.vexo.studio.ui.components.StudioIconTooltip
 import com.vexo.studio.ui.components.StudioIcons
 import com.vexo.studio.ui.components.studioPaneEnter
 import com.vexo.studio.ui.screens.AudioLibraryScreen
@@ -556,26 +552,19 @@ private fun StudioNavItem(label: String, glyph: ImageVector, active: Boolean, ac
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     val iconScale by animateFloatAsState(if (pressed) .88f else 1f, tween(120), label = "nav icon press")
-    StudioIconTooltip(label) {
-        Box(
-            Modifier.size(48.dp).clip(CircleShape).background(fill)
-                .selectable(
-                    selected = active, role = Role.Tab, onClick = onClick,
-                    interactionSource = interaction, indication = androidx.compose.foundation.LocalIndication.current
-                )
-                .clearAndSetSemantics {
-                    contentDescription=accessibilityLabel
-                    selected=active
-                    role=Role.Tab
-                    semanticClick { onClick(); true }
-                },
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(
-                glyph, null, tint = tint,
-                modifier = Modifier.size(21.dp).graphicsLayer { scaleX = iconScale; scaleY = iconScale }
+    Box(
+        Modifier.size(48.dp).clip(CircleShape).background(fill)
+            .selectable(
+                selected=active,role=Role.Tab,onClick=onClick,
+                interactionSource=interaction,indication=androidx.compose.foundation.LocalIndication.current
             )
-        }
+            .semantics { contentDescription=accessibilityLabel },
+        contentAlignment=Alignment.Center
+    ){
+        Icon(
+            glyph,null,tint=tint,
+            modifier=Modifier.size(21.dp).graphicsLayer{scaleX=iconScale;scaleY=iconScale}
+        )
     }
 }
 
