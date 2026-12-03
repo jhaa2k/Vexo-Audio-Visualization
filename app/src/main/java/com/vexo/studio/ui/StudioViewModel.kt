@@ -704,6 +704,12 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
         if (recordUndo) commitProjectChange(next) else _uiState.value = _uiState.value.copy(project = next)
     }
 
+    fun applyStudioLiveResponse(){
+        val p=_uiState.value.project
+        commitProjectChange(p.copy(audioProviders=p.audioProviders.map{com.vexo.studio.engine.audio.AudioResponseStyle.LIVE.apply(it)}))
+        _uiState.value=_uiState.value.copy(statusBanner="Studio Live response applied · Undo restores previous settings")
+    }
+
     fun addAudioProvider() {
         val p = _uiState.value.project
         if(p.audioProviders.size>=16){_uiState.value=_uiState.value.copy(statusBanner="Maximum 16 audio providers");return}
