@@ -342,11 +342,12 @@ class AudioProviderEngine(initialConfig: AudioProviderConfig) {
             System.arraycopy(filteredBars, 0, mappedBars, 0, n)
             return
         }
+        val gap=if(config.continuousSpectrum)config.startAndEndGap.coerceIn(0,n/3) else 0
         for (i in 0 until n) {
+            if(i<gap||i>=n-gap){mappedBars[i]=0f;continue}
             var sum = 0f
             var wSum = 0f
             for (k in -radius..radius) {
-                val gap=if(config.continuousSpectrum)config.startAndEndGap.coerceIn(0,n/3) else 0
                 val idx = (i + k).coerceIn(gap, n - 1-gap)
                 val w = (radius + 1 - abs(k)).toFloat()
                 sum += filteredBars[idx] * w
