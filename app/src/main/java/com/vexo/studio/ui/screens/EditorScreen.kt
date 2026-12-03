@@ -126,6 +126,7 @@ import com.vexo.studio.ui.components.StudioIcons
 import com.vexo.studio.ui.components.RegisteredSlider
 import com.vexo.studio.ui.components.StudioChipSelector
 import com.vexo.studio.ui.components.StudioColorPickerRow
+import com.vexo.studio.ui.components.studioPaneEnter
 import com.vexo.studio.ui.components.StudioSlider
 import com.vexo.studio.ui.components.StudioToggleRow
 import com.vexo.studio.ui.theme.LocalVexoPalette
@@ -444,7 +445,9 @@ private fun StudioWorkspacePanel(
 ) {
     val palette = LocalVexoPalette.current
     Column(modifier = modifier.background(if(glassBacked)Color.Transparent else palette.glassPanel).clipToBounds()) {
-        Box(Modifier.weight(1f).fillMaxWidth().clipToBounds()) {
+        Box(Modifier.weight(1f).fillMaxWidth().clipToBounds().studioPaneEnter(
+            uiState.studioTab, enabled = uiState.studioTab != StudioTab.PRESETS
+        )) {
         when (uiState.studioTab) {
             StudioTab.LAYERS -> LayersTab(vm = vm, uiState = uiState)
             StudioTab.PROPERTIES -> PropertiesTab(vm = vm, uiState = uiState, settings = settings,compactLandscape=compactLandscape)

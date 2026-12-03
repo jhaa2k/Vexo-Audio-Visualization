@@ -3,7 +3,7 @@
     <style name="Theme.Vexo" parent="android:Theme.Material.NoActionBar">
         <item name="android:windowBackground">@android:color/black</item>
         <item name="android:windowSplashScreenBackground">@android:color/black</item>
-        <item name="android:windowSplashScreenAnimatedIcon">@drawable/ic_vexo_launcher</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/vexo_splash_animated</item>
         <item name="android:colorBackground">@android:color/black</item>
         <item name="android:windowIsTranslucent">false</item>
         <item name="android:statusBarColor">@android:color/black</item>

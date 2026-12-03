@@ -12,7 +12,15 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.width
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.res.painterResource
 import androidx.compose.foundation.Image
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.Brush
@@ -95,6 +103,7 @@ import com.vexo.studio.ui.StudioViewModel
 import com.vexo.studio.ui.components.StudioIconButton
 import com.vexo.studio.ui.components.StudioIconTooltip
 import com.vexo.studio.ui.components.StudioIcons
+import com.vexo.studio.ui.components.studioPaneEnter
 import com.vexo.studio.ui.screens.AudioLibraryScreen
 import com.vexo.studio.ui.screens.EditorScreen
 import com.vexo.studio.ui.screens.ExportScreen
@@ -113,15 +122,32 @@ class MainActivity : ComponentActivity() {
         window.setFormat(android.graphics.PixelFormat.OPAQUE)
         @Suppress("DEPRECATION")
         setTaskDescription(android.app.ActivityManager.TaskDescription("Vexo",null,android.graphics.Color.BLACK))
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && savedInstanceState == null) {
+            splashScreen.setOnExitAnimationListener { splash ->
+                splash.animate().alpha(0f).setDuration(180L)
+                    .withEndAction { splash.remove() }.start()
+            }
+        }
+        val animateLegacyLaunch = savedInstanceState == null && Build.VERSION.SDK_INT < Build.VERSION_CODES.S
         setContent {
             val vm: StudioViewModel = viewModel()
-            val loaded by vm.loadedSettings.collectAsState()
-            val settings=loaded
-            if(settings==null){
-                Box(Modifier.fillMaxSize().background(Color.Black))
-            }else{
-                VexoTheme(settings = settings) {
-                    VexoRootApp(vm = vm, settings = settings)
+            val settings by vm.loadedSettings.collectAsState()
+            Box(Modifier.fillMaxSize().background(Color.Black)) {
+                settings?.let { loaded ->
+                    VexoTheme(settings = loaded) {
+                        VexoRootApp(vm = vm, settings = loaded)
+                    }
+                }
+                if (animateLegacyLaunch) {
+                    AnimatedVisibility(visible = settings == null, exit = fadeOut(tween(180))) {
+                        Box(Modifier.fillMaxSize().background(Color.Black), contentAlignment = Alignment.Center) {
+                            Image(
+                                painterResource(R.drawable.ic_vexo_launcher),
+                                contentDescription = null,
+                                modifier = Modifier.size(112.dp)
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -347,7 +373,10 @@ private fun VexoRootApp(vm: StudioViewModel, settings:com.vexo.studio.model.AppS
         }
     ) { padding ->
         Box(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding)){
-            Column(Modifier.fillMaxSize()){
+            Column(Modifier.fillMaxSize().studioPaneEnter(
+                uiState.navDestination,
+                enabled = uiState.navDestination != NavDestination.STUDIO
+            )){
             when (uiState.navDestination) {
                 NavDestination.STUDIO -> Row(Modifier.fillMaxSize()) {
                     if(landscapeStudio){
@@ -505,15 +534,25 @@ private fun StudioNavDivider() {
 @Composable
 private fun StudioNavItem(label: String, glyph: ImageVector, active: Boolean, accessibilityLabel: String = label, onClick: () -> Unit) {
     val palette = LocalVexoPalette.current
-    val fill by animateColorAsState(if (active) palette.accent.copy(alpha = .15f) else Color.Transparent, label = "nav selection")
+    val fill by animateColorAsState(if (active) palette.accent.copy(alpha = .15f) else Color.Transparent, tween(150), label = "nav selection")
+    val tint by animateColorAsState(if (active) palette.accent else palette.textSecondary, tween(150), label = "nav icon color")
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val iconScale by animateFloatAsState(if (pressed) .88f else 1f, tween(120), label = "nav icon press")
     StudioIconTooltip(label) {
         Box(
             Modifier.size(48.dp).clip(CircleShape).background(fill)
                 .semantics { contentDescription = accessibilityLabel }
-                .selectable(selected = active, role = Role.Tab, onClick = onClick),
+                .selectable(
+                    selected = active, role = Role.Tab, onClick = onClick,
+                    interactionSource = interaction, indication = androidx.compose.foundation.LocalIndication.current
+                ),
             contentAlignment = Alignment.Center
         ) {
-            Icon(glyph, null, tint = if (active) palette.accent else palette.textSecondary, modifier = Modifier.size(21.dp))
+            Icon(
+                glyph, null, tint = tint,
+                modifier = Modifier.size(21.dp).graphicsLayer { scaleX = iconScale; scaleY = iconScale }
+            )
         }
     }
 }
