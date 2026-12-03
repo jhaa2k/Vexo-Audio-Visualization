@@ -73,6 +73,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.documentfile.provider.DocumentFile
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -128,7 +129,7 @@ class MainActivity : ComponentActivity() {
                     .withEndAction { splash.remove() }.start()
             }
         }
-        val animateLegacyLaunch = savedInstanceState == null && Build.VERSION.SDK_INT < Build.VERSION_CODES.S
+        val showStartupBrand = savedInstanceState == null
         setContent {
             val vm: StudioViewModel = viewModel()
             val settings by vm.loadedSettings.collectAsState()
@@ -138,18 +139,31 @@ class MainActivity : ComponentActivity() {
                         VexoRootApp(vm = vm, settings = loaded)
                     }
                 }
-                if (animateLegacyLaunch) {
+                if (showStartupBrand) {
                     AnimatedVisibility(visible = settings == null, exit = fadeOut(tween(180))) {
-                        Box(Modifier.fillMaxSize().background(Color.Black), contentAlignment = Alignment.Center) {
-                            Image(
-                                painterResource(R.drawable.ic_vexo_launcher),
-                                contentDescription = null,
-                                modifier = Modifier.size(112.dp)
-                            )
-                        }
+                        VexoStartupBrand()
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun VexoStartupBrand(){
+    var entered by remember{mutableStateOf(false)}
+    val progress by animateFloatAsState(if(entered)1f else 0f,tween(320),label="startup brand")
+    LaunchedEffect(Unit){entered=true}
+    Box(Modifier.fillMaxSize().background(Color.Black),contentAlignment=Alignment.Center){
+        Column(horizontalAlignment=Alignment.CenterHorizontally){
+            Image(painterResource(R.drawable.ic_vexo_launcher),contentDescription=null,
+                modifier=Modifier.size(112.dp).graphicsLayer{
+                    scaleX=.88f+.12f*progress;scaleY=scaleX;alpha=.6f+.4f*progress
+                })
+            androidx.compose.material3.Text("VEXO",color=Color(0xFFC5F84A),fontWeight=FontWeight.Bold,
+                fontSize=24.sp,letterSpacing=6.sp,modifier=Modifier.graphicsLayer{alpha=progress})
+            androidx.compose.material3.Text("AUDIO VISUALIZATION STUDIO",color=Color(0xFF92979C),
+                fontSize=10.sp,letterSpacing=1.6.sp,modifier=Modifier.padding(top=6.dp).graphicsLayer{alpha=progress})
         }
     }
 }
