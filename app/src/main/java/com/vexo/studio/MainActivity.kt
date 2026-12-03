@@ -12,6 +12,9 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.width
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.onClick as semanticClick
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
@@ -556,11 +559,16 @@ private fun StudioNavItem(label: String, glyph: ImageVector, active: Boolean, ac
     StudioIconTooltip(label) {
         Box(
             Modifier.size(48.dp).clip(CircleShape).background(fill)
-                .semantics { contentDescription = accessibilityLabel }
                 .selectable(
                     selected = active, role = Role.Tab, onClick = onClick,
                     interactionSource = interaction, indication = androidx.compose.foundation.LocalIndication.current
-                ),
+                )
+                .clearAndSetSemantics {
+                    contentDescription=accessibilityLabel
+                    selected=active
+                    role=Role.Tab
+                    semanticClick { onClick(); true }
+                },
             contentAlignment = Alignment.Center
         ) {
             Icon(
