@@ -78,7 +78,7 @@ object SpectrumStudioMesh {
             val blend=if(c.gradientRepeats<=1 && !c.gradientCycle && !(closed && round))phaseColor.coerceIn(0f,1f) else 1f-abs(2f*(phaseColor-floor(phaseColor))-1f)
             val color=MeasureEvaluator.blendArgb(c.colorFromArgb,c.colorToArgb,when(c.barGradientMode){
                 SpectrumGradientMode.PATH->blend
-                SpectrumGradientMode.HEIGHT->0f
+                SpectrumGradientMode.HEIGHT->SpectrumCreativeControls.gradient(c,1f)
                 SpectrumGradientMode.AMPLITUDE->SpectrumCreativeControls.gradient(c,amplitude.coerceIn(0f,1f))
                 SpectrumGradientMode.ALTERNATING->SpectrumCreativeControls.gradient(c,if(i%2==0)0f else 1f)
             })
@@ -99,6 +99,9 @@ object SpectrumStudioMesh {
             }
         }
         fun alpha(col:Int,f:Float)=(((col ushr 24)*f.coerceIn(0f,1f)).roundToInt() shl 24) or (col and 0xFFFFFF)
+        fun heightColor(progress: Float): Int = MeasureEvaluator.blendArgb(
+            c.colorFromArgb, c.colorToArgb, SpectrumCreativeControls.gradient(c, progress)
+        )
         // Convex fill and inset stroke rings. The ring never covers the interior,
         // so zero fill opacity leaves a genuine transparent hole.
         val outline=(c.barStrokeWidth.coerceIn(0f,24f)*dim/720f)
@@ -117,7 +120,7 @@ object SpectrumStudioMesh {
             fun dot(a:P,b:P)=a.x*b.x+a.y*b.y
             fun fillColor(p:P):Int{
                 val fraction=if(abs(s.tip-s.base)>.0001f)((dot(p-s.origin,s.normal)-s.base)/(s.tip-s.base)).coerceIn(0f,1f) else 0f
-                val col=if(c.barGradientMode==SpectrumGradientMode.HEIGHT)MeasureEvaluator.blendArgb(c.colorFromArgb,c.colorToArgb,SpectrumCreativeControls.gradient(c,fraction)) else s.color
+                val col=if(c.barGradientMode==SpectrumGradientMode.HEIGHT)heightColor(fraction) else s.color
                 return alpha(col,c.barFillOpacity)
             }
             var inner=points
@@ -214,9 +217,15 @@ object SpectrumStudioMesh {
                 for(j in 0 until divisions){
                     val t0=j.toFloat()/divisions;val t1=(j+1f)/divisions
                     val a=at(i,t0,low);val b=at(i,t1,low);val d=at(i,t0,high);val e=at(i,t1,high)
-                    val ca=color(i,t0);val cb=color(i,t1)
-                    tri(a,b,d,alpha(ca,lowAlpha),alpha(cb,lowAlpha),alpha(ca,highAlpha))
-                    tri(d,b,e,alpha(ca,highAlpha),alpha(cb,lowAlpha),alpha(cb,highAlpha))
+                    val ca = color(i, t0)
+                    val cb = color(i, t1)
+                    val byHeight = c.barGradientMode == SpectrumGradientMode.HEIGHT
+                    val lowA = alpha(if (byHeight) heightColor(0f) else ca, lowAlpha)
+                    val lowB = if (byHeight) lowA else alpha(cb, lowAlpha)
+                    val highA = alpha(ca, highAlpha)
+                    val highB = alpha(cb, highAlpha)
+                    tri(a, b, d, lowA, lowB, highA)
+                    tri(d, b, e, highA, lowB, highB)
                 }
             }
             for(i in 0 until segments){
