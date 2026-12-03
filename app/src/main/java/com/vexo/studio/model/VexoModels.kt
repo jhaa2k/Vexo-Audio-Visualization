@@ -333,7 +333,8 @@ data class AudioProviderConfig(
     val onsetBaselineMs: Float = 320f,
     val onsetThresholdRatio: Float = 2.1f,
     val bandAttackMs: Float = 0f,
-    val bandReleaseMs: Float = 0f
+    val bandReleaseMs: Float = 0f,
+    val continuousSpectrum: Boolean = false
 )
 
 @Serializable enum class AudioOnsetMode { BAR_ENERGY, SPECTRAL_FLUX }
