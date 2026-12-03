@@ -6,9 +6,9 @@
     android:viewportHeight="108">
     <path
         android:name="signal"
-        android:pathData="M29,42 H38 L52,69 L66,39 H79"
+        android:pathData="M26,49 H34 L40,38 L53,70 L68,38 L74,49 H82"
         android:strokeColor="#C5F84A"
-        android:strokeWidth="7"
+        android:strokeWidth="6.5"
         android:strokeLineCap="round"
         android:strokeLineJoin="round" />
 </vector>
