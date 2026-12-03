@@ -40,7 +40,10 @@ internal fun ProviderMonitor(vm:StudioViewModel,provider:AudioProviderConfig,com
                 val from=if(data!=null)i*data.size/count else 0
                 val to=if(data!=null)((i+1)*data.size/count).coerceAtLeast(from+1).coerceAtMost(data.size) else 0
                 var peak=0f
-                if(data!=null)for(j in from until to)peak=maxOf(peak,level(data[j]))
+                if(data!=null)for(j in from until to){
+                    val v=data[j].takeIf{it.isFinite()}?.coerceAtLeast(0f)?:0f
+                    peak=maxOf(peak,v/(1f+v))
+                }
                 val h=(size.height-8.dp.toPx())*peak
                 val w=(slot*.64f).coerceAtLeast(1f)
                 drawRoundRect(p.accent.copy(alpha=if(peak>0f) .95f else .15f),Offset(i*slot+(slot-w)/2f,size.height-maxOf(h,2.dp.toPx())-3.dp.toPx()),Size(w,maxOf(h,2.dp.toPx())),CornerRadius(w/2f))
@@ -60,6 +63,8 @@ internal fun ProviderMonitor(vm:StudioViewModel,provider:AudioProviderConfig,com
         if(compact)TextButton(onClick={profilesOpen=!profilesOpen},modifier=Modifier.fillMaxWidth()){Text(if(profilesOpen)"HIDE RESPONSE PROFILES" else "RESPONSE PROFILES")}
         if(!compact||profilesOpen){
         Text("QUICK RESPONSE",style=MaterialTheme.typography.labelMedium,color=p.accent)
+        TextButton(onClick={vm.updateAudioProvider(provider.index){com.vexo.studio.engine.audio.AudioResponseStyle.LIVE.apply(it)}},modifier=Modifier.fillMaxWidth().background(p.accent.copy(alpha=.12f),p.shape)){Text("STUDIO LIVE",color=p.accent)}
+        TextButton(onClick=vm::applyStudioLiveResponse,modifier=Modifier.fillMaxWidth()){Text("APPLY LIVE TO ALL PROVIDERS")}
         ProviderResponseProfile.entries.chunked(2).forEach{row->
             Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(6.dp)){
                 row.forEach{profile->
