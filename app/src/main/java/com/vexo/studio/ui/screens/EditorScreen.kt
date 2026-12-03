@@ -1,6 +1,9 @@
 package com.vexo.studio.ui.screens
 
 import android.content.res.Configuration
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
@@ -2081,17 +2084,20 @@ internal fun ExpandableSectionHeader(
     if(query.isNotBlank()&&!InspectorSearch.matches(title,query))return
     val opened=expanded
     val palette = LocalVexoPalette.current
+    val sectionBorder by animateColorAsState(if(opened)palette.accent.copy(alpha=.45f) else palette.border,tween(160),label="section border")
+    val sectionBackground by animateColorAsState(if(opened)palette.panelElevated else Color.Transparent,tween(160),label="section heading")
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .border(1.dp, if(opened)palette.accent.copy(alpha=.45f) else palette.border, palette.shape)
+            .border(1.dp, sectionBorder, palette.shape)
             .background(palette.glassPanel, palette.shape)
             .clip(palette.shape)
+            .animateContentSize(tween(180))
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(if(opened)palette.panelElevated else Color.Transparent)
+                .background(sectionBackground)
                 .semantics{stateDescription=if(opened)"Expanded" else "Collapsed"}
                 .clickable(role=Role.Button,onClick = onToggle)
                 .padding(horizontal = 10.dp, vertical = 9.dp),
