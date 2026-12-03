@@ -79,13 +79,16 @@ object AudioResponseTools{
     }
 }
 enum class AudioResponseStyle(val label:String){
-    BALANCED("Balanced"), PUNCH("Bass punch"), SMOOTH("Smooth flow"), DETAIL("Treble detail"), QUIET("Quiet tracks");
+    BALANCED("Balanced"), PUNCH("Bass punch"), SMOOTH("Smooth flow"), DETAIL("Treble detail"), QUIET("Quiet tracks"), LIVE("Studio live");
     fun apply(c:AudioProviderConfig):AudioProviderConfig{
         val base=c.copy(adaptiveBeat=true,transientBeat=true,onsetMode=AudioOnsetMode.SPECTRAL_FLUX,enhancedBands=true,
             onsetBassBias=.65f,onsetNoiseFloor=.015f,spectrumNoiseFloor=0f,spectrumCompression=1f,bassBoost=1f,midBoost=1f,trebleBoost=1f,onsetBaselineMs=320f,onsetThresholdRatio=2.1f,bandAttackMs=0f,bandReleaseMs=0f,
             attackMs=8f,releaseMs=75f,preSmooth=.2f,smooth=.8f,beatSensitivity=1.2f,bandResponseGain=1f)
         return when(this){
-            BALANCED->base
+            LIVE->base.copy(continuousSpectrum=true,fftSize=maxOf(2048,AudioProviderEngine.sanitizeFftSize(c.fftSize)),
+                hopSize=c.hopSize.coerceIn(64,512),attackMs=5f,releaseMs=78f,preSmooth=.10f,smooth=.90f,
+                filterStrength=.25f,beatCooldownMs=90,beatPulseDurationMs=135,bandAttackMs=6f,bandReleaseMs=80f)
+            BALANCED->base.copy(continuousSpectrum=false)
             PUNCH->base.copy(bassBoost=1.8f,onsetBassBias=.9f,attackMs=4f,releaseMs=48f,beatSensitivity=1.5f,bandAttackMs=5f,bandReleaseMs=65f)
             SMOOTH->base.copy(attackMs=20f,releaseMs=180f,preSmooth=.55f,smooth=.65f,spectrumCompression=.85f,bandAttackMs=40f,bandReleaseMs=180f)
             DETAIL->base.copy(bassBoost=.8f,trebleBoost=1.5f,onsetBassBias=.15f,attackMs=5f,releaseMs=55f,spectrumCompression=.85f)
