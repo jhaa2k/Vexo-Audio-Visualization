@@ -70,6 +70,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -608,6 +609,7 @@ private fun StudioNavItem(
     Column(
         modifier = modifier.height(48.dp).clip(if (showLabel) palette.navShape else CircleShape)
             .background(fill)
+            .testTag("navigation_" + accessibilityLabel.replace(' ', '_'))
             .semantics { contentDescription = accessibilityLabel }
             .then(activate),
         verticalArrangement = Arrangement.Center,
