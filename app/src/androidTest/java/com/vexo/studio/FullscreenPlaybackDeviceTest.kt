@@ -12,6 +12,7 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import androidx.compose.ui.platform.ViewRootForTest
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getAllSemanticsNodes
 import androidx.compose.ui.test.*
@@ -69,14 +70,32 @@ class FullscreenPlaybackDeviceTest {
                 activity.onActivity { decorView = it.window.decorView }
                 val pausedBounds = surfaceBounds(activity)
                 assertTrue(pausedBounds.width() > pausedBounds.height())
-                val playClickedAt = SystemClock.uptimeMillis()
-                command("Play").performClick()
+                assertTrue("Compose playback tags missing before play", "fullscreen_playback_properties" in fullscreenTags(inst, decorView))
+                val clickPlay = checkNotNull(command("Play").fetchSemanticsNode().config[SemanticsActions.OnClick].action)
+                // The Compose rule uses a virtual clock, including LaunchedEffect delays.
+                // Drive it explicitly without waiting for Espresso idle during live playback.
+                compose.mainClock.autoAdvance = false
+                inst.runOnMainSync { assertTrue(clickPlay()) }
                 waitFor("audio playback to start", 12_000) { app.playbackController.state.value.isPlaying }
-                waitFor("landscape controls to auto-hide", 8_000) {
+                val playTime = compose.mainClock.currentTime
+                compose.mainClock.advanceTimeBy(1_000)
+                assertTrue("Fullscreen controls hid too early", "fullscreen_playback_overlays" in fullscreenTags(inst, decorView))
+                val hideDeadline = playTime + 3_500
+                fun hidden(): Boolean {
                     val tags = fullscreenTags(inst, decorView)
-                    "fullscreen_playback_overlays" !in tags && "fullscreen_playback_reveal" in tags
+                    return "fullscreen_playback_overlays" !in tags && "fullscreen_playback_reveal" in tags
                 }
-                assertTrue("Fullscreen controls hid too early", SystemClock.uptimeMillis() - playClickedAt >= 1_800)
+                while (compose.mainClock.currentTime < hideDeadline && !hidden()) {
+                    compose.mainClock.advanceTimeBy(96)
+                }
+                if (!hidden()) {
+                    var window = ""
+                    inst.runOnMainSync {
+                        window = "focused=${decorView.hasWindowFocus()}, orientation=${decorView.resources.configuration.orientation}"
+                    }
+                    error("Landscape controls never hid: tags=${fullscreenTags(inst, decorView)}, $window, virtual elapsed=${compose.mainClock.currentTime - playTime}ms")
+                }
+                assertTrue("Fullscreen controls hid before two seconds", compose.mainClock.currentTime - playTime >= 1_900)
                 assertTrue("Audio must still be playing with controls hidden", app.playbackController.state.value.isPlaying)
                 assertEquals(pausedBounds, surfaceBounds(activity))
 
@@ -84,12 +103,14 @@ class FullscreenPlaybackDeviceTest {
                 // the OpenGL surface and playhead are continuously producing frames.
                 tap(inst, pausedBounds.left + pausedBounds.width() / 4, pausedBounds.centerY())
                 waitFor("a canvas tap to restore the Properties overlay", 5_000) {
+                    compose.mainClock.advanceTimeByFrame()
                     "fullscreen_playback_properties" in fullscreenTags(inst, decorView)
                 }
                 assertTrue("Audio must still be playing with controls restored", app.playbackController.state.value.isPlaying)
                 assertEquals(pausedBounds, surfaceBounds(activity))
                 inst.runOnMainSync { app.playbackController.player.pause() }
                 waitFor("audio to pause", 8_000) { !app.playbackController.state.value.isPlaying }
+                compose.mainClock.autoAdvance = true
                 controls.assertIsDisplayed()
                 props.assertIsDisplayed()
 
@@ -98,6 +119,7 @@ class FullscreenPlaybackDeviceTest {
                 canvas.assertDoesNotExist()
             }
         } finally {
+            compose.mainClock.autoAdvance = true
             inst.runOnMainSync {
                 app.playbackController.player.repeatMode = Player.REPEAT_MODE_OFF
                 app.playbackController.clearQueue()
