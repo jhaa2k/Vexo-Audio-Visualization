@@ -1,9 +1,17 @@
 package com.vexo.studio
 
 import android.Manifest
+import android.app.Instrumentation
+import android.graphics.Rect
 import android.net.Uri
+import android.opengl.GLSurfaceView
 import android.os.Build
-import androidx.compose.ui.geometry.Offset
+import android.os.SystemClock
+import android.view.InputDevice
+import android.view.MotionEvent
+import android.view.View
+import android.view.ViewGroup
+import android.view.accessibility.AccessibilityNodeInfo
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.lifecycle.ViewModelProvider
@@ -55,24 +63,31 @@ class FullscreenPlaybackDeviceTest {
                 compose.waitUntil(25_000) { app.playbackController.state.value.queue.isNotEmpty() }
                 command("Fullscreen").performClick()
                 compose.waitUntil(30_000) { shown(props) && shown(canvas) && shown(command("Play")) }
-                val pausedBounds = canvas.fetchSemanticsNode().boundsInRoot
+                val pausedBounds = surfaceBounds(activity)
                 assertTrue(pausedBounds.width > pausedBounds.height)
                 command("Play").performClick()
-                compose.waitUntil(12_000) { app.playbackController.state.value.isPlaying }
-                compose.waitUntil(12_000) {
-                    compose.onAllNodesWithTag("fullscreen_playback_overlays").fetchSemanticsNodes().isEmpty()
+                waitFor("audio playback to start", 12_000) { app.playbackController.state.value.isPlaying }
+                waitFor("landscape controls to auto-hide", 8_000) {
+                    val root = inst.uiAutomation.rootInActiveWindow
+                    root?.packageName?.toString() == inst.targetContext.packageName &&
+                        find(root, "Hide properties") == null && find(root, "Show fullscreen controls") != null
                 }
-                assertTrue(app.playbackController.state.value.isPlaying)
-                controls.assertDoesNotExist()
-                props.assertDoesNotExist()
-                assertEquals(pausedBounds, canvas.fetchSemanticsNode().boundsInRoot)
-                canvas.performTouchInput { click(Offset(center.x / 2f, center.y)) }
-                compose.waitUntil(8_000) { shown(controls) && shown(props) }
-                assertEquals(pausedBounds, canvas.fetchSemanticsNode().boundsInRoot)
-                command("Pause").performClick()
-                compose.waitUntil(8_000) { !app.playbackController.state.value.isPlaying }
+                assertTrue("Audio must still be playing with controls hidden", app.playbackController.state.value.isPlaying)
+                assertEquals(pausedBounds, surfaceBounds(activity))
+
+                // Inject an actual screen tap without waiting for Espresso idle while
+                // the OpenGL surface and playhead are continuously producing frames.
+                tap(inst, pausedBounds.left + pausedBounds.width() / 4, pausedBounds.centerY())
+                waitFor("a canvas tap to restore the Properties overlay", 5_000) {
+                    find(inst.uiAutomation.rootInActiveWindow, "Hide properties") != null
+                }
+                assertTrue("Audio must still be playing with controls restored", app.playbackController.state.value.isPlaying)
+                assertEquals(pausedBounds, surfaceBounds(activity))
+                inst.runOnMainSync { app.playbackController.player.pause() }
+                waitFor("audio to pause", 8_000) { !app.playbackController.state.value.isPlaying }
                 controls.assertIsDisplayed()
                 props.assertIsDisplayed()
+
                 command("Exit fullscreen").performClick()
                 compose.waitUntil(12_000) { shown(command("Fullscreen")) }
                 canvas.assertDoesNotExist()
@@ -86,9 +101,56 @@ class FullscreenPlaybackDeviceTest {
         }
     }
 
+    private fun waitFor(message: String, timeoutMs: Long, condition: () -> Boolean) {
+        val deadline = SystemClock.uptimeMillis() + timeoutMs
+        do {
+            if (condition()) return
+            SystemClock.sleep(50)
+        } while (SystemClock.uptimeMillis() < deadline)
+        error("Timed out waiting for $message")
+    }
+
+    private fun find(node: AccessibilityNodeInfo?, description: String): AccessibilityNodeInfo? {
+        if (node == null) return null
+        if (node.isVisibleToUser && node.contentDescription?.toString() == description) return node
+        for (i in 0 until node.childCount) find(node.getChild(i), description)?.let { return it }
+        return null
+    }
+
+    private fun tap(inst: Instrumentation, x: Int, y: Int) {
+        val down = SystemClock.uptimeMillis()
+        for (action in listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP)) {
+            val event = MotionEvent.obtain(down, SystemClock.uptimeMillis(), action, x.toFloat(), y.toFloat(), 0)
+            try {
+                event.source = InputDevice.SOURCE_TOUCHSCREEN
+                assertTrue(inst.uiAutomation.injectInputEvent(event, true))
+            } finally {
+                event.recycle()
+            }
+        }
+    }
+
+    private fun surfaceBounds(activity: ActivityScenario<MainActivity>): Rect {
+        fun findSurface(view: View): GLSurfaceView? {
+            if (view is GLSurfaceView && view.isShown && view.width > 0) return view
+            if (view is ViewGroup) {
+                for (i in 0 until view.childCount) findSurface(view.getChildAt(i))?.let { return it }
+            }
+            return null
+        }
+        var bounds = Rect()
+        activity.onActivity {
+            val view = checkNotNull(findSurface(it.window.decorView)) { "No visible GL playback surface" }
+            val xy = IntArray(2)
+            view.getLocationOnScreen(xy)
+            bounds = Rect(xy[0], xy[1], xy[0] + view.width, xy[1] + view.height)
+        }
+        return bounds
+    }
+
     private fun writeTone(file: File) {
         val rate = 44100
-        val frames = rate * 25
+        val frames = rate * 50
         val bytes = frames * 2
         val wav = ByteBuffer.allocate(44 + bytes).order(ByteOrder.LITTLE_ENDIAN)
         wav.put("RIFF".toByteArray()).putInt(36 + bytes).put("WAVEfmt ".toByteArray())

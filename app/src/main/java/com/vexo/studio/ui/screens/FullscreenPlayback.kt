@@ -3,6 +3,8 @@ package com.vexo.studio.ui.screens
 import android.content.res.Configuration
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -28,6 +30,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -39,6 +42,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -46,6 +50,7 @@ import androidx.media3.common.util.UnstableApi
 import com.vexo.studio.engine.gl.RenderSceneSnapshot
 import com.vexo.studio.engine.gl.VexoPreviewSurface
 import com.vexo.studio.model.AppSettings
+import com.vexo.studio.model.AspectRatioPreset
 import com.vexo.studio.model.PauseBehavior
 import com.vexo.studio.playback.PlaybackUiState
 import com.vexo.studio.ui.StudioUiState
@@ -113,19 +118,33 @@ internal fun FullscreenPlayback(
                 }
             }
     ) {
-        VexoPreviewSurface(
-            aspectRatio = ratio,
-            sceneSnapshot = sceneSnapshot.collectAsState().value,
-            onTransformGesture = vm::updatePreviewTransform,
-            modifier = Modifier.matchParentSize().testTag("fullscreen_playback_canvas"),
-            fillBounds = false,
-            targetFps = settings.previewFps,
-            renderScale = settings.previewScale,
-            showDiagnostics = settings.showPreviewDiagnostics,
-            adaptiveQuality = settings.adaptivePreview,
-            continuousRendering = playback.isPlaying || settings.pauseBehavior != PauseBehavior.FREEZE,
-            onTap = ::reveal
+        FullscreenCanvas(
+            ratio = ratio,
+            sceneSnapshot = sceneSnapshot,
+            onTransform = vm::updatePreviewTransform,
+            settings = settings,
+            playing = playback.isPlaying,
+            modifier = Modifier.matchParentSize().testTag("fullscreen_playback_canvas")
         )
+
+        if (!overlaysShown) {
+            val transform by rememberUpdatedState(vm::updatePreviewTransform)
+            // Take the tap above the native GLSurfaceView, instead of relying on
+            // the video view to pass a click back to its Compose wrapper.
+            Box(
+                Modifier.matchParentSize()
+                    .pointerInput(Unit) {
+                        detectTransformGestures { _, pan, zoom, _ -> transform(zoom, pan.x, pan.y) }
+                    }
+                    .semantics { contentDescription = "Show fullscreen controls" }
+                    .clickable(
+                        interactionSource = null,
+                        indication = null,
+                        onClickLabel = "Show fullscreen controls",
+                        onClick = ::reveal
+                    )
+            )
+        }
 
         if (overlaysShown) {
             Column(
@@ -201,4 +220,30 @@ internal fun FullscreenPlayback(
             }
         }
     }
+}
+
+
+@Composable
+private fun FullscreenCanvas(
+    ratio: AspectRatioPreset,
+    sceneSnapshot: StateFlow<RenderSceneSnapshot?>,
+    onTransform: (Float, Float, Float) -> Unit,
+    settings: AppSettings,
+    playing: Boolean,
+    modifier: Modifier
+) {
+    // Scene frames should invalidate the native preview, not the Properties/transport overlays.
+    val snapshot by sceneSnapshot.collectAsState()
+    VexoPreviewSurface(
+        aspectRatio = ratio,
+        sceneSnapshot = snapshot,
+        onTransformGesture = onTransform,
+        modifier = modifier,
+        fillBounds = false,
+        targetFps = settings.previewFps,
+        renderScale = settings.previewScale,
+        showDiagnostics = settings.showPreviewDiagnostics,
+        adaptiveQuality = settings.adaptivePreview,
+        continuousRendering = playing || settings.pauseBehavior != PauseBehavior.FREEZE
+    )
 }
