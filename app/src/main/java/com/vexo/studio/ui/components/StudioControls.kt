@@ -50,6 +50,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.draw.clip
 import kotlin.math.atan2
@@ -59,6 +60,7 @@ import kotlin.math.cos
 import kotlin.math.sin
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.input.ImeAction
@@ -94,13 +96,21 @@ fun StudioSlider(
     val palette = LocalVexoPalette.current
     val currentChange by rememberUpdatedState(onValueChange)
     val currentCommit by rememberUpdatedState(onCommit)
-    var showNumericDialog by remember { mutableStateOf(false) }
+    var showNumericDialog by rememberSaveable { mutableStateOf(false) }
     var showHelpDialog by remember { mutableStateOf(false) }
 
     val clamped = SliderValuePolicy.safe(value,min,max,defaultValue)
 
     val inputStep = SliderValuePolicy.inputStep(step)
     val numericValue = SliderValuePolicy.format(clamped, inputStep)
+    fun commitValue(next: Float) {
+        if (next != clamped) {
+            currentChange(next)
+            currentCommit()
+        }
+    }
+    val decrementEnabled = clamped > min
+    val incrementEnabled = clamped < max
 
     Column(
         modifier = Modifier
@@ -116,7 +126,7 @@ fun StudioSlider(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier
                     .weight(1f)
-                    .pointerInput(defaultValue) {
+                    .pointerInput(defaultValue, min, max) {
                         detectTapGestures(onDoubleTap = {
                             currentChange(SliderValuePolicy.safe(defaultValue, min, max, min))
                             currentCommit()
@@ -148,8 +158,9 @@ fun StudioSlider(
                 modifier = Modifier
                     .border(1.dp, palette.border, palette.shape)
                     .background(palette.glassPanel, palette.shape)
-                    .clickable { showNumericDialog = true }
-                    .padding(horizontal = 8.dp, vertical = 3.dp)
+                    .clickable(role = Role.Button, onClickLabel = "Enter exact value") { showNumericDialog = true }
+                    .semantics { contentDescription = "Edit $label value: $formatted" }
+                    .padding(horizontal = 8.dp, vertical = 5.dp)
             ) {
                 Text(
                     text = formatted,
@@ -161,24 +172,43 @@ fun StudioSlider(
 
         Spacer(Modifier.height(4.dp))
 
-        CompactStudioSlider(
-            label = label,
-            value = clamped,
-            onChange = { currentChange(it) },
-            modifier = Modifier.fillMaxWidth().height(StudioLayoutPolicy.sliderTouchHeight(palette.controlScale).dp),
-            min = min,
-            max = max,
-            step = inputStep,
-            defaultValue = defaultValue,
-            onCommit = { currentCommit() }
-        )
+        Row(
+            Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            NumericStepButton("−", "Decrease $label", decrementEnabled) {
+                commitValue(SliderValuePolicy.nudge(clamped, inputStep, -1, min, max))
+            }
+            CompactStudioSlider(
+                label = label,
+                value = clamped,
+                onChange = { currentChange(it) },
+                modifier = Modifier.weight(1f).height(StudioLayoutPolicy.sliderTouchHeight(palette.controlScale).dp),
+                min = min,
+                max = max,
+                step = inputStep,
+                defaultValue = defaultValue,
+                onCommit = { currentCommit() }
+            )
+            NumericStepButton("+", "Increase $label", incrementEnabled) {
+                commitValue(SliderValuePolicy.nudge(clamped, inputStep, 1, min, max))
+            }
+        }
     }
 
     if (showNumericDialog) {
         var input by rememberSaveable { mutableStateOf(numericValue) }
-        val parsed = SliderValuePolicy.parse(input)
-        val nudgeBase = SliderValuePolicy.safe(parsed ?: clamped, min, max, defaultValue)
+        val exact = SliderValuePolicy.exactInput(input, min, max)
+        val nudgeBase = SliderValuePolicy.safe(SliderValuePolicy.parse(input) ?: clamped, min, max, defaultValue)
         val stepLabel = SliderValuePolicy.format(inputStep, inputStep)
+        val focusManager = LocalFocusManager.current
+        fun applyExact() {
+            val next = exact ?: return
+            focusManager.clearFocus()
+            commitValue(next)
+            showNumericDialog = false
+        }
         fun adjust(direction: Int) {
             val next = SliderValuePolicy.nudge(nudgeBase, inputStep, direction, min, max)
             input = SliderValuePolicy.format(next, inputStep)
@@ -189,40 +219,32 @@ fun StudioSlider(
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
-                        "Range: $min .. $max $units (Default: $defaultValue)",
+                        "Range: ${SliderValuePolicy.format(min, 1f)}–${SliderValuePolicy.format(max, 1f)} $units",
                         style = MaterialTheme.typography.bodySmall,
                         color = palette.textSecondary
                     )
                     OutlinedTextField(
                         value = input,
-                        onValueChange = { input = it },
+                        onValueChange = { input = it.take(32) },
+                        label = { Text("Exact value") },
                         singleLine = true,
-                        isError = parsed==null,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        isError = exact == null && input.isNotBlank(),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Done),
+                        keyboardActions = KeyboardActions(onDone = { applyExact() }),
+                        supportingText = if (exact == null && input.isNotBlank()) {
+                            { Text("Enter a number within the range.") }
+                        } else null,
                         modifier = Modifier.fillMaxWidth()
                     )
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                         TextButton(enabled = nudgeBase > min, onClick = { adjust(-1) }) { Text("−$stepLabel") }
+                        TextButton(onClick = { input = SliderValuePolicy.format(SliderValuePolicy.safe(defaultValue, min, max, min), inputStep) }) { Text("RESET") }
                         TextButton(enabled = nudgeBase < max, onClick = { adjust(1) }) { Text("+$stepLabel") }
                     }
                 }
             },
-            confirmButton = {
-                TextButton(enabled=parsed!=null,onClick = {
-                    parsed?.let {
-                        onValueChange(SliderValuePolicy.safe(it, min, max, defaultValue))
-                        onCommit()
-                        showNumericDialog = false
-                    }
-                }) { Text("APPLY") }
-            },
-            dismissButton = {
-                TextButton(onClick = {
-                    onValueChange(SliderValuePolicy.safe(defaultValue, min, max, min))
-                    onCommit()
-                    showNumericDialog = false
-                }) { Text("RESET") }
-            }
+            confirmButton = { TextButton(enabled = exact != null, onClick = ::applyExact) { Text("APPLY") } },
+            dismissButton = { TextButton(onClick = { showNumericDialog = false }) { Text("CANCEL") } }
         )
     }
 
@@ -240,6 +262,22 @@ fun StudioSlider(
                 TextButton(onClick = { showHelpDialog = false }) { Text("CLOSE") }
             }
         )
+    }
+}
+
+@Composable
+private fun NumericStepButton(symbol: String, action: String, enabled: Boolean, onClick: () -> Unit) {
+    val palette = LocalVexoPalette.current
+    Box(
+        Modifier.sizeIn(minWidth = 40.dp, minHeight = 44.dp)
+            .clip(palette.buttonShape)
+            .background(palette.glassPanel)
+            .border(1.dp, palette.border, palette.buttonShape)
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+            .semantics { contentDescription = action },
+        contentAlignment = Alignment.Center
+    ) {
+        Text(symbol, style = MaterialTheme.typography.labelLarge, color = palette.accent.copy(alpha = if (enabled) 1f else .32f))
     }
 }
 

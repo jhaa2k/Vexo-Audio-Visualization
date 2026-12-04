@@ -2,7 +2,8 @@ package com.vexo.studio.ui.screens
 /** Section index generated from the inspector's control labels. Matching opens whole sections. */
 internal object InspectorSearch {
     private val terms=mapOf(
-        "General & Transform" to "Visible Blend Mode opacity pos X pos Y Uniform Scale Anchor X Anchor Y Pivot X Pivot Y scale X scale Y rotation Deg position x y scale rotation blend mode opacity Visible Blend Mode opacity posX posY Uniform Scale Anchor X Anchor Y Pivot X Pivot Y scaleX scaleY rotationDeg",
+        "Surface Projection / 3D Perspective" to "corners placement yaw pitch roll depth scale perspective X Y horizontal vertical distance pin Wall Floor reset",
+        "General & Transform" to "precision placement pixel pixels nudge place exact move Visible Blend Mode opacity pos X pos Y Uniform Scale Anchor X Anchor Y Pivot X Pivot Y scale X scale Y rotation Deg position x y scale rotation blend mode opacity Visible Blend Mode opacity posX posY Uniform Scale Anchor X Anchor Y Pivot X Pivot Y scaleX scaleY rotationDeg",
         "Audio reactive" to "Measure Scale Scale Amount X Scale Trigger Threshold Scale Amount Y Measure Position Position Amount X Position Trigger Threshold Position Amount Y Measure Rotation Rot Amount Property measure audio binding provider position scale rotation opacity amount x y trigger threshold attack release",
         "Quick layer tools" to "Horizontal anchor Vertical anchor Horizontal anchor Vertical anchor copy paste transform paste style reset transform save layer preset alignment",
         "Layer timing & fades" to "Start End Fade in Fade out start end trim duration fade Start End Fade in Fade out",

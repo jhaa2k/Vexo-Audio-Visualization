@@ -9,6 +9,7 @@ import androidx.compose.foundation.gestures.drag
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -23,6 +24,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -42,6 +44,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.vexo.studio.engine.scene.SurfaceProjectionMath
+import com.vexo.studio.engine.scene.SurfacePlaneAdjustment
+import com.vexo.studio.engine.scene.SurfacePlaneTools
 import com.vexo.studio.model.SurfacePoint
 import com.vexo.studio.model.SurfaceProjection
 import com.vexo.studio.ui.components.StudioSlider
@@ -73,10 +77,12 @@ private val CornerShortLabels = listOf("TL", "TR", "BR", "BL")
 internal fun SurfaceProjectionControls(
     surface: SurfaceProjection,
     onChange: (SurfaceProjection, Boolean) -> Unit,
-    onCommit: () -> Unit = {}
+    onCommit: () -> Unit = {},
+    canvasAspect: Float = 1f
 ) {
     val palette = LocalVexoPalette.current
     var corner by rememberSaveable { mutableIntStateOf(0) }
+    var showPlane by rememberSaveable { mutableStateOf(false) }
     Text(
         "Drag a corner to shape the projection, or enter its X and Y below.",
         style = MaterialTheme.typography.bodySmall,
@@ -88,7 +94,18 @@ internal fun SurfaceProjectionControls(
     ) {
         TextButton(onClick = { onChange(WallPerspective, true) }) { Text("Wall") }
         TextButton(onClick = { onChange(FloorPerspective, true) }) { Text("Floor") }
+        TextButton(onClick = { SurfacePlaneTools.fit(surface)?.let { onChange(it, true) } }) { Text("Fit") }
         TextButton(onClick = { onChange(SurfaceProjection(), true) }) { Text("Reset") }
+    }
+    TextButton(onClick = { showPlane = !showPlane }, modifier = Modifier.fillMaxWidth()) {
+        Text(if (showPlane) "Close 3D plane tools" else "3D plane tools")
+    }
+    if (showPlane) {
+        PlaneToolPanel(surface, canvasAspect) {
+            onChange(it, true)
+            showPlane = false
+        }
+        return
     }
     SurfaceCornerPad(surface, corner, { corner = it }, { onChange(it, false) }, onCommit)
     Row(
@@ -133,13 +150,56 @@ internal fun SurfaceProjectionControls(
     }
 }
 
+private val PlaneDraftSaver = listSaver<SurfacePlaneAdjustment, Float>(
+    save = { listOf(it.pitch, it.yaw, it.roll, it.sizePercent, it.shiftXPercent, it.shiftYPercent, it.depthPercent) },
+    restore = { if (it.size == 7) SurfacePlaneAdjustment(it[0], it[1], it[2], it[3], it[4], it[5], it[6]) else null }
+)
+
+@Composable
+private fun PlaneToolPanel(
+    base: SurfaceProjection,
+    canvasAspect: Float,
+    onApply: (SurfaceProjection) -> Unit
+) {
+    val palette = LocalVexoPalette.current
+    var adjustment by rememberSaveable(stateSaver = PlaneDraftSaver) { mutableStateOf(SurfacePlaneAdjustment()) }
+    val projected = SurfacePlaneTools.transform(base, adjustment, canvasAspect)
+    Column(
+        Modifier.fillMaxWidth().clip(palette.shape)
+            .background(palette.panel).padding(8.dp),
+        verticalArrangement = Arrangement.spacedBy(3.dp)
+    ) {
+        Text("Adjust the whole plane. Apply keeps the result editable as four corners.", color = palette.textSecondary,
+            style = MaterialTheme.typography.bodySmall)
+        SurfaceCornerPad(projected ?: base, -1, {}, {}, {}, interactive = false)
+        StudioSlider("Tilt X", adjustment.pitch, -65f, 65f, 0f, "°", .1f, onValueChange = { adjustment = adjustment.copy(pitch = it) })
+        StudioSlider("Tilt Y", adjustment.yaw, -65f, 65f, 0f, "°", .1f, onValueChange = { adjustment = adjustment.copy(yaw = it) })
+        StudioSlider("Plane roll", adjustment.roll, -180f, 180f, 0f, "°", .1f, onValueChange = { adjustment = adjustment.copy(roll = it) })
+        StudioSlider("Plane size", adjustment.sizePercent, 25f, 175f, 100f, "%", 1f, onValueChange = { adjustment = adjustment.copy(sizePercent = it) })
+        StudioSlider("Move plane X", adjustment.shiftXPercent, -75f, 75f, 0f, "%", .1f, onValueChange = { adjustment = adjustment.copy(shiftXPercent = it) })
+        StudioSlider("Move plane Y", adjustment.shiftYPercent, -75f, 75f, 0f, "%", .1f, onValueChange = { adjustment = adjustment.copy(shiftYPercent = it) })
+        StudioSlider("Perspective depth", adjustment.depthPercent, 0f, 100f, 45f, "%", 1f, onValueChange = { adjustment = adjustment.copy(depthPercent = it) })
+        if (projected == null) {
+            Text("Plane goes out of range. Reduce the tilt, shift, or size.", color = palette.danger,
+                style = MaterialTheme.typography.bodySmall)
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            TextButton(onClick = { adjustment = SurfacePlaneAdjustment() }) { Text("Reset tools") }
+            TextButton(enabled = projected != null && projected != base, onClick = { projected?.let(onApply) }) {
+                Text("Apply plane")
+            }
+        }
+    }
+}
+
 @Composable
 private fun SurfaceCornerPad(
     surface: SurfaceProjection,
     selectedCorner: Int,
     onSelect: (Int) -> Unit,
     onChange: (SurfaceProjection) -> Unit,
-    onCommit: () -> Unit
+    onCommit: () -> Unit,
+    interactive: Boolean = true
 ) {
     val palette = LocalVexoPalette.current
     val latestSurface by rememberUpdatedState(surface)
@@ -151,8 +211,9 @@ private fun SurfaceCornerPad(
     Canvas(
         Modifier.fillMaxWidth().height(108.dp).clip(shape).background(palette.panel)
             .border(1.dp, palette.border, shape).padding(10.dp)
-            .semantics { contentDescription = "Projection corner pad. Select a corner below for precise controls." }
-            .pointerInput(Unit) {
+            .semantics { contentDescription = if (interactive) "Projection corner pad. Select a corner below for precise controls." else "3D plane preview" }
+            .pointerInput(interactive) {
+                if (!interactive) return@pointerInput
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = true)
                     val width = size.width.toFloat().coerceAtLeast(1f)

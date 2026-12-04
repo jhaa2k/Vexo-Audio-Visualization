@@ -4,6 +4,11 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.ui.draw.clip
+import androidx.compose.runtime.saveable.rememberSaveable
+import com.vexo.studio.ui.components.StudioIcons
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Delete
@@ -32,28 +37,43 @@ internal fun SavedPresetLibraryPanel(vm:StudioViewModel,allowSave:Boolean=true){
             vm.addPresetFileToLibrary(uri,name)
         }
     }
-    var query by remember{mutableStateOf("")}
+    var query by rememberSaveable{mutableStateOf("")}
     val filtered=entries.filter{it.name.contains(query.trim(),ignoreCase=true)}
     var deleteTarget by remember{mutableStateOf<SavedPresetEntry?>(null)}
     Column(Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(6.dp)){
-        Text("SAVED PRESETS · "+entries.size,style=MaterialTheme.typography.labelMedium,color=palette.accent)
-        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(4.dp)){
-            if(allowSave)TextButton(onClick=vm::savePresetToLibrary,modifier=Modifier.weight(1f)){Text("SAVE TO LIBRARY")}
-            TextButton(onClick={picker.launch(arrayOf("*/*"))},modifier=Modifier.weight(1f)){Text("ADD PRESET FILE")}
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            Text("PERSONAL LIBRARY", style = MaterialTheme.typography.labelMedium, color = palette.accent)
+            Text("${filtered.size} / ${entries.size} presets", style = MaterialTheme.typography.labelSmall, color = palette.textSecondary)
         }
-        if(entries.isEmpty())Text("No saved presets. Add an existing VEX, VIXO or supported VIZ file.",style=MaterialTheme.typography.bodySmall,color=palette.textSecondary)
-        if(entries.isNotEmpty())CompactStudioSearch(query,{query=it.take(80)},"Search my presets",Modifier.fillMaxWidth())
-        if(entries.isNotEmpty()&&filtered.isEmpty())Text("No matching presets",style=MaterialTheme.typography.bodySmall,color=palette.textSecondary)
-        filtered.forEach{entry->
-            key(entry.id){
-                Row(Modifier.fillMaxWidth().background(palette.glassPanel,palette.shape).border(1.dp,palette.border,palette.shape).padding(horizontal=8.dp,vertical=4.dp),verticalAlignment=Alignment.CenterVertically){
-                    Column(Modifier.weight(1f)){
-                        Text(entry.name,style=MaterialTheme.typography.bodyMedium,maxLines=1,overflow=TextOverflow.Ellipsis)
-                        Text("PRESET · "+java.text.DecimalFormat("0.##").format(entry.bytes/1048576.0)+" MB",style=MaterialTheme.typography.labelSmall,color=palette.textSecondary)
-                    }
-                    TextButton(onClick={vm.applySavedPreset(entry.id)}){Text("APPLY")}
-                    IconButton(onClick={deleteTarget=entry},modifier=Modifier.size(40.dp)){
-                        Icon(Icons.Outlined.Delete,"Remove saved preset",tint=palette.danger,modifier=Modifier.size(18.dp))
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            if (allowSave) TextButton(onClick = vm::savePresetToLibrary) { Text("SAVE PRESET") }
+            TextButton(onClick = { picker.launch(arrayOf("*/*")) }) { Text("ADD PRESET FILE") }
+        }
+        if (entries.isEmpty()) {
+            Column(Modifier.fillMaxWidth().clip(palette.shape).background(palette.glassPanel)
+                .border(1.dp, palette.border, palette.shape).padding(12.dp)) {
+                Text("Create your collection", style = MaterialTheme.typography.titleSmall, color = palette.textPrimary)
+                Text("Save the current design or add an existing VEX, VIXO or supported VIZ file.",
+                    style = MaterialTheme.typography.bodySmall, color = palette.textSecondary)
+            }
+        } else {
+            CompactStudioSearch(query, { query = it.take(80) }, "Search my presets", Modifier.fillMaxWidth().padding(vertical = 3.dp))
+        }
+        if (entries.isNotEmpty() && filtered.isEmpty()) Text("No matching presets",
+            style = MaterialTheme.typography.bodySmall, color = palette.textSecondary)
+
+        // This panel shares the parent scroll with file and layer-library actions.
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            val columns = LibraryWorkspaceGrid.savedPresetColumns(maxWidth.value)
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                filtered.chunked(columns).forEach { entriesInRow ->
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        entriesInRow.forEach { entry ->
+                            key(entry.id) {
+                                SavedPresetCard(entry, Modifier.weight(1f), { vm.applySavedPreset(entry.id) }, { deleteTarget = entry })
+                            }
+                        }
+                        repeat(columns - entriesInRow.size) { Spacer(Modifier.weight(1f)) }
                     }
                 }
             }
@@ -64,5 +84,30 @@ internal fun SavedPresetLibraryPanel(vm:StudioViewModel,allowSave:Boolean=true){
             text={Text("Remove "+entry.name+" from the app library? Exported files and saved projects remain unchanged.")},
             confirmButton={TextButton(onClick={vm.deleteSavedPreset(entry.id);deleteTarget=null}){Text("REMOVE",color=palette.danger)}},
             dismissButton={TextButton(onClick={deleteTarget=null}){Text("CANCEL")}})
+    }
+}
+
+
+@Composable
+private fun SavedPresetCard(entry: SavedPresetEntry, modifier: Modifier, apply: () -> Unit, remove: () -> Unit) {
+    val palette = LocalVexoPalette.current
+    val size = remember(entry.bytes) { java.text.DecimalFormat("0.##").format(entry.bytes / 1048576.0) }
+    Column(
+        modifier.clip(palette.shape).background(palette.glassPanel)
+            .border(1.dp, palette.border, palette.shape).padding(start = 8.dp, end = 4.dp, top = 7.dp),
+        verticalArrangement = Arrangement.spacedBy(3.dp)
+    ) {
+        Icon(StudioIcons.Grid, contentDescription = null, tint = palette.accent, modifier = Modifier.size(18.dp))
+        Text(entry.name, style = MaterialTheme.typography.labelMedium, color = palette.textPrimary,
+            maxLines = 2, minLines = 2, overflow = TextOverflow.Ellipsis)
+        Text(".VEX  ·  $size MB", style = MaterialTheme.typography.labelSmall, color = palette.textSecondary, maxLines = 1)
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            TextButton(onClick = apply, modifier = Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 2.dp)) {
+                Text("APPLY", maxLines = 1)
+            }
+            IconButton(onClick = remove, modifier = Modifier.size(48.dp)) {
+                Icon(Icons.Outlined.Delete, "Remove saved preset", tint = palette.danger, modifier = Modifier.size(18.dp))
+            }
+        }
     }
 }

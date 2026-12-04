@@ -53,39 +53,60 @@ internal fun CompactStudioSlider(
             contentDescription = label
             progressBarRangeInfo = ProgressBarRangeInfo(safe, min..max)
             if (enabled) setProgress {
-                change(quantize(it))
-                commit()
-                true
+                val next = quantize(it)
+                if (next == safe) false else {
+                    change(next)
+                    commit()
+                    true
+                }
             }
         }.pointerInput(enabled, min, max, step, defaultValue, scale) {
             if (!enabled) return@pointerInput
             detectTapGestures(
-                onDoubleTap = defaultValue?.let { reset -> { _: Offset -> change(reset); commit() } },
+                onDoubleTap = defaultValue?.let { reset -> { _: Offset ->
+                    val next = SliderValuePolicy.safe(reset, min, max, min)
+                    if (next != currentValue) {
+                        change(next)
+                        commit()
+                    }
+                } },
                 onTap = { point ->
-                    change(valueAt(point.x, size.width.toFloat(), (9f * scale).dp.toPx()))
-                    commit()
+                    val next = valueAt(point.x, size.width.toFloat(), (9f * scale).dp.toPx())
+                    if (next != currentValue) {
+                        change(next)
+                        commit()
+                    }
                 }
             )
         }.pointerInput(enabled, min, max, step, defaultValue, scale) {
             if (!enabled) return@pointerInput
             var dragStartValue = 0f
+            var dragLastValue = 0f
+            var dragChanged = false
             var dragDistance = 0f
             detectHorizontalDragGestures(
                 onDragStart = {
                     dragStartValue = currentValue
+                    dragLastValue = dragStartValue
+                    dragChanged = false
                     dragDistance = 0f
                 },
-                onDragEnd = { commit() },
-                onDragCancel = { cancel() }
+                onDragEnd = { if (dragChanged) commit() },
+                onDragCancel = { if (dragChanged) cancel() }
             ) { event, delta ->
                 event.consume()
                 val inset = (9f * scale).dp.toPx()
-                if (step > 0f) {
+                val next = if (step > 0f) {
                     dragDistance += delta
                     val trackWidth = (size.width - 2f * inset).coerceAtLeast(1f)
-                    change(quantize(dragStartValue + range * dragDistance / trackWidth))
+                    SliderValuePolicy.relativeDrag(dragStartValue, range * dragDistance / trackWidth, step, min, max)
                 } else {
-                    change(valueAt(event.position.x, size.width.toFloat(), inset))
+                    valueAt(event.position.x, size.width.toFloat(), inset)
+                }
+                if (next != dragLastValue) {
+                    dragLastValue = next
+                    dragChanged = true
+                    change(next)
                 }
             }
         }

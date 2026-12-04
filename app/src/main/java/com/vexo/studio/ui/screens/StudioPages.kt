@@ -1,17 +1,20 @@
 package com.vexo.studio.ui.screens
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -44,14 +47,19 @@ import com.vexo.studio.ui.theme.StudioText as Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.key
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -70,6 +78,7 @@ import com.vexo.studio.ui.StudioUiState
 import com.vexo.studio.ui.StudioViewModel
 import com.vexo.studio.ui.components.StudioChipSelector
 import com.vexo.studio.ui.components.StudioColorPickerRow
+import com.vexo.studio.ui.components.StudioIcons
 import com.vexo.studio.ui.components.StudioSlider
 import com.vexo.studio.ui.components.StudioToggleRow
 import com.vexo.studio.ui.theme.LocalVexoPalette
@@ -587,71 +596,154 @@ fun SettingsScreen(
     settings: AppSettings
 ) {
     val palette = LocalVexoPalette.current
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(12.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
-    ) {
-        val sections = remember { mutableStateMapOf<String, Boolean>() }
-        Text("Settings", style = MaterialTheme.typography.titleMedium)
-        UserProfilePanel(vm,settings)
-        ExpandableSectionHeader("Custom wallpaper",sections["wallpaper"]==true,{toggleAccordion(sections,"wallpaper")}){WallpaperSettings(vm,settings)}
-        ExpandableSectionHeader("Appearance", sections["appearance"] == true, { toggleAccordion(sections,"appearance") }) {
+    var sectionName by rememberSaveable { mutableStateOf<String?>(null) }
+    val section = StudioSettingsSection.entries.firstOrNull { it.name == sectionName }
+    BackHandler(section != null) { sectionName = null }
 
-        StudioChipSelector("Theme Preset", ThemePreset.entries, settings.themePreset, { it.label }) { theme ->
-            vm.updateSettings { it.copy(themePreset = theme) }
+    key(section) {
+        Column(
+            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            if (section == null) {
+                Text("Settings", style = MaterialTheme.typography.titleMedium, color = palette.textPrimary)
+                UserProfilePanel(vm, settings)
+                SettingsDashboard(settings) { sectionName = it.name }
+                DeveloperPanel()
+            } else {
+                TextButton(onClick = { sectionName = null }) { Text("ALL SETTINGS") }
+                Text(section.title, style = MaterialTheme.typography.headlineSmall, color = palette.textPrimary)
+                Text(section.detail(settings), style = MaterialTheme.typography.bodySmall, color = palette.textSecondary)
+                Column(
+                    Modifier.fillMaxWidth().clip(palette.shape).background(palette.glassPanel)
+                        .border(1.dp, palette.border, palette.shape).padding(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    when (section) {
+                        StudioSettingsSection.WALLPAPER -> WallpaperSettings(vm, settings)
+                        StudioSettingsSection.APPEARANCE -> AppearanceSettings(vm, settings)
+                        StudioSettingsSection.EDITOR -> EditorPerformanceSettings(vm, settings)
+                        StudioSettingsSection.AUDIO -> AudioAnalysisSettings(vm, settings)
+                        StudioSettingsSection.DIAGNOSTICS -> LocalCrashPanel()
+                        StudioSettingsSection.ABOUT -> AboutVexoPanel()
+                    }
+                }
+            }
         }
-        StudioToggleRow("Apply accent to every theme",settings.customAccentAllThemes){v->vm.updateSettings{it.copy(customAccentAllThemes=v)}}
-        StudioColorPickerRow("Custom Accent", settings.customAccentArgb) { col ->
-            vm.updateSettings { it.copy(customAccentArgb = col) }
-        }
-        StudioToggleRow("Separate corner controls",settings.separateCornerRadii){v->vm.updateSettings{it.copy(separateCornerRadii=v)}}
-        if(!settings.separateCornerRadii)StudioSlider("Global corner radius", settings.cornerRadiusDp, 0f, 28f, 12f, "dp", 1f, onValueChange = { value -> vm.updateSettings { it.copy(cornerRadiusDp = value) } })
-        else{
-            StudioSlider("Cards & lists",settings.cardRadiusDp,0f,40f,12f,"dp",1f,onValueChange={v->vm.updateSettings{it.copy(cardRadiusDp=v)}})
-            StudioSlider("Buttons & chips",settings.buttonRadiusDp,0f,40f,12f,"dp",1f,onValueChange={v->vm.updateSettings{it.copy(buttonRadiusDp=v)}})
-            StudioSlider("Dialogs",settings.dialogRadiusDp,0f,40f,20f,"dp",1f,onValueChange={v->vm.updateSettings{it.copy(dialogRadiusDp=v)}})
-            StudioSlider("Navigation",settings.navigationRadiusDp,0f,40f,32f,"dp",1f,onValueChange={v->vm.updateSettings{it.copy(navigationRadiusDp=v)}})
-            StudioSlider("Music player",settings.playerRadiusDp,0f,40f,16f,"dp",1f,onValueChange={v->vm.updateSettings{it.copy(playerRadiusDp=v)}})
-        }
-        StudioSlider("Slider control size", settings.controlScale, 0.85f, 1.25f, 1f, "x", 0.05f, onValueChange = { value -> vm.updateSettings { it.copy(controlScale = value) } })
-        StudioSlider("Interface text size", settings.uiTextScale, 0.9f, 1.25f, 1f, "x", 0.05f, onValueChange = { value -> vm.updateSettings { it.copy(uiTextScale = value) } })
-        StudioToggleRow("Uppercase interface text", settings.uppercaseInterfaceText) { enabled ->
-            vm.updateSettings { it.copy(uppercaseInterfaceText = enabled) }
-        }
+    }
+}
 
-        }
-        ExpandableSectionHeader("Editor & performance", sections["editor"] == true, { toggleAccordion(sections,"editor") }) {
-        StudioToggleRow("Portrait overlay workspace", settings.portraitOverlay) { value -> vm.updateSettings { it.copy(portraitOverlay = value) } }
-        StudioSlider("Preview area", settings.previewShare * 100f, 30f, 65f, AppSettings.DEFAULT_PREVIEW_SHARE * 100f, "%", 1f, onValueChange = { value -> vm.updateSettings { it.copy(previewShare = value / 100f) } })
-        StudioChipSelector("Preview FPS limit", listOf(15, 24, 30, 60), settings.previewFps, { "$it FPS" }) { fps -> vm.updateSettings { it.copy(previewFps = fps) } }
-        StudioChipSelector("Preview render quality",listOf(.5f,.75f,1f),settings.previewScale,{"${(it*100).toInt()}%"}){v->vm.updateSettings{it.copy(previewScale=v)}}
-        StudioToggleRow("Adaptive preview quality",settings.adaptivePreview){v->vm.updateSettings{it.copy(adaptivePreview=v)}}
-        StudioToggleRow("Live preview diagnostics",settings.showPreviewDiagnostics){v->vm.updateSettings{it.copy(showPreviewDiagnostics=v)}}
-        Text("Reports measured render callbacks, CPU submission time and estimated texture/FBO allocation. Not total GPU memory or GPU execution time.",style=MaterialTheme.typography.labelSmall)
-        Text("Lower preview resolution reduces GPU load. MP4 export resolution stays unchanged.",style=MaterialTheme.typography.labelSmall)
-        TextButton(onClick = { vm.updateSettings { current -> current.copy(themePreset = ThemePreset.LIME_STUDIO, customAccentArgb = 0xFFC5F84A.toInt(), glassEnabled = false, glassOpacity = 1f, backdropBlurDp = 36f, cornerRadiusDp = 12f, separateCornerRadii=false, cardRadiusDp=12f, buttonRadiusDp=12f, dialogRadiusDp=20f, navigationRadiusDp=32f, playerRadiusDp=16f, controlScale = 1f, uiTextScale = 1f, uppercaseInterfaceText = false, previewFps = 30, previewScale=1f, adaptivePreview=false, showPreviewDiagnostics=false, previewShare = AppSettings.DEFAULT_PREVIEW_SHARE, portraitOverlay = false) } }) { Text("RESET INTERFACE SETTINGS") }
+private enum class StudioSettingsSection(val title: String, val icon: ImageVector, val featured: Boolean) {
+    APPEARANCE("Appearance", StudioIcons.Settings, true),
+    WALLPAPER("Custom wallpaper", StudioIcons.Image, false),
+    EDITOR("Editor & performance", StudioIcons.Sliders, true),
+    AUDIO("Audio analysis", StudioIcons.Music, false),
+    DIAGNOSTICS("Local crash diagnostics", StudioIcons.Folder, false),
+    ABOUT("About Vexo", StudioIcons.Grid, false);
 
+    fun detail(settings: AppSettings): String = when (this) {
+        APPEARANCE -> "${settings.themePreset.label} · Theme, corners and controls"
+        WALLPAPER -> if (settings.wallpaperUri.isBlank()) "Choose a workspace backdrop" else "Wallpaper enabled"
+        EDITOR -> "${settings.previewFps} FPS · Preview area and render quality"
+        AUDIO -> "FFT ${settings.defaultFftSize} · Default response"
+        DIAGNOSTICS -> "Error reports stored on this device"
+        ABOUT -> "Version " + com.vexo.studio.BuildConfig.VERSION_NAME + " · File formats and app info"
+    }
+}
+
+@Composable
+private fun SettingsDashboard(settings: AppSettings, onOpen: (StudioSettingsSection) -> Unit) {
+    val palette = LocalVexoPalette.current
+    val fontScale = LocalDensity.current.fontScale
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val columns = LibraryWorkspaceGrid.settingsColumns(maxWidth.value, fontScale)
+        val tiles = StudioSettingsSection.entries
+        // On compact dashboards the short cards share rows; on wide layouts
+        // each featured card sits alongside the directly related shorter card.
+        val order = if (columns == 2) listOf(tiles[0], tiles[2], tiles[1], tiles[3], tiles[4], tiles[5]) else tiles.toList()
+        val rows = remember(columns) { LibraryWorkspaceGrid.settingsRows(order, columns) { it.featured } }
+        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            for (row in rows) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    for (tile in row) {
+                        val width = LibraryWorkspaceGrid.settingsSpan(columns, tile.featured)
+                        Column(
+                            Modifier.weight(width.toFloat()).heightIn(min = if (tile.featured) 106.dp else 98.dp)
+                                .clip(palette.shape)
+                                .background(if (tile.featured) Brush.linearGradient(listOf(palette.accent.copy(alpha = .14f), palette.panelElevated))
+                                    else Brush.linearGradient(listOf(palette.glassPanel, palette.glassPanel)))
+                                .border(1.dp, if (tile.featured) palette.accent.copy(alpha = .35f) else palette.border, palette.shape)
+                                .clickable(role = Role.Button, onClickLabel = "Open settings category") { onOpen(tile) }
+                                .padding(10.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Icon(tile.icon, contentDescription = null, tint = palette.accent, modifier = Modifier.size(20.dp))
+                            Text(tile.title, style = MaterialTheme.typography.titleSmall, color = palette.textPrimary)
+                            Text(tile.detail(settings), style = MaterialTheme.typography.labelSmall, color = palette.textSecondary)
+                        }
+                    }
+                    val unused = columns - row.sumOf { LibraryWorkspaceGrid.settingsSpan(columns, it.featured) }
+                    if (unused > 0) Spacer(Modifier.weight(unused.toFloat()))
+                }
+            }
         }
-        ExpandableSectionHeader("Audio analysis", sections["audio"] == true, { toggleAccordion(sections,"audio") }) {
-        StudioChipSelector("Default FFT Size", listOf(256, 512, 1024, 2048, 4096), settings.defaultFftSize, { "$it" }) { sz ->
-            vm.updateSettings { it.copy(defaultFftSize = sz) }
-        }
-        StudioChipSelector("Default Hop Size", listOf(128, 256, 512, 1024), settings.defaultHopSize, { "$it" }) { hop ->
-            vm.updateSettings { it.copy(defaultHopSize = hop) }
-        }
-        StudioChipSelector("Pause Behavior", PauseBehavior.entries, settings.pauseBehavior, { it.label }) { pb ->
-            vm.updateSettings { it.copy(pauseBehavior = pb) }
-        }
-        StudioToggleRow("Show Property Help Icons", settings.showPropertyHelpHints) { show ->
-            vm.updateSettings { it.copy(showPropertyHelpHints = show) }
-        }
-        }
-        ExpandableSectionHeader("Local crash diagnostics",sections["crash"]==true,{toggleAccordion(sections,"crash")}){LocalCrashPanel()}
-        ExpandableSectionHeader("About Vexo",sections["about"]==true,{toggleAccordion(sections,"about")}){AboutVexoPanel()}
-        DeveloperPanel()
+    }
+}
+
+@UnstableApi
+@Composable
+private fun AppearanceSettings(vm: StudioViewModel, settings: AppSettings) {
+    StudioChipSelector("Theme Preset", ThemePreset.entries, settings.themePreset, { it.label }) { theme ->
+        vm.updateSettings { it.copy(themePreset = theme) }
+    }
+    StudioToggleRow("Apply accent to every theme",settings.customAccentAllThemes){v->vm.updateSettings{it.copy(customAccentAllThemes=v)}}
+    StudioColorPickerRow("Custom Accent", settings.customAccentArgb) { col ->
+        vm.updateSettings { it.copy(customAccentArgb = col) }
+    }
+    StudioToggleRow("Separate corner controls",settings.separateCornerRadii){v->vm.updateSettings{it.copy(separateCornerRadii=v)}}
+    if(!settings.separateCornerRadii)StudioSlider("Global corner radius", settings.cornerRadiusDp, 0f, 28f, 12f, "dp", 1f, onValueChange = { value -> vm.updateSettings { it.copy(cornerRadiusDp = value) } })
+    else{
+        StudioSlider("Cards & lists",settings.cardRadiusDp,0f,40f,12f,"dp",1f,onValueChange={v->vm.updateSettings{it.copy(cardRadiusDp=v)}})
+        StudioSlider("Buttons & chips",settings.buttonRadiusDp,0f,40f,12f,"dp",1f,onValueChange={v->vm.updateSettings{it.copy(buttonRadiusDp=v)}})
+        StudioSlider("Dialogs",settings.dialogRadiusDp,0f,40f,20f,"dp",1f,onValueChange={v->vm.updateSettings{it.copy(dialogRadiusDp=v)}})
+        StudioSlider("Navigation",settings.navigationRadiusDp,0f,40f,32f,"dp",1f,onValueChange={v->vm.updateSettings{it.copy(navigationRadiusDp=v)}})
+        StudioSlider("Music player",settings.playerRadiusDp,0f,40f,16f,"dp",1f,onValueChange={v->vm.updateSettings{it.copy(playerRadiusDp=v)}})
+    }
+    StudioSlider("Slider control size", settings.controlScale, 0.85f, 1.25f, 1f, "x", 0.05f, onValueChange = { value -> vm.updateSettings { it.copy(controlScale = value) } })
+    StudioSlider("Interface text size", settings.uiTextScale, 0.9f, 1.25f, 1f, "x", 0.05f, onValueChange = { value -> vm.updateSettings { it.copy(uiTextScale = value) } })
+    StudioToggleRow("Uppercase interface text", settings.uppercaseInterfaceText) { enabled ->
+        vm.updateSettings { it.copy(uppercaseInterfaceText = enabled) }
+    }
+}
+
+@UnstableApi
+@Composable
+private fun EditorPerformanceSettings(vm: StudioViewModel, settings: AppSettings) {
+    StudioToggleRow("Portrait overlay workspace", settings.portraitOverlay) { value -> vm.updateSettings { it.copy(portraitOverlay = value) } }
+    StudioSlider("Preview area", settings.previewShare * 100f, 30f, 65f, AppSettings.DEFAULT_PREVIEW_SHARE * 100f, "%", 1f, onValueChange = { value -> vm.updateSettings { it.copy(previewShare = value / 100f) } })
+    StudioChipSelector("Preview FPS limit", listOf(15, 24, 30, 60), settings.previewFps, { "$it FPS" }) { fps -> vm.updateSettings { it.copy(previewFps = fps) } }
+    StudioChipSelector("Preview render quality",listOf(.5f,.75f,1f),settings.previewScale,{"${(it*100).toInt()}%"}){v->vm.updateSettings{it.copy(previewScale=v)}}
+    StudioToggleRow("Adaptive preview quality",settings.adaptivePreview){v->vm.updateSettings{it.copy(adaptivePreview=v)}}
+    StudioToggleRow("Live preview diagnostics",settings.showPreviewDiagnostics){v->vm.updateSettings{it.copy(showPreviewDiagnostics=v)}}
+    Text("Reports measured render callbacks, CPU submission time and estimated texture/FBO allocation. Not total GPU memory or GPU execution time.",style=MaterialTheme.typography.labelSmall)
+    Text("Lower preview resolution reduces GPU load. MP4 export resolution stays unchanged.",style=MaterialTheme.typography.labelSmall)
+    TextButton(onClick = { vm.updateSettings { current -> current.copy(themePreset = ThemePreset.LIME_STUDIO, customAccentArgb = 0xFFC5F84A.toInt(), glassEnabled = false, glassOpacity = 1f, backdropBlurDp = 36f, cornerRadiusDp = 12f, separateCornerRadii=false, cardRadiusDp=12f, buttonRadiusDp=12f, dialogRadiusDp=20f, navigationRadiusDp=32f, playerRadiusDp=16f, controlScale = 1f, uiTextScale = 1f, uppercaseInterfaceText = false, previewFps = 30, previewScale=1f, adaptivePreview=false, showPreviewDiagnostics=false, previewShare = AppSettings.DEFAULT_PREVIEW_SHARE, portraitOverlay = false) } }) { Text("RESET INTERFACE SETTINGS") }
+}
+
+@UnstableApi
+@Composable
+private fun AudioAnalysisSettings(vm: StudioViewModel, settings: AppSettings) {
+    StudioChipSelector("Default FFT Size", listOf(256, 512, 1024, 2048, 4096), settings.defaultFftSize, { "$it" }) { sz ->
+        vm.updateSettings { it.copy(defaultFftSize = sz) }
+    }
+    StudioChipSelector("Default Hop Size", listOf(128, 256, 512, 1024), settings.defaultHopSize, { "$it" }) { hop ->
+        vm.updateSettings { it.copy(defaultHopSize = hop) }
+    }
+    StudioChipSelector("Pause Behavior", PauseBehavior.entries, settings.pauseBehavior, { it.label }) { pb ->
+        vm.updateSettings { it.copy(pauseBehavior = pb) }
+    }
+    StudioToggleRow("Show Property Help Icons", settings.showPropertyHelpHints) { show ->
+        vm.updateSettings { it.copy(showPropertyHelpHints = show) }
     }
 }
 

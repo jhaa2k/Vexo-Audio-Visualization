@@ -1,5 +1,6 @@
 package com.vexo.studio.engine.audio
 
+import kotlin.math.abs
 import kotlin.math.floor
 import kotlin.math.sqrt
 
@@ -37,6 +38,45 @@ internal object ContinuousSpectrum {
         }
         val span=(end-start).toDouble()
         return if(rms)sqrt(energy/span).toFloat() else peak*.65f+(area/span).toFloat()*.35f
+    }
+
+    /**
+     * Apply provider geometry to signed PCM without losing impulses when the usable
+     * width shrinks. The source is a separate scratch array with one sample per slot.
+     */
+    fun remapWaveform(source: FloatArray, output: FloatArray, gap: Int, repeats: Int, mirror: Boolean) {
+        val size = output.size
+        if (size == 0) return
+        val edge = gap.coerceIn(0, size / 3)
+        val repeat = repeats.coerceIn(1, 6)
+        if (edge == 0 && repeat == 1 && !mirror && source.size == size) {
+            source.copyInto(output)
+            return
+        }
+
+        val active = size - edge * 2
+        val folded = if (mirror) (active + 1) / 2 else active
+        val unique = (folded / repeat).coerceAtLeast(1)
+        output.fill(0f)
+
+        // Peak buckets preserve short transients and their sign, and avoid a
+        // separate intermediate resampling allocation on the renderer path.
+        var lastIndex = -1
+        var signedPeak = 0f
+        for (slot in 0 until active) {
+            val index = sourceIndex(slot, active, unique, repeat, mirror)
+            if (index != lastIndex) {
+                val start = index * source.size / unique
+                val end = minOf(source.size, maxOf(start + 1, (index + 1) * source.size / unique))
+                signedPeak = 0f
+                for (sample in start until end) {
+                    val value = source[sample]
+                    if (value.isFinite() && abs(value) > abs(signedPeak)) signedPeak = value
+                }
+                lastIndex = index
+            }
+            output[edge + slot] = signedPeak
+        }
     }
 
     /** Map every output slot even when the count is not divisible by repeat/mirror. */

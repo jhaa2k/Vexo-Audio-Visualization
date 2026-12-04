@@ -44,7 +44,13 @@ object StudioSceneCatalog {
                 6->p.copy(sampleOutCount=192,attackMs=10f,releaseMs=120f)
                 else->p.copy(sampleOutCount=192,lowerHz=40f,higherHz=if(p.index==1)6000f else 16000f,preSmooth=.08f)
             }
-            tuned.copy(continuousSpectrum=true,fftSize=maxOf(tuned.fftSize,if(p.index==1)4096 else 2048),
+            val shaped = if (p.index != 2) tuned else when (r.name) {
+                "Thunder Gate" -> tuned.copy(startAndEndGap=8, mirrorSamples=true)
+                "Signal Tunnel" -> tuned.copy(startAndEndGap=6, repeatSamples=2)
+                "Broken Halo" -> tuned.copy(startAndEndGap=9, repeatSamples=2, mirrorSamples=true)
+                else -> tuned
+            }
+            shaped.copy(continuousSpectrum=true,fftSize=maxOf(shaped.fftSize,if(p.index==1)4096 else 2048),
                 onsetMode=AudioOnsetMode.SPECTRAL_FLUX,onsetBassBias=if(p.index==1).85f else .25f,
                 bassBoost=if(p.index==1)1.35f else 1f,trebleBoost=if(p.index==2)1.2f else 1f,
                 bandAttackMs=if(layout in listOf(1,3,6))20f else 6f,bandReleaseMs=if(layout in listOf(1,3,6))150f else 65f)
@@ -56,7 +62,7 @@ object StudioSceneCatalog {
             preserveWavePeaks=r.waveform,limitWaveOvershoot=r.curve>1,
             reactiveHeight=if(layout in listOf(0,2,4,5)).22f else .08f)
         val detail=base.copy(audioProviderIndex=2,colorFromArgb=to,colorToArgb=from,showPeaks=false,segment2=BarsSegmentType.NONE)
-        val bus=if(alternate)when(layout){
+        val blendLayouts=if(alternate)when(layout){
             0->listOf(bars("Wide centerpiece",base,.5f,.46f,.88f,.7f),bars("Lower waveform",detail.copy(creativePath=CreativeSpectrumPath.LEGACY,creativeStyle=CreativeSpectrumStyle.LINE,signedWaveform=true,curveSubdivisions=3,heightScale=.35f),.5f,.82f,.72f,.4f))
             1->listOf(bars("Upper orbit",base,.5f,.4f,.75f),bars("Outer tick dial",detail.copy(creativePath=CreativeSpectrumPath.ARC,creativeStyle=CreativeSpectrumStyle.TICKS,pathGap=.18f,circleRadius=.36f,heightScale=.3f),.5f,.4f,.9f))
             2->listOf(bars("Bass column",base,.32f,.5f,.56f,.9f),bars("Treble column",detail.copy(creativePath=CreativeSpectrumPath.LEGACY,shapePath=BarsShapePath.VERTICAL_LINE,creativeStyle=CreativeSpectrumStyle.STEPS,heightScale=.5f),.83f,.5f,.25f,.72f))
@@ -74,6 +80,39 @@ object StudioSceneCatalog {
             5->listOf(bars("Diagonal signal",base,.5f,.5f,.85f,angle=25f),bars("Cross echo",detail,.5f,.5f,.6f,angle=-25f))
             6->listOf(bars("Inner signal",base,.5f,.5f,.55f),bars("Outer outline",detail.copy(creativePath=CreativeSpectrumPath.HEXAGON,creativeStyle=CreativeSpectrumStyle.LINE,circleRadius=.34f,heightScale=.35f),sx=1.1f))
             else->listOf(bars("Large waveform",base,.5f,.52f,.9f),bars("Small counter signal",detail.copy(creativePath=CreativeSpectrumPath.ARC,creativeStyle=CreativeSpectrumStyle.DOTS,heightScale=.4f),.5f,.24f,.6f))
+        }
+        // The catalog keeps its stable order/name. These three original arrangements
+        // pair frequency-driven geometry with a separately routed, signed PCM trace.
+        val trace = detail.copy(
+            signedWaveform=true,preserveWavePeaks=true,curveSubdivisions=4,
+            limitWaveOvershoot=true,mirror=false,reactiveHeight=0f,
+            heightScale=.30f,maxHeightScale=.38f,showPeaks=false
+        )
+        val bus = when (r.name) {
+            "Thunder Gate" -> listOf(
+                bars("Bass gate frame",base,.5f,.43f,.72f),
+                bars("Mirrored voltage trace",trace.copy(
+                    creativePath=CreativeSpectrumPath.LEGACY,
+                    creativeStyle=CreativeSpectrumStyle.LINE,barCount=108
+                ),.5f,.75f,.82f,.42f)
+            )
+            "Signal Tunnel" -> listOf(
+                bars("Spiral pulse tunnel",base,.5f,.47f,.80f),
+                bars("Repeated inner ribbon",trace.copy(
+                    creativePath=CreativeSpectrumPath.CIRCLE,
+                    creativeStyle=CreativeSpectrumStyle.RIBBON,barCount=100,
+                    circleRadius=.20f,waveRibbonWidth=1.5f
+                ),.5f,.47f,.66f)
+            )
+            "Broken Halo" -> listOf(
+                bars("Broken tick halo",base.copy(pathGap=.11f),.5f,.46f,.86f),
+                bars("Split oscilloscope halo",trace.copy(
+                    creativePath=CreativeSpectrumPath.ARC,
+                    creativeStyle=CreativeSpectrumStyle.DOUBLE_LINE,barCount=120,
+                    circleRadius=.25f,pathGap=.18f,waveLineGap=3f
+                ),.5f,.46f,.77f)
+            )
+            else -> blendLayouts
         }
         val final=mutableListOf<LayerNode>()
         if(alternate||layout in listOf(2,4,5,7)){

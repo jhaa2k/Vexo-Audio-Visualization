@@ -75,6 +75,7 @@ class AudioProviderEngine(initialConfig: AudioProviderConfig) {
     private var peakHoldTimersMs = FloatArray(mappedBars.size)
     private var outputBars = FloatArray(mappedBars.size)
     private var outputWaveform = FloatArray(mappedBars.size)
+    private var waveformGeometryScratch = FloatArray(mappedBars.size)
 
     private var beatEnvelope = 0f
     private var beatBaseline = 0f
@@ -120,6 +121,7 @@ class AudioProviderEngine(initialConfig: AudioProviderConfig) {
             peakHoldTimersMs = FloatArray(outCount)
             outputBars = FloatArray(outCount)
             outputWaveform = FloatArray(outCount)
+            waveformGeometryScratch = FloatArray(outCount)
         }
         if(cleanConfig.transientBeat!=config.transientBeat||cleanConfig.adaptiveBeat!=config.adaptiveBeat||cleanConfig.fftSize!=config.fftSize||cleanConfig.window!=config.window||cleanConfig.onsetMode!=config.onsetMode){transientDetector.reset();spectralOnset.reset();analysisElapsedMs=0f}
         config = cleanConfig
@@ -222,14 +224,28 @@ class AudioProviderEngine(initialConfig: AudioProviderConfig) {
 
         // Resample waveform for waveform layer/mode
         val nOut = outputBars.size
-        SpectrumDynamics.resampleWaveform(rawSampleWindow,outputWaveform)
+        if (config.continuousSpectrum) {
+            // Signed Wave layers consume waveform, not bars. Both visual streams must
+            // follow the same provider geometry when the modern mapping is enabled.
+            SpectrumDynamics.resampleWaveform(rawSampleWindow, waveformGeometryScratch)
+            ContinuousSpectrum.remapWaveform(
+                waveformGeometryScratch, outputWaveform,
+                config.startAndEndGap, config.repeatSamples, config.mirrorSamples
+            )
+        } else {
+            SpectrumDynamics.resampleWaveform(rawSampleWindow, outputWaveform)
+        }
 
         fft.computeLinearMagnitudes(rawSampleWindow, linearSpectrum)
         if (config.sampleProvider == SampleProviderType.WAVEFORM) {
             for (i in 0 until nOut) {
                 mappedBars[i] = abs(outputWaveform[i]) * config.outputMultiplier.coerceIn(0f,100f)
             }
-            expandWaveform()
+            if (config.continuousSpectrum) {
+                mappedBars.copyInto(filteredBars)
+            } else {
+                expandWaveform()
+            }
         } else {
             mapFrequencyBins(sampleRate.coerceAtLeast(8000))
         }

@@ -8,9 +8,9 @@ object SliderValuePolicy {
         (value.takeIf{it.isFinite()}?:default.takeIf{it.isFinite()}?:min).coerceIn(min,max)
     fun parse(text:String):Float?=text.trim().replace(',','.').toFloatOrNull()?.takeIf{it.isFinite()}
     fun inputStep(step: Float): Float = when {
+        !step.isFinite() || step <= 0f -> .1f
         step >= 1f && step % 1f == 0f -> 1f
-        step > 0f -> minOf(.1f, step)
-        else -> .1f
+        else -> minOf(.1f, step)
     }
 
     fun format(value: Float, step: Float): String {
@@ -23,6 +23,17 @@ object SliderValuePolicy {
         val decimal = value.toString().toBigDecimal()
         val delta = step.toString().toBigDecimal() * direction.toBigDecimal()
         return (decimal + delta).toFloat().coerceIn(min, max)
+    }
+
+    /** The typed value is authoritative, provided it is finite and in range. */
+    fun exactInput(text: String, min: Float, max: Float): Float? =
+        parse(text)?.takeIf { it in min..max }
+
+    /** Quantize the gesture's offset, not its starting value (which may have been typed). */
+    fun relativeDrag(start: Float, offset: Float, step: Float, min: Float, max: Float): Float {
+        if (!offset.isFinite() || !step.isFinite() || step <= 0f) return start.coerceIn(min, max)
+        val units = round(offset.toDouble() / step.toDouble())
+        return (start.toDouble() + units * step).toFloat().coerceIn(min, max)
     }
 
     fun quantize(raw:Float,min:Float,max:Float,step:Float,default:Float):Float{
