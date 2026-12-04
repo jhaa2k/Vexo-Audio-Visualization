@@ -55,6 +55,8 @@ internal fun LayerSelectionScreen(
     onGroup: () -> Unit,
     onMove: () -> Unit,
     onPrecompose: () -> Unit,
+    onProjectSurface: () -> Unit,
+    onApplySurface: () -> Unit,
     onAction: (BatchLayerAction) -> Unit,
     onClose: () -> Unit
 ) {
@@ -116,6 +118,8 @@ internal fun LayerSelectionScreen(
                             DropdownMenuItem(text = { Text("Move to composition") }, enabled = canMove,
                                 onClick = { actionsOpen = false; onMove() })
                             DropdownMenuItem(text = { Text("Precompose") }, onClick = { actionsOpen = false; onPrecompose() })
+                            DropdownMenuItem(text = { Text("Create Surface Projection") }, onClick = { actionsOpen = false; onProjectSurface() })
+                            DropdownMenuItem(text = { Text("Apply Perspective to Layers") }, onClick = { actionsOpen = false; onApplySurface() })
                             BatchLayerAction.entries.forEach { action ->
                                 DropdownMenuItem(
                                     text = {

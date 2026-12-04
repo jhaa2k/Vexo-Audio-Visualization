@@ -377,7 +377,8 @@ data class LayerCommon(
     val measureOpacity: MeasureConfig = MeasureConfig(),
     val groupName: String = "",
     val timing: LayerTiming = LayerTiming(),
-    val extraFields: Map<String, String> = emptyMap()
+    val extraFields: Map<String, String> = emptyMap(),
+    val surfaceProjection: SurfaceProjection? = null
 )
 
 @Serializable

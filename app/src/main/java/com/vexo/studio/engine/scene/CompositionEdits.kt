@@ -26,7 +26,20 @@ object CompositionEdits {
         SceneGraph.introducedRouteProblem(p,next)?.let{return fail(p,source,it)}
         return Result(next,target,layers.first().common.id)
     }
-    fun precompose(p:VexoProject,source:Int,ids:Set<String>,name:String):Result{
+    fun projectSurface(p: VexoProject, source: Int, ids: Set<String>): Result =
+        precompose(p, source, ids, "Surface Projection", SurfaceProjection())
+
+    fun applySurface(p: VexoProject, source: Int, ids: Set<String>, surface: SurfaceProjection?): VexoProject {
+        if (surface != null && !SurfaceProjectionMath.isValid(surface)) return p
+        return p.copy(compositions = p.compositions.map { comp ->
+            if (comp.index != source) comp else comp.copy(layers = comp.layers.map { layer ->
+                if (layer.common.id !in ids || layer.common.locked) layer
+                else layer.copy(common = layer.common.copy(surfaceProjection = surface))
+            })
+        })
+    }
+
+    fun precompose(p:VexoProject,source:Int,ids:Set<String>,name:String,surface:SurfaceProjection?=null):Result{
         val src=p.compositions.firstOrNull{it.index==source}?:return fail(p,source,"Source not found")
         if(p.compositions.size>=64||p.compositions.sumOf{it.layers.size}>=2048)return fail(p,source,"Project layer or composition limit reached")
         val indices=src.layers.indices.filter{src.layers[it].common.id in ids}
@@ -41,7 +54,7 @@ object CompositionEdits {
         val index=(1..64).firstOrNull{it !in used}?:return fail(p,source,"No available composition index")
         val title=name.trim().take(80).ifBlank{"Precomposition $index"}
         val nested=CompositionNode(index=index,name=title,layers=selected)
-        val link=LayerNode(LayerType.IMAGE,LayerCommon(name=title),LayerConfig.Image(sourceType=ImageSourceType.COMPOSITION,sourceCompositionIndex=index,keepAspectRatio=false))
+        val link=LayerNode(LayerType.IMAGE,LayerCommon(name=title,surfaceProjection=surface),LayerConfig.Image(sourceType=ImageSourceType.COMPOSITION,sourceCompositionIndex=index,keepAspectRatio=false))
         val layers=src.layers.take(indices.first())+link+src.layers.drop(indices.last()+1)
         val next=p.copy(compositions=p.compositions.map{if(it.index==source)it.copy(layers=layers)else it}+nested)
         SceneGraph.introducedRouteProblem(p,next)?.let{return fail(p,source,it)}

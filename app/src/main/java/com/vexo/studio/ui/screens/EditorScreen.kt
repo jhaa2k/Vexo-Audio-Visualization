@@ -487,6 +487,7 @@ private fun LayersTab(
     var batchGroup by remember{mutableStateOf(false)}
     var batchMove by remember{mutableStateOf(false)}
     var batchPrecompose by remember{mutableStateOf(false)}
+    var batchSurface by remember { mutableStateOf(false) }
 
     val activeComp = uiState.project.compositions.firstOrNull { it.index == uiState.selectedCompositionIndex }
         ?: uiState.project.compositions.first()
@@ -504,6 +505,8 @@ private fun LayersTab(
                 onGroup = { batchGroup = true },
                 onMove = { batchMove = true },
                 onPrecompose = { batchPrecompose = true },
+                onProjectSurface = { if (vm.createSurfaceLayer(validIds)) { multi = false; selectedIds = emptySet() } },
+                onApplySurface = { batchSurface = true },
                 onAction = { action ->
                     if (action == BatchLayerAction.DELETE) confirmBatchDelete = true
                     else vm.batchEditLayers(validIds, action)
@@ -693,6 +696,26 @@ private fun LayersTab(
     }
 
     if(confirmBatchDelete)AlertDialog(onDismissRequest={confirmBatchDelete=false},title={Text("DELETE SELECTED LAYERS?")},text={Text("Locked layers are kept. Keyframes belonging to deleted layers will be removed.")},confirmButton={TextButton(onClick={vm.batchEditLayers(validIds,com.vexo.studio.engine.scene.BatchLayerAction.DELETE);selectedIds=emptySet();confirmBatchDelete=false}){Text("DELETE")}},dismissButton={TextButton(onClick={confirmBatchDelete=false}){Text("CANCEL")}})
+    if (batchSurface) {
+        var surface by remember { mutableStateOf(WallPerspective) }
+        AlertDialog(
+            onDismissRequest = { batchSurface = false },
+            title = { Text("APPLY PERSPECTIVE TO LAYERS") },
+            text = {
+                Column(Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState())) {
+                    Text("Applies one perspective to unlocked selected layers without changing their order. The preview updates on Apply.")
+                    SurfaceProjectionControls(surface, onChange = { next, _ -> surface = next })
+                }
+            },
+            confirmButton = { TextButton(onClick = { vm.applySurfaceToLayers(validIds, surface); batchSurface = false }) { Text("APPLY") } },
+            dismissButton = {
+                Row {
+                    TextButton(onClick = { vm.applySurfaceToLayers(validIds, null); batchSurface = false }) { Text("CLEAR") }
+                    TextButton(onClick = { batchSurface = false }) { Text("CANCEL") }
+                }
+            }
+        )
+    }
     if(batchGroup||batchPrecompose){
         var name by remember(batchPrecompose){mutableStateOf("")}
         AlertDialog(onDismissRequest={batchGroup=false;batchPrecompose=false},title={Text(if(batchPrecompose)"PRECOMPOSE LAYERS" else "GROUP SELECTED LAYERS")},text={
@@ -923,10 +946,26 @@ private fun PropertiesTab(
             }
             TextButton(onClick = { vm.selectStudioTab(StudioTab.LAYERS) }) { Text("Layers") }
         }
+        ExpandableSectionHeader(
+            title = "Surface Projection / 3D Perspective",
+            expanded = expandedSections["surfaceProjection"] ?: (expandedSections.isEmpty() && layer.common.surfaceProjection != null),
+            onToggle = { toggleAccordion(expandedSections, "surfaceProjection") }
+        ) {
+            val projection = layer.common.surfaceProjection
+            StudioToggleRow("Surface Projection", projection != null) { enabled ->
+                vm.applySurfaceToLayers(setOf(layer.common.id), if (enabled) com.vexo.studio.model.SurfaceProjection() else null)
+            }
+            if (projection != null) {
+                SurfaceProjectionControls(projection, onChange = { next, immediate ->
+                    if (immediate) endDrag() else beginDrag()
+                    vm.updateLayer(layer.common.id, immediate) { it.copy(common = it.common.copy(surfaceProjection = next)) }
+                }, onCommit = ::endDrag)
+            }
+        }
         // Section 1: Transform & Blend
         ExpandableSectionHeader(
             title = "General & Transform",
-            expanded = expandedSections["transform"] ?: expandedSections.isEmpty(),
+            expanded = expandedSections["transform"] ?: (expandedSections.isEmpty() && layer.common.surfaceProjection == null),
             onToggle = { toggleAccordion(expandedSections, "transform") }
         ) {
             StudioToggleRow(

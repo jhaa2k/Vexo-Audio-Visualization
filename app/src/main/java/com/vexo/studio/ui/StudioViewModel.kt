@@ -633,6 +633,27 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
         val s=_uiState.value
         applyCompositionEdit(com.vexo.studio.engine.scene.CompositionEdits.move(s.project,s.selectedCompositionIndex,target,ids))
     }
+    fun createSurfaceLayer(ids: Set<String>): Boolean {
+        val s = _uiState.value
+        val result = com.vexo.studio.engine.scene.CompositionEdits.projectSurface(s.project, s.selectedCompositionIndex, ids)
+        applyCompositionEdit(result)
+        if (result.error != null) {
+            _uiState.value = _uiState.value.copy(statusBanner = result.error + ". Or use Apply Perspective to keep layers separate.")
+            return false
+        }
+        selectStudioTab(StudioTab.PROPERTIES)
+        return true
+    }
+
+    fun applySurfaceToLayers(ids: Set<String>, projection: com.vexo.studio.model.SurfaceProjection?) {
+        val state = _uiState.value
+        val next = com.vexo.studio.engine.scene.CompositionEdits.applySurface(state.project, state.selectedCompositionIndex, ids, projection)
+        if (next != state.project) {
+            commitProjectChange(next)
+            _uiState.value = _uiState.value.copy(statusBanner = "Surface perspective updated")
+        }
+    }
+
     fun precomposeLayers(ids:Set<String>,name:String){
         val s=_uiState.value
         applyCompositionEdit(com.vexo.studio.engine.scene.CompositionEdits.precompose(s.project,s.selectedCompositionIndex,ids,name))
