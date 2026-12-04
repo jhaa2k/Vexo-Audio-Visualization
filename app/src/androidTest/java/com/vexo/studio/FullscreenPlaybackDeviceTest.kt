@@ -66,8 +66,27 @@ class FullscreenPlaybackDeviceTest {
                 compose.waitUntil(25_000) { app.playbackController.state.value.queue.isNotEmpty() }
                 command("Fullscreen").performClick()
                 compose.waitUntil(30_000) { shown(props) && shown(canvas) && shown(command("Play")) }
+                // Android 15 can lay out the fullscreen Compose tree before the
+                // physical rotation returns input focus to the activity window.
                 lateinit var decorView: View
-                activity.onActivity { decorView = it.window.decorView }
+                val focusReady = runCatching {
+                    compose.waitUntil(20_000) {
+                        var focused = false
+                        activity.onActivity {
+                            decorView = it.window.decorView
+                            focused = decorView.isAttachedToWindow && decorView.hasWindowFocus()
+                        }
+                        focused
+                    }
+                }
+                if (focusReady.isFailure) {
+                    val windows = android.os.ParcelFileDescriptor.AutoCloseInputStream(
+                        inst.uiAutomation.executeShellCommand("dumpsys window windows")
+                    ).bufferedReader().useLines { lines ->
+                        lines.filter { "mCurrentFocus=" in it || "mFocusedApp=" in it }.joinToString("; ") { it.trim() }
+                    }
+                    throw AssertionError("Fullscreen window never regained focus after rotation: $windows", focusReady.exceptionOrNull())
+                }
                 val pausedBounds = surfaceBounds(activity)
                 assertTrue(pausedBounds.width() > pausedBounds.height())
                 assertTrue("Compose playback tags missing before play", "fullscreen_playback_properties" in fullscreenTags(inst, decorView))
