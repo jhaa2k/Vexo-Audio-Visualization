@@ -80,11 +80,7 @@ class FullscreenPlaybackDeviceTest {
                     }
                 }
                 if (focusReady.isFailure) {
-                    val windows = android.os.ParcelFileDescriptor.AutoCloseInputStream(
-                        inst.uiAutomation.executeShellCommand("dumpsys window windows")
-                    ).bufferedReader().useLines { lines ->
-                        lines.filter { "mCurrentFocus=" in it || "mFocusedApp=" in it }.joinToString("; ") { it.trim() }
-                    }
+                    val windows = focusSummary(inst)
                     throw AssertionError("Fullscreen window never regained focus after rotation: $windows", focusReady.exceptionOrNull())
                 }
                 val pausedBounds = surfaceBounds(activity)
@@ -112,7 +108,7 @@ class FullscreenPlaybackDeviceTest {
                     inst.runOnMainSync {
                         window = "focused=${decorView.hasWindowFocus()}, orientation=${decorView.resources.configuration.orientation}"
                     }
-                    error("Landscape controls never hid: tags=${fullscreenTags(inst, decorView)}, $window, virtual elapsed=${compose.mainClock.currentTime - playTime}ms")
+                    error("Landscape controls never hid: tags=${fullscreenTags(inst, decorView)}, $window, virtual elapsed=${compose.mainClock.currentTime - playTime}ms; ${focusSummary(inst)}")
                 }
                 assertTrue("Fullscreen controls hid before two seconds", compose.mainClock.currentTime - playTime >= 1_900)
                 assertTrue("Audio must still be playing with controls hidden", app.playbackController.state.value.isPlaying)
@@ -175,6 +171,14 @@ class FullscreenPlaybackDeviceTest {
         inst.runOnMainSync { scan(decorView, tags) }
         return tags
     }
+
+    private fun focusSummary(inst: Instrumentation): String =
+        android.os.ParcelFileDescriptor.AutoCloseInputStream(
+            inst.uiAutomation.executeShellCommand("dumpsys window windows")
+        ).bufferedReader().useLines { lines ->
+            lines.filter { "mCurrentFocus=" in it || "mFocusedApp=" in it }
+                .joinToString("; ") { it.trim() }
+        }
 
     private fun tap(inst: Instrumentation, x: Int, y: Int) {
         val down = SystemClock.uptimeMillis()
