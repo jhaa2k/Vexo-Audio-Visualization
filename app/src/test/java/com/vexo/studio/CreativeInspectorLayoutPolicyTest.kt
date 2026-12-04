@@ -14,6 +14,19 @@ class CreativeInspectorLayoutPolicyTest {
         assertEquals(1, CreativeInspectorLayoutPolicy.columns(Float.NaN, 1f))
     }
 
+    @Test fun packsFeaturedAndCompactRowsWithoutDroppingOrReorderingTiles() {
+        val tiles = listOf("Transform", "3D", "Audio", "Timing", "Keyframes", "Mask")
+        val isFeatured: (String) -> Boolean = { it == "Transform" }
+        assertEquals(listOf(tiles.take(1), tiles.subList(1, 4), tiles.drop(4)),
+            CreativeInspectorLayoutPolicy.rows(tiles, 3, isFeatured))
+        assertEquals(listOf(tiles.take(1), tiles.subList(1, 3), tiles.subList(3, 5), tiles.takeLast(1)),
+            CreativeInspectorLayoutPolicy.rows(tiles, 2, isFeatured))
+        assertEquals(tiles.map { listOf(it) }, CreativeInspectorLayoutPolicy.rows(tiles, 1, isFeatured))
+        assertEquals(listOf(listOf("Mask"), listOf("Transform"), listOf("3D")),
+            CreativeInspectorLayoutPolicy.rows(listOf("Mask", "Transform", "3D"), 3, isFeatured))
+        assertEquals(emptyList<List<String>>(), CreativeInspectorLayoutPolicy.rows(emptyList(), 3, isFeatured))
+    }
+
     @Test fun pixelNudgesStaySequentialAtCommonExportSizes() {
         for (size in listOf(648, 1080, 1920, 2160, 3840)) {
             val axis = CreativeInspectorLayoutPolicy.axis(size, AnchorMode.UNSET)

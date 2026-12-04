@@ -677,7 +677,14 @@ private fun SettingsDashboard(settings: AppSettings, onOpen: (StudioSettingsSect
                                 .padding(10.dp),
                             verticalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
-                            Icon(tile.icon, contentDescription = null, tint = palette.accent, modifier = Modifier.size(20.dp))
+                            Box(
+                                Modifier.size(if (tile.featured) 35.dp else 28.dp)
+                                    .clip(palette.buttonShape).background(palette.accent.copy(alpha = .13f)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(tile.icon, contentDescription = null, tint = palette.accent,
+                                    modifier = Modifier.size(if (tile.featured) 20.dp else 16.dp))
+                            }
                             Text(tile.title, style = MaterialTheme.typography.titleSmall, color = palette.textPrimary)
                             Text(tile.detail(settings), style = MaterialTheme.typography.labelSmall, color = palette.textSecondary)
                         }

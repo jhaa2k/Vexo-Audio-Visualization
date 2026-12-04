@@ -6,9 +6,30 @@ import kotlin.math.roundToInt
 internal object CreativeInspectorLayoutPolicy {
     fun columns(widthDp: Float, fontScale: Float): Int {
         if (!widthDp.isFinite() || widthDp <= 0f) return 1
-        val font = fontScale.takeIf { it.isFinite() }?.coerceIn(1f, 2f) ?: 1f
-        val minTileWidth = 115f * font
-        return ((widthDp + 6f) / (minTileWidth + 6f)).toInt().coerceIn(1, 3)
+        val font = fontScale.takeIf { it.isFinite() }?.coerceAtLeast(1f) ?: 1f
+        val minTileWidth = 108f * font
+        return ((widthDp + 8f) / (minTileWidth + 8f)).toInt().coerceIn(1, 3)
+    }
+
+    /** Featured cards take a complete row. Pack other cards in order between them. */
+    fun <T> rows(entries: List<T>, columns: Int, featured: (T) -> Boolean): List<List<T>> = buildList {
+        val slots = columns.coerceIn(1, 3)
+        val compact = mutableListOf<T>()
+        fun flush() {
+            if (compact.isEmpty()) return
+            add(compact.toList())
+            compact.clear()
+        }
+        entries.forEach { entry ->
+            if (featured(entry)) {
+                flush()
+                add(listOf(entry))
+            } else {
+                compact.add(entry)
+                if (compact.size == slots) flush()
+            }
+        }
+        flush()
     }
 
     fun axis(size: Int, anchor: AnchorMode): PixelAxis {

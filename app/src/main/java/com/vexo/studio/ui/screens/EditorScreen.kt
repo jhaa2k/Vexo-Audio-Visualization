@@ -95,6 +95,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -2229,11 +2230,11 @@ private fun AssetsTab(
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         Text("ASSET LIBRARY", style = MaterialTheme.typography.titleMedium, color = palette.textPrimary)
-        InspectorTileGrid(tools) { (mode, title, subtitle), modifier ->
+        InspectorTileGrid(tools, featured = { it.first == AssetSection.IMPORT }) { (mode, title, subtitle), modifier ->
             InspectorTile(title, section == mode.name, onClick = {
                 section = mode.name
                 pendingTexture = null
-            }, modifier = modifier, subtitle = subtitle)
+            }, modifier = modifier, subtitle = subtitle, featured = mode == AssetSection.IMPORT)
         }
         when (section) {
             AssetSection.IMPORT.name -> {
@@ -2244,7 +2245,8 @@ private fun AssetsTab(
                 } else {
                     InspectorTile(
                         if (hasImage) "IMPORT TO SELECTED IMAGE" else "IMPORT AS NEW LAYER",
-                        active = true, onClick = onPickImage, modifier = Modifier.fillMaxWidth(), subtitle = "Image or video"
+                        active = false, onClick = onPickImage, modifier = Modifier.fillMaxWidth(),
+                        subtitle = "Image or video", featured = true
                     )
                 }
             }
@@ -2308,33 +2310,29 @@ private fun PresetsTab(
     onImportPreset: () -> Unit,
     onExportPreset: () -> Unit
 ) {
-    val palette=LocalVexoPalette.current
-    var mine by rememberSaveable{mutableStateOf(false)}
-    val saved by vm.savedPresets.collectAsState()
-    Column(Modifier.fillMaxSize().padding(horizontal=10.dp,vertical=6.dp),verticalArrangement=Arrangement.spacedBy(6.dp)){
-        Text("PRESETS",style=MaterialTheme.typography.titleMedium,color=palette.textPrimary)
-        Row(Modifier.fillMaxWidth().background(palette.panelElevated,palette.shape).padding(3.dp).selectableGroup(),horizontalArrangement=Arrangement.spacedBy(3.dp)){
-            listOf(false to "DEFAULT PRESETS",true to "MY PRESETS").forEach{(custom,label)->
-                Box(Modifier.weight(1f).height(42.dp).clip(palette.buttonShape).background(if(mine==custom)palette.accent else Color.Transparent,palette.buttonShape).selectable(selected=mine==custom,role=Role.Tab,onClick={mine=custom}),contentAlignment=Alignment.Center){
-                    Text(label,style=MaterialTheme.typography.labelSmall,color=if(mine==custom)palette.accentOn else palette.textSecondary,maxLines=1)
-                }
-            }
+    val palette = LocalVexoPalette.current
+    var showDefaults by rememberSaveable { mutableStateOf(false) }
+    if (showDefaults) {
+        DefaultPresetPicker(vm, onDismiss = { showDefaults = false })
+    }
+    Column(
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 10.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Text("PRESET STUDIO", style = MaterialTheme.typography.titleMedium, color = palette.textPrimary)
+        InspectorTile(
+            title = "Default presets",
+            active = false,
+            onClick = { showDefaults = true },
+            modifier = Modifier.fillMaxWidth().testTag("open_default_presets"),
+            subtitle = "Browse the built-in visualizer collection",
+            featured = true
+        )
+        SavedPresetLibraryPanel(vm)
+        InspectorTileGrid(listOf("Import .VEX" to onImportPreset, "Export .VEX" to onExportPreset)) { (title, action), modifier ->
+            InspectorTile(title = title, active = false, onClick = action, modifier = modifier)
         }
-        key(mine){
-            val body = Modifier.weight(1f).fillMaxWidth()
-            if (!mine) {
-                Column(body) { CreativePresetBrowser(vm) }
-            } else {
-                Column(body.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    SavedPresetLibraryPanel(vm)
-                    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(6.dp)){
-                        TextButton(onClick=onImportPreset,modifier=Modifier.weight(1f)){Text("IMPORT .VEX")}
-                        TextButton(onClick=onExportPreset,modifier=Modifier.weight(1f)){Text("EXPORT .VEX")}
-                    }
-                    LayerPresetLibrary(vm)
-                }
-            }
-        }
+        LayerPresetLibrary(vm)
     }
 }
 

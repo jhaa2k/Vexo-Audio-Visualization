@@ -57,6 +57,26 @@ class StudioNavigationDeviceTest {
                 awaitVisible(caption("Timeline"))
                 layers.assertIsSelected()
 
+                stage = "Open Presets workspace and the built-in pop-up"
+                val presets = compose.onNodeWithTag("navigation_Studio_Presets")
+                presets.assertIsDisplayed().performTouchInput { click(center) }
+                awaitVisible(caption("Preset Studio"))
+                compose.onNodeWithTag("default_presets_picker").assertDoesNotExist()
+                compose.onNodeWithTag("open_default_presets").assertIsDisplayed().performClick()
+                awaitVisible(hasTestTag("default_preset_grid"))
+
+                stage = "Preview a built-in design and return to My Presets"
+                compose.onNodeWithTag("featured_default_preset").assertIsDisplayed().performClick()
+                awaitVisible(hasTestTag("default_preset_preview"))
+                compose.onNodeWithTag("back_to_default_preset_grid").performClick()
+                awaitVisible(hasTestTag("default_preset_grid"))
+                compose.onNodeWithTag("dismiss_default_presets").performClick()
+                compose.onNodeWithTag("default_presets_picker").assertDoesNotExist()
+                awaitVisible(caption("Preset Studio"))
+                compose.onNode(caption("My Presets"), useUnmergedTree = true).assertExists()
+                layers.performClick()
+                awaitVisible(caption("Timeline"))
+
                 stage = "Open Settings from Studio menu"
                 command("Studio menu").performClick()
                 compose.onNode(caption("Settings") and hasClickAction()).performClick()

@@ -21,6 +21,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.outlined.HelpOutline
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
@@ -50,7 +52,6 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.draw.clip
 import kotlin.math.atan2
@@ -174,10 +175,9 @@ fun StudioSlider(
 
         Row(
             Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp)
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            NumericStepButton("−", "Decrease $label", decrementEnabled) {
+            NumericStepButton(false, "Decrease $label", decrementEnabled) {
                 commitValue(SliderValuePolicy.nudge(clamped, inputStep, -1, min, max))
             }
             CompactStudioSlider(
@@ -191,7 +191,7 @@ fun StudioSlider(
                 defaultValue = defaultValue,
                 onCommit = { currentCommit() }
             )
-            NumericStepButton("+", "Increase $label", incrementEnabled) {
+            NumericStepButton(true, "Increase $label", incrementEnabled) {
                 commitValue(SliderValuePolicy.nudge(clamped, inputStep, 1, min, max))
             }
         }
@@ -219,7 +219,7 @@ fun StudioSlider(
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
-                        "Range: ${SliderValuePolicy.format(min, 1f)}–${SliderValuePolicy.format(max, 1f)} $units",
+                        "Range: ${SliderValuePolicy.format(min, inputStep)}–${SliderValuePolicy.format(max, inputStep)} $units",
                         style = MaterialTheme.typography.bodySmall,
                         color = palette.textSecondary
                     )
@@ -265,19 +265,30 @@ fun StudioSlider(
     }
 }
 
+/** The icon is visually compact without making adjacent controls harder to tap. */
 @Composable
-private fun NumericStepButton(symbol: String, action: String, enabled: Boolean, onClick: () -> Unit) {
+internal fun NumericStepButton(increase: Boolean, action: String, enabled: Boolean, onClick: () -> Unit) {
     val palette = LocalVexoPalette.current
     Box(
-        Modifier.sizeIn(minWidth = 40.dp, minHeight = 44.dp)
+        Modifier.size(48.dp)
             .clip(palette.buttonShape)
-            .background(palette.glassPanel)
-            .border(1.dp, palette.border, palette.buttonShape)
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
             .semantics { contentDescription = action },
         contentAlignment = Alignment.Center
     ) {
-        Text(symbol, style = MaterialTheme.typography.labelLarge, color = palette.accent.copy(alpha = if (enabled) 1f else .32f))
+        Box(
+            Modifier.size(24.dp).clip(palette.buttonShape)
+                .background(if (enabled) palette.panelElevated else Color.Transparent)
+                .border(1.dp, palette.border.copy(alpha = if (enabled) 1f else .4f), palette.buttonShape),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                if (increase) Icons.Filled.Add else Icons.Filled.Remove,
+                contentDescription = null,
+                modifier = Modifier.size(14.dp),
+                tint = palette.textPrimary.copy(alpha = if (enabled) 1f else .32f)
+            )
+        }
     }
 }
 

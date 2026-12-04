@@ -8,8 +8,10 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
@@ -22,27 +24,33 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import com.vexo.studio.engine.scene.CanvasBackground
 import com.vexo.studio.engine.scene.*
 import com.vexo.studio.engine.gl.*
 import com.vexo.studio.model.*
 import com.vexo.studio.ui.StudioViewModel
+import com.vexo.studio.ui.components.StudioIcons
 import com.vexo.studio.ui.theme.LocalVexoPalette
 import com.vexo.studio.ui.theme.StudioText as Text
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.delay
 
-/** Inline static gallery; the focused preview is the only live renderer for these cards. */
+/** Browse and preview in one bounded pop-up. Only the explicitly animated detail uses GL. */
 @androidx.media3.common.util.UnstableApi
 @Composable
-internal fun CreativePresetBrowser(vm: StudioViewModel) {
+internal fun DefaultPresetPicker(vm: StudioViewModel, onDismiss: () -> Unit) {
     val palette = LocalVexoPalette.current
-    val templates = remember { vm.availableTemplates() }
+    val templates = remember(vm) { vm.availableTemplates() }
     var query by rememberSaveable { mutableStateOf("") }
     var categoryName by rememberSaveable { mutableStateOf(PresetCategory.ALL.name) }
     val category = PresetCategory.entries.firstOrNull { it.name == categoryName } ?: PresetCategory.ALL
@@ -50,73 +58,145 @@ internal fun CreativePresetBrowser(vm: StudioViewModel) {
         templates.filter { PresetPreviewData.matches(it, query, category) }
     }
     val grid = rememberLazyGridState()
-    LaunchedEffect(query, category) { if (filtered.isNotEmpty()) grid.scrollToItem(0) }
+    val categoryScroll = rememberScrollState()
+    val tileWidth = (124 * LocalDensity.current.fontScale.coerceIn(1f, 1.6f)).dp
+    LaunchedEffect(query, category) { grid.scrollToItem(0) }
     var selectedName by rememberSaveable { mutableStateOf<String?>(null) }
     val selected = selectedName?.let { name -> templates.firstOrNull { it.name == name } }
+    val featured = if (query.isBlank() && category == PresetCategory.ALL) filtered.firstOrNull() else null
+    val tiles = remember(filtered, featured) { if (featured != null) filtered.drop(1) else filtered }
 
-    Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween) {
-            Text("VISUAL LIBRARY", style = MaterialTheme.typography.labelMedium, color = palette.accent)
-            Text("${filtered.size} / ${templates.size} presets", style = MaterialTheme.typography.labelSmall, color = palette.textSecondary)
-        }
-        CompactStudioSearch(query, { query = it.take(80) }, "Search presets, shapes or effects", Modifier.fillMaxWidth())
-        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            PresetCategory.entries.forEach { cat ->
-                FilterChip(selected = category == cat, onClick = { categoryName = cat.name },
-                    label = { Text(cat.name.lowercase().replaceFirstChar { it.uppercaseChar() }) })
-            }
-        }
-        if (filtered.isEmpty()) {
-            Column(Modifier.fillMaxWidth().padding(vertical = 10.dp)) {
-                Text("No matching presets", style = MaterialTheme.typography.titleSmall, color = palette.textPrimary)
-                Text("Try another category or search term.", style = MaterialTheme.typography.bodySmall, color = palette.textSecondary)
-                TextButton(onClick = { query = ""; categoryName = PresetCategory.ALL.name }) { Text("RESET FILTERS") }
-            }
-        } else {
-            LazyVerticalGrid(
-                columns = GridCells.Adaptive(116.dp), state = grid,
-                modifier = Modifier.weight(1f).fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp),
-                contentPadding = PaddingValues(bottom = 8.dp)
+    Dialog(
+        onDismissRequest = { if (selected != null) selectedName = null else onDismiss() },
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Column(
+            Modifier.testTag("default_presets_picker").padding(horizontal = 12.dp, vertical = 10.dp).widthIn(max = 680.dp)
+                .fillMaxWidth().fillMaxHeight(.94f).clip(palette.shape).background(palette.panel)
+                .border(1.dp, palette.border, palette.shape),
+        ) {
+            Row(
+                Modifier.fillMaxWidth().background(palette.panelElevated).padding(start = 12.dp, end = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(9.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                items(filtered, key = { it.id }) { project ->
-                    Column(Modifier.fillMaxWidth().clip(palette.shape).background(palette.glassPanel)
-                        .border(1.dp, palette.border, palette.shape)
-                        .clickable(role = Role.Button, onClickLabel = "Preview preset") { selectedName = project.name }) {
-                        ProjectPresetThumbnail(project, Modifier.fillMaxWidth().aspectRatio(16f / 10f))
-                        Column(Modifier.padding(horizontal = 8.dp, vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Text(project.name, style = MaterialTheme.typography.labelMedium, color = palette.textPrimary,
-                                maxLines = 2, overflow = TextOverflow.Ellipsis, minLines = 2)
-                            Text("${project.compositions.sumOf { it.layers.size }} layers", style = MaterialTheme.typography.labelSmall,
-                                color = palette.textSecondary, maxLines = 1)
+                Box(Modifier.size(34.dp).clip(palette.buttonShape).background(palette.accent.copy(alpha = .14f)),
+                    contentAlignment = Alignment.Center) {
+                    Icon(StudioIcons.Grid, null, tint = palette.accent, modifier = Modifier.size(18.dp))
+                }
+                Column(Modifier.weight(1f).padding(vertical = 5.dp)) {
+                    Text(if (selected == null) "DEFAULT PRESETS" else selected.name,
+                        style = MaterialTheme.typography.titleMedium, color = palette.textPrimary,
+                        maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    Text(if (selected == null) "${filtered.size} of ${templates.size} designs" else "PRESET PREVIEW",
+                        style = MaterialTheme.typography.labelSmall, color = palette.textSecondary)
+                }
+                IconButton(onClick = onDismiss, modifier = Modifier.testTag("dismiss_default_presets")) {
+                    Icon(StudioIcons.Close, "Close default presets", tint = palette.textPrimary)
+                }
+            }
+            if (selected != null) {
+                PresetPickerDetail(
+                    project = selected,
+                    onBack = { selectedName = null },
+                    onApply = { onDismiss(); vm.applyPreset(selected) }
+                )
+            } else {
+                Column(Modifier.padding(horizontal = 10.dp)) {
+                    CompactStudioSearch(query, { query = it.take(80) }, "Search name, shape or effect",
+                        Modifier.fillMaxWidth().padding(top = 6.dp))
+                    Row(Modifier.fillMaxWidth().horizontalScroll(categoryScroll),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        PresetCategory.entries.forEach { cat ->
+                            FilterChip(selected = category == cat, onClick = { categoryName = cat.name },
+                                label = { Text(cat.name.lowercase().replaceFirstChar { it.uppercaseChar() }) })
                         }
+                    }
+                }
+                LazyVerticalGrid(
+                    columns = GridCells.Adaptive(tileWidth),
+                    state = grid,
+                    modifier = Modifier.weight(1f).fillMaxWidth().testTag("default_preset_grid"),
+                    contentPadding = PaddingValues(start = 10.dp, end = 10.dp, bottom = 10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    if (filtered.isEmpty()) item(span = { GridItemSpan(maxLineSpan) }) {
+                        Column(Modifier.fillMaxWidth().padding(12.dp)) {
+                            Text("No matching presets", style = MaterialTheme.typography.titleSmall, color = palette.textPrimary)
+                            Text("Try another category or search term.",
+                                style = MaterialTheme.typography.bodySmall, color = palette.textSecondary)
+                            TextButton(onClick = { query = ""; categoryName = PresetCategory.ALL.name }) { Text("RESET FILTERS") }
+                        }
+                    }
+                    if (featured != null) item(key = featured.id, span = { GridItemSpan(maxLineSpan) }) {
+                        PresetGalleryTile(featured, featured = true) { selectedName = featured.name }
+                    }
+                    items(tiles, key = { it.id }) { project ->
+                        PresetGalleryTile(project, featured = false) { selectedName = project.name }
                     }
                 }
             }
         }
     }
+}
 
-    selected?.let { project ->
-        var animated by remember(project.id) { mutableStateOf(false) }
-        AlertDialog(
-            onDismissRequest = { selectedName = null },
-            title = { Text(project.name) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    val previewModifier = Modifier.fillMaxWidth().heightIn(max = 168.dp)
-                        .aspectRatio(16f / 9f).clip(palette.shape)
-                    if (animated) key(project.id) { AnimatedPresetPreview(project, previewModifier) }
-                    else ProjectPresetThumbnail(project, previewModifier)
-                    TextButton(onClick = { animated = !animated }) { Text(if (animated) "STOP DEMO" else "ANIMATE DEMO") }
-                    Text("Applying changes this design, not your music or canvas ratio.",
-                        style = MaterialTheme.typography.bodySmall, color = palette.textSecondary)
-                }
-            },
-            confirmButton = { TextButton(onClick = { selectedName = null; vm.applyPreset(project) }) { Text("APPLY PRESET") } },
-            dismissButton = { TextButton(onClick = { selectedName = null }) { Text("CANCEL") } }
-        )
+@Composable
+private fun PresetGalleryTile(project: VexoProject, featured: Boolean, onPreview: () -> Unit) {
+    val palette = LocalVexoPalette.current
+    Column(
+        Modifier.fillMaxWidth().then(if (featured) Modifier.testTag("featured_default_preset") else Modifier)
+            .clip(palette.shape).background(palette.glassPanel)
+            .border(1.dp, if (featured) palette.accent.copy(alpha = .55f) else palette.border, palette.shape)
+            .clickable(role = Role.Button, onClickLabel = "Preview preset", onClick = onPreview)
+    ) {
+        Box(
+            Modifier.fillMaxWidth().background(
+                Brush.horizontalGradient(listOf(palette.panelElevated, palette.accent.copy(alpha = .09f), palette.panelElevated))
+            )
+        ) {
+            val thumbnailModifier = if (featured) Modifier.fillMaxWidth().height(96.dp)
+                else Modifier.fillMaxWidth().aspectRatio(16f / 10f)
+            ProjectPresetThumbnail(project, thumbnailModifier, description = null)
+            if (featured) {
+                Text("START HERE", style = MaterialTheme.typography.labelSmall, color = palette.accent,
+                    modifier = Modifier.align(Alignment.TopStart).padding(7.dp).clip(palette.buttonShape)
+                        .background(palette.panel).padding(horizontal = 7.dp, vertical = 4.dp))
+            }
+        }
+        Row(Modifier.fillMaxWidth().padding(8.dp), horizontalArrangement = Arrangement.spacedBy(7.dp),
+            verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(project.name, style = if (featured) MaterialTheme.typography.titleSmall else MaterialTheme.typography.labelMedium,
+                    color = palette.textPrimary, maxLines = 2, minLines = if (featured) 1 else 2,
+                    overflow = TextOverflow.Ellipsis)
+                Text("${project.compositions.sumOf { it.layers.size }} layers", style = MaterialTheme.typography.labelSmall,
+                    color = palette.textSecondary, maxLines = 1)
+            }
+            Icon(StudioIcons.Play, null, tint = palette.accent, modifier = Modifier.size(16.dp))
+        }
+    }
+}
+
+@Composable
+private fun ColumnScope.PresetPickerDetail(project: VexoProject, onBack: () -> Unit, onApply: () -> Unit) {
+    val palette = LocalVexoPalette.current
+    var animated by remember(project.id) { mutableStateOf(false) }
+    Column(Modifier.weight(1f).fillMaxWidth().testTag("default_preset_preview")
+        .verticalScroll(rememberScrollState()).padding(10.dp),
+        verticalArrangement = Arrangement.spacedBy(7.dp)) {
+        val preview = Modifier.fillMaxWidth().heightIn(max = 226.dp)
+            .aspectRatio(16f / 9f).clip(palette.shape).background(palette.panelElevated)
+        if (animated) key(project.id) { AnimatedPresetPreview(project, preview) }
+        else ProjectPresetThumbnail(project, preview)
+        TextButton(onClick = { animated = !animated }) { Text(if (animated) "STOP DEMO" else "ANIMATE DEMO") }
+        Text("Applying changes the design, not your music or canvas ratio.",
+            style = MaterialTheme.typography.bodySmall, color = palette.textSecondary)
+    }
+    Row(Modifier.fillMaxWidth().background(palette.panelElevated).padding(horizontal = 8.dp, vertical = 3.dp),
+        horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+        TextButton(onClick = onBack, modifier = Modifier.testTag("back_to_default_preset_grid")) { Text("BACK TO GRID") }
+        Button(onClick = onApply) { Text("APPLY PRESET") }
     }
 }
 
@@ -135,7 +215,11 @@ private val presetThumbnails = object : LruCache<String, Bitmap>(6 * 1024 * 1024
 }
 
 @Composable
-private fun ProjectPresetThumbnail(project:VexoProject,modifier:Modifier){
+private fun ProjectPresetThumbnail(
+    project: VexoProject,
+    modifier: Modifier,
+    description: String? = "Spectrum geometry preview for " + project.name
+) {
     // This cache is used only for shipped, read-only templates. Names are unique
     // in the app catalog and stable when its projects are recreated on rotation.
     val thumbnailKey = project.name
@@ -151,7 +235,7 @@ private fun ProjectPresetThumbnail(project:VexoProject,modifier:Modifier){
         }
     }
     val b=bitmap
-    if(b!=null)Image(b.asImageBitmap(),contentDescription="Spectrum geometry preview for "+project.name,modifier=modifier,contentScale=ContentScale.Fit)
+    if(b!=null)Image(b.asImageBitmap(),contentDescription=description,modifier=modifier,contentScale=ContentScale.Fit)
     else Box(modifier.background(Color(project.canvas.backgroundColorArgb)))
 }
 
