@@ -82,9 +82,26 @@ class StudioNavigationDeviceTest {
                 compose.onNode(caption("Settings") and hasClickAction()).performClick()
                 awaitVisible(caption("Creator profile"))
 
-                stage = "Open Projects and return to Studio"
+                stage = "Change Appearance grid gradient"
+                compose.onNodeWithTag("appearance_category").performScrollTo().performClick()
+                compose.onNodeWithTag("appearance_grid_gradient").performScrollTo().performClick()
+                val tileGradient = compose.onNode(caption("Tile gradient") and hasClickAction())
+                tileGradient.performScrollTo().assertIsOn().performClick()
+                compose.waitUntil(10_000) {
+                    runCatching { tileGradient.assertIsOff() }.isSuccess
+                }
+                compose.onNode(caption("Reset grid gradient") and hasClickAction()).performScrollTo().performClick()
+                compose.waitUntil(10_000) {
+                    runCatching { tileGradient.assertIsOn() }.isSuccess
+                }
+
+                stage = "Open the Files, Audio, and Export grids"
                 compose.onNodeWithTag("navigation_Projects").performClick()
                 awaitVisible(caption("New project"))
+                compose.onNodeWithTag("navigation_Audio").performClick()
+                awaitVisible(caption("Import audio"))
+                compose.onNodeWithTag("navigation_Export").performClick()
+                awaitVisible(caption("Output summary"))
                 compose.onNodeWithTag("navigation_Studio").performClick()
                 awaitVisible(caption("Timeline"))
 

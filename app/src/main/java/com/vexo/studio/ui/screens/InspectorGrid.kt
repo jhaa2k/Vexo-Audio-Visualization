@@ -17,8 +17,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ExpandLess
-import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Animation
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.AutoGraph
@@ -56,7 +54,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
@@ -72,6 +69,9 @@ import com.vexo.studio.model.VexoProject
 import com.vexo.studio.ui.components.CreativeInspectorLayoutPolicy
 import com.vexo.studio.ui.components.NumericStepButton
 import com.vexo.studio.ui.theme.LocalVexoPalette
+import com.vexo.studio.ui.theme.gridTileBorder
+import com.vexo.studio.ui.theme.gridTileBrush
+import com.vexo.studio.ui.theme.gridTileInk
 import com.vexo.studio.ui.theme.StudioText as Text
 
 internal class InspectorSection(
@@ -84,39 +84,31 @@ internal class InspectorSection(
 private fun isFeaturedSection(title: String): Boolean =
     title.equals("General & Transform", ignoreCase = true) || title.equals("General & Spectrum", ignoreCase = true)
 
-private data class TileStyle(val icon: ImageVector, val light: Long, val dark: Long)
-
-private val structureTile = TileStyle(Icons.Default.Layers, 0xFF345D8A, 0xFF9CC9FF)
-private val motionTile = TileStyle(Icons.Default.Animation, 0xFF6B4399, 0xFFCAB0FF)
-private val appearanceTile = TileStyle(Icons.Default.Palette, 0xFF985632, 0xFFFFBB97)
-private val audioTile = TileStyle(Icons.Default.GraphicEq, 0xFF3B6A31, 0xFFB1E299)
-private val toolTile = TileStyle(Icons.Default.Tune, 0xFF246C68, 0xFF8CDCDA)
-
-private fun tileStyle(title: String): TileStyle {
+private fun inspectorIcon(title: String): ImageVector {
     val name = title.lowercase()
     fun has(vararg words: String) = words.any { it in name }
     return when {
-        has("import") -> toolTile.copy(icon = Icons.Default.FileUpload)
-        has("linked files") -> structureTile.copy(icon = Icons.Default.Collections)
-        has("texture", "vignette", "radial glow", "pure white", "solid black") -> appearanceTile.copy(icon = Icons.Default.Texture)
-        has("projection", "perspective") -> motionTile.copy(icon = Icons.Default.ViewInAr)
-        has("transform", "geometry", "shape") -> structureTile.copy(icon = Icons.Default.CropFree)
-        has("font", "typography") -> structureTile.copy(icon = Icons.Default.TextFields)
-        has("timing") -> motionTile.copy(icon = Icons.Default.Timer)
-        has("keyframe", "motion", "animation") -> motionTile
-        has("emission", "emitter", "particle") -> motionTile.copy(icon = Icons.Default.ScatterPlot)
-        has("gradients") -> appearanceTile.copy(icon = Icons.Default.Gradient)
-        has("color", "tint", "fill", "stroke") -> appearanceTile
-        has("mask", "filtering") -> toolTile.copy(icon = Icons.Default.FilterAlt)
-        has("blur") -> motionTile.copy(icon = Icons.Default.BlurOn)
-        has("mirror", "channel offsets", "distortion") -> motionTile.copy(icon = Icons.Default.InvertColors)
-        has("spectrum", "audio") -> audioTile
-        has("wave") -> audioTile.copy(icon = Icons.Default.ShowChart)
-        has("envelope", "peak") -> audioTile.copy(icon = Icons.Default.AutoGraph)
-        has("source & fitting", "image") -> structureTile.copy(icon = Icons.Default.Image)
-        has("creative", "procedural", "feathered") -> motionTile.copy(icon = Icons.Default.AutoAwesome)
-        has("source", "secondary", "primary") -> structureTile
-        else -> toolTile
+        has("import") -> Icons.Default.FileUpload
+        has("linked files") -> Icons.Default.Collections
+        has("texture", "vignette", "radial glow", "pure white", "solid black") -> Icons.Default.Texture
+        has("projection", "perspective") -> Icons.Default.ViewInAr
+        has("transform", "geometry", "shape") -> Icons.Default.CropFree
+        has("font", "typography") -> Icons.Default.TextFields
+        has("timing") -> Icons.Default.Timer
+        has("keyframe", "motion", "animation") -> Icons.Default.Animation
+        has("emission", "emitter", "particle") -> Icons.Default.ScatterPlot
+        has("gradients") -> Icons.Default.Gradient
+        has("color", "tint", "fill", "stroke") -> Icons.Default.Palette
+        has("mask", "filtering") -> Icons.Default.FilterAlt
+        has("blur") -> Icons.Default.BlurOn
+        has("mirror", "channel offsets", "distortion") -> Icons.Default.InvertColors
+        has("spectrum", "audio") -> Icons.Default.GraphicEq
+        has("wave") -> Icons.Default.ShowChart
+        has("envelope", "peak") -> Icons.Default.AutoGraph
+        has("source & fitting", "image") -> Icons.Default.Image
+        has("creative", "procedural", "feathered") -> Icons.Default.AutoAwesome
+        has("source", "secondary", "primary") -> Icons.Default.Layers
+        else -> Icons.Default.Tune
     }
 }
 
@@ -168,7 +160,7 @@ internal fun InspectorSectionGrid(sections: List<InspectorSection>, query: Strin
                             Column(
                                 Modifier.fillMaxWidth().clip(palette.shape)
                                     .background(palette.panel)
-                                    .border(1.dp, palette.accent.copy(alpha = .35f), palette.shape)
+                                    .border(1.dp, gridTileBorder(palette, featured = true), palette.shape)
                                     .padding(horizontal = 10.dp, vertical = 8.dp)
                             ) { item.content() }
                         }
@@ -195,13 +187,12 @@ internal fun InspectorTile(
     featured: Boolean = false
 ) {
     val palette = LocalVexoPalette.current
-    val style = tileStyle(title)
-    val tint = Color(if (palette.panel.luminance() > .45f) style.light else style.dark)
+    val icon = inspectorIcon(title)
+    val tint = gridTileInk(palette)
     val card = modifier.heightIn(min = if (featured) 64.dp else 74.dp)
         .clip(palette.shape)
-        .background(if (active || featured) palette.glassElevated else palette.glassPanel)
-        .background(tint.copy(alpha = if (active) .12f else if (featured) .055f else 0f))
-        .border(1.dp, if (active) tint.copy(alpha = .75f) else palette.border, palette.shape)
+        .background(gridTileBrush(palette, featured, active))
+        .border(1.dp, gridTileBorder(palette, featured, active), palette.shape)
         .semantics {
             if (disclosure) stateDescription = if (active) "Expanded" else "Collapsed"
             else if (active) selected = true
@@ -210,11 +201,11 @@ internal fun InspectorTile(
         .padding(horizontal = 10.dp, vertical = 8.dp)
     if (featured) {
         Row(card, horizontalArrangement = Arrangement.spacedBy(9.dp), verticalAlignment = Alignment.CenterVertically) {
-            InspectorGlyph(style.icon, tint, featured = true)
+            InspectorGlyph(icon, tint, featured = true)
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 InspectorTileText(title, subtitle, tint = if (active) tint else null, featured = true)
             }
-            InspectorStateIcon(active, disclosure, tint)
+            if (active) InspectorActiveMark(tint)
         }
     } else {
         Column(card, verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -223,8 +214,8 @@ internal fun InspectorTile(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                InspectorGlyph(style.icon, tint, featured = false)
-                InspectorStateIcon(active, disclosure, tint)
+                InspectorGlyph(icon, tint, featured = false)
+                if (active) InspectorActiveMark(tint)
             }
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 InspectorTileText(title, subtitle, tint = if (active) tint else null, featured = false)
@@ -262,17 +253,8 @@ private fun InspectorTileText(title: String, subtitle: String?, tint: Color?, fe
 }
 
 @Composable
-private fun InspectorStateIcon(active: Boolean, disclosure: Boolean, tint: Color) {
-    val icon = when {
-        disclosure && active -> Icons.Default.ExpandLess
-        disclosure -> Icons.Default.ExpandMore
-        active -> Icons.Default.CheckCircle
-        else -> return
-    }
-    Icon(
-        icon, null, modifier = Modifier.size(16.dp),
-        tint = if (active) tint else LocalVexoPalette.current.textSecondary
-    )
+private fun InspectorActiveMark(tint: Color) {
+    Icon(Icons.Default.CheckCircle, null, modifier = Modifier.size(16.dp), tint = tint)
 }
 
 @Composable

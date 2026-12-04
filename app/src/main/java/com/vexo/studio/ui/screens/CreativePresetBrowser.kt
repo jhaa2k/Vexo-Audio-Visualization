@@ -24,7 +24,6 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
@@ -40,6 +39,8 @@ import com.vexo.studio.model.*
 import com.vexo.studio.ui.StudioViewModel
 import com.vexo.studio.ui.components.StudioIcons
 import com.vexo.studio.ui.theme.LocalVexoPalette
+import com.vexo.studio.ui.theme.gridTileBorder
+import com.vexo.studio.ui.theme.gridTileBrush
 import com.vexo.studio.ui.theme.StudioText as Text
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -146,15 +147,11 @@ private fun PresetGalleryTile(project: VexoProject, featured: Boolean, onPreview
     val palette = LocalVexoPalette.current
     Column(
         Modifier.fillMaxWidth().then(if (featured) Modifier.testTag("featured_default_preset") else Modifier)
-            .clip(palette.shape).background(palette.glassPanel)
-            .border(1.dp, if (featured) palette.accent.copy(alpha = .55f) else palette.border, palette.shape)
+            .clip(palette.shape).background(gridTileBrush(palette, featured))
+            .border(1.dp, gridTileBorder(palette, featured), palette.shape)
             .clickable(role = Role.Button, onClickLabel = "Preview preset", onClick = onPreview)
     ) {
-        Box(
-            Modifier.fillMaxWidth().background(
-                Brush.horizontalGradient(listOf(palette.panelElevated, palette.accent.copy(alpha = .09f), palette.panelElevated))
-            )
-        ) {
+        Box(Modifier.fillMaxWidth()) {
             val thumbnailModifier = if (featured) Modifier.fillMaxWidth().height(96.dp)
                 else Modifier.fillMaxWidth().aspectRatio(16f / 10f)
             ProjectPresetThumbnail(project, thumbnailModifier, description = null)

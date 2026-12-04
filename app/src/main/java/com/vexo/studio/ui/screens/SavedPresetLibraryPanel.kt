@@ -14,7 +14,6 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalContext
@@ -24,6 +23,8 @@ import androidx.documentfile.provider.DocumentFile
 import com.vexo.studio.data.SavedPresetEntry
 import com.vexo.studio.ui.StudioViewModel
 import com.vexo.studio.ui.theme.LocalVexoPalette
+import com.vexo.studio.ui.theme.gridTileBorder
+import com.vexo.studio.ui.theme.gridTileBrush
 import com.vexo.studio.ui.theme.StudioText as Text
 
 @androidx.media3.common.util.UnstableApi
@@ -45,8 +46,8 @@ internal fun SavedPresetLibraryPanel(vm:StudioViewModel,allowSave:Boolean=true){
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Column(
             Modifier.fillMaxWidth().clip(palette.shape)
-                .background(Brush.horizontalGradient(listOf(palette.accent.copy(alpha = .12f), palette.panelElevated)))
-                .border(1.dp, palette.border, palette.shape).padding(10.dp),
+                .background(gridTileBrush(palette, featured = true))
+                .border(1.dp, gridTileBorder(palette, featured = true), palette.shape).padding(10.dp),
             verticalArrangement = Arrangement.spacedBy(7.dp)
         ) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -150,8 +151,8 @@ private fun SavedPresetCard(
         else "${java.text.DecimalFormat("0.##").format(entry.bytes / 1048576.0)} MB"
     }
     Column(
-        modifier.clip(palette.shape).background(if (featured) palette.panelElevated else palette.glassPanel)
-            .border(1.dp, if (featured) palette.accent.copy(alpha = .4f) else palette.border, palette.shape)
+        modifier.clip(palette.shape).background(gridTileBrush(palette, featured))
+            .border(1.dp, gridTileBorder(palette, featured), palette.shape)
             .padding(start = 9.dp, end = 5.dp, top = 8.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {

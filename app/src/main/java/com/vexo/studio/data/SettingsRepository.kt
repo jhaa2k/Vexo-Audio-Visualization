@@ -8,6 +8,7 @@ import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.vexo.studio.model.AppSettings
+import com.vexo.studio.model.GridGradientDirection
 import com.vexo.studio.model.PauseBehavior
 import com.vexo.studio.model.ThemePreset
 import kotlinx.coroutines.flow.Flow
@@ -38,6 +39,9 @@ class SettingsRepository(private val context: Context) {
         val PLAYER_RADIUS = floatPreferencesKey("player_radius")
         val CONTROLSCALE = floatPreferencesKey("controlScale")
         val UITEXTSCALE = floatPreferencesKey("uiTextScale")
+        val GRID_GRADIENT_ENABLED = booleanPreferencesKey("grid_gradient_enabled")
+        val GRID_GRADIENT_STRENGTH = floatPreferencesKey("grid_gradient_strength")
+        val GRID_GRADIENT_DIRECTION = stringPreferencesKey("grid_gradient_direction")
         val UPPERCASE_TEXT = booleanPreferencesKey("uppercaseInterfaceText")
         val PREVIEWFPS = intPreferencesKey("previewFps")
         val PREVIEWSHARE = floatPreferencesKey("previewShare")
@@ -88,6 +92,11 @@ class SettingsRepository(private val context: Context) {
                 controlScale = prefs[Keys.CONTROLSCALE] ?: 1f,
                 uiTextScale = prefs[Keys.UITEXTSCALE] ?: 1f,
                 uppercaseInterfaceText = prefs[Keys.UPPERCASE_TEXT] ?: false,
+                gridGradientEnabled = prefs[Keys.GRID_GRADIENT_ENABLED] ?: true,
+                gridGradientStrength = AppSettings.safeGridGradient(prefs[Keys.GRID_GRADIENT_STRENGTH]),
+                gridGradientDirection = GridGradientDirection.entries.firstOrNull {
+                    it.name == prefs[Keys.GRID_GRADIENT_DIRECTION]
+                } ?: GridGradientDirection.DIAGONAL,
                 previewFps = prefs[Keys.PREVIEWFPS] ?: 30,
                 previewShare = previewShare(prefs[Keys.PREVIEWSHARE],prefs[Keys.PREVIEW_DEFAULT_UPDATED] == true),
                 portraitOverlay = prefs[Keys.PORTRAITOVERLAY] ?: false,
@@ -129,6 +138,11 @@ class SettingsRepository(private val context: Context) {
                 controlScale = prefs[Keys.CONTROLSCALE] ?: 1f,
                 uiTextScale = prefs[Keys.UITEXTSCALE] ?: 1f,
                 uppercaseInterfaceText = prefs[Keys.UPPERCASE_TEXT] ?: false,
+                gridGradientEnabled = prefs[Keys.GRID_GRADIENT_ENABLED] ?: true,
+                gridGradientStrength = AppSettings.safeGridGradient(prefs[Keys.GRID_GRADIENT_STRENGTH]),
+                gridGradientDirection = GridGradientDirection.entries.firstOrNull {
+                    it.name == prefs[Keys.GRID_GRADIENT_DIRECTION]
+                } ?: GridGradientDirection.DIAGONAL,
                 previewFps = prefs[Keys.PREVIEWFPS] ?: 30,
                 previewShare = previewShare(prefs[Keys.PREVIEWSHARE],prefs[Keys.PREVIEW_DEFAULT_UPDATED] == true),
                 portraitOverlay = prefs[Keys.PORTRAITOVERLAY] ?: false,
@@ -164,6 +178,9 @@ class SettingsRepository(private val context: Context) {
             prefs[Keys.CONTROLSCALE] = next.controlScale
             prefs[Keys.UITEXTSCALE] = next.uiTextScale
             prefs[Keys.UPPERCASE_TEXT] = next.uppercaseInterfaceText
+            prefs[Keys.GRID_GRADIENT_ENABLED] = next.gridGradientEnabled
+            prefs[Keys.GRID_GRADIENT_STRENGTH] = AppSettings.safeGridGradient(next.gridGradientStrength)
+            prefs[Keys.GRID_GRADIENT_DIRECTION] = next.gridGradientDirection.name
             prefs[Keys.PREVIEWFPS] = next.previewFps
             prefs[Keys.PREVIEWSHARE] = next.previewShare
             prefs[Keys.PREVIEW_DEFAULT_UPDATED] = true

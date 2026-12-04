@@ -62,7 +62,6 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.ExpandMore
-import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -137,6 +136,8 @@ import com.vexo.studio.ui.components.studioPaneEnter
 import com.vexo.studio.ui.components.StudioSlider
 import com.vexo.studio.ui.components.StudioToggleRow
 import com.vexo.studio.ui.theme.LocalVexoPalette
+import com.vexo.studio.ui.theme.gridTileBorder
+import com.vexo.studio.ui.theme.gridTileBrush
 
 @UnstableApi
 @Composable
@@ -1670,8 +1671,7 @@ private fun PropertiesTab(
                     var showShapes by remember { mutableStateOf(false) }
                     Box {
                         TextButton(onClick = { showShapes = true }) {
-                            Text(cfg.particleShape.label)
-                            Icon(StudioIcons.ChevronDown, "Choose particle shape", modifier = Modifier.size(18.dp))
+                            Text("Shape · ${cfg.particleShape.label}")
                         }
                         DropdownMenu(expanded = showShapes, onDismissRequest = { showShapes = false }) {
                             com.vexo.studio.model.ParticleShape.entries.forEach { shape ->
@@ -2174,13 +2174,13 @@ internal fun ExpandableSectionHeader(
     if(query.isNotBlank()&&!InspectorSearch.matches(title,query))return
     val opened=expanded
     val palette = LocalVexoPalette.current
-    val sectionBorder by animateColorAsState(if(opened)palette.accent.copy(alpha=.45f) else palette.border,tween(160),label="section border")
+    val sectionBorder by animateColorAsState(gridTileBorder(palette, selected = opened),tween(160),label="section border")
     val sectionBackground by animateColorAsState(if(opened)palette.panelElevated else Color.Transparent,tween(160),label="section heading")
     Column(
         modifier = Modifier
             .fillMaxWidth()
             .border(1.dp, sectionBorder, palette.shape)
-            .background(palette.glassPanel, palette.shape)
+            .background(gridTileBrush(palette, selected = opened), palette.shape)
             .clip(palette.shape)
             .animateContentSize(tween(180))
     ) {
@@ -2195,7 +2195,6 @@ internal fun ExpandableSectionHeader(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(title, style = MaterialTheme.typography.bodyMedium, color = if (opened) palette.accent else palette.textPrimary, modifier = Modifier.weight(1f))
-            Icon(if (opened) Icons.Default.ExpandLess else Icons.Default.ExpandMore, contentDescription = null, tint = palette.textSecondary, modifier = Modifier.size(20.dp))
         }
         if (opened) {
             Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)) {

@@ -18,8 +18,12 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyGridScope
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -29,9 +33,6 @@ import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.ui.draw.clip
-import androidx.compose.material.icons.outlined.LibraryMusic
-import androidx.compose.material.icons.outlined.FileUpload
-import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Repeat
@@ -55,11 +56,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -68,20 +70,22 @@ import com.vexo.studio.data.ProjectSummary
 import com.vexo.studio.export.ExportProgress
 import com.vexo.studio.model.AppSettings
 import com.vexo.studio.model.AspectRatioPreset
+import com.vexo.studio.model.GridGradientDirection
 import com.vexo.studio.model.PauseBehavior
 import com.vexo.studio.model.ThemePreset
-import com.vexo.studio.model.VexoTemplates
 import com.vexo.studio.model.VideoResolution
 import com.vexo.studio.playback.PlaybackUiState
 import com.vexo.studio.playback.RepeatModeState
 import com.vexo.studio.ui.StudioUiState
 import com.vexo.studio.ui.StudioViewModel
 import com.vexo.studio.ui.components.StudioChipSelector
-import com.vexo.studio.ui.components.StudioColorPickerRow
 import com.vexo.studio.ui.components.StudioIcons
 import com.vexo.studio.ui.components.StudioSlider
 import com.vexo.studio.ui.components.StudioToggleRow
 import com.vexo.studio.ui.theme.LocalVexoPalette
+import com.vexo.studio.ui.theme.gridTileBorder
+import com.vexo.studio.ui.theme.gridTileBrush
+import com.vexo.studio.ui.theme.gridTileInk
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -99,74 +103,66 @@ fun ProjectsScreen(
     var deleteTarget by remember { mutableStateOf<ProjectSummary?>(null) }
     val fmt = remember { SimpleDateFormat("MMM dd · HH:mm", Locale.getDefault()) }
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(12.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Column(Modifier.weight(1f)){Text("PROJECTS",style=MaterialTheme.typography.titleMedium,color=palette.textPrimary);Text("${uiState.projects.size} saved projects · .VEXO",style=MaterialTheme.typography.labelSmall,color=palette.textSecondary)}
-            Box(
-                modifier = Modifier
-                    .background(palette.accent,palette.shape)
-                    .clickable { showNewDialog = true }
-                    .padding(horizontal = 12.dp, vertical = 7.dp)
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Default.Add, null, tint = palette.accentOn, modifier = Modifier.size(15.dp))
-                    Spacer(Modifier.width(4.dp))
-                    Text("NEW PROJECT", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = palette.accentOn)
-                }
+    WorkspaceGrid {
+        wideTile("file-heading") {
+            WorkspaceHeading("PROJECTS", "${uiState.projects.size} saved projects · .VEXO")
+        }
+        wideTile("file-new") {
+            WorkspaceTile("NEW PROJECT", "Start a new visualizer", Icons.Default.Add, featured = true) {
+                showNewDialog = true
             }
         }
-
-        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(6.dp)){
-            TextButton(onClick=onImportProject,modifier=Modifier.weight(1f)){Text("IMPORT .VEXO")}
-            TextButton(onClick={onExportProject(uiState.project.id,uiState.project.name)},modifier=Modifier.weight(1f)){Text("EXPORT CURRENT")}
+        item("file-import") {
+            WorkspaceTile("IMPORT .VEXO", "Open a project file", StudioIcons.Import, onClick = onImportProject)
         }
-        LazyColumn(Modifier.weight(1f),verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            if(uiState.projects.isEmpty())item(key="empty-projects"){ Text("No saved projects yet. Create a project or import an existing .VEXO file.",style=MaterialTheme.typography.bodySmall,color=palette.textSecondary,modifier=Modifier.padding(12.dp)) }
-            itemsIndexed(uiState.projects, key = { _, item -> item.id }) { _, proj ->
-                val isCurrent = proj.id == uiState.project.id
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .border(1.dp, if (isCurrent) palette.accent else palette.border, palette.shape)
-                        .background(palette.glassPanel, palette.shape)
-                        .clickable { vm.openProject(proj.id) }
-                        .padding(12.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(proj.name, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold,maxLines=1,overflow=TextOverflow.Ellipsis)
-                        Text(
-                            "${proj.aspectRatio.label} · ${proj.layerCount} layers · ${fmt.format(Date(proj.updatedAtMs))}",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = palette.textSecondary
-                        )
-                    }
-                    if (isCurrent) {
-                        Text("OPEN", style = MaterialTheme.typography.labelSmall, color = palette.accent)
-                        Spacer(Modifier.width(8.dp))
-                    }
-                    var menuOpen by remember(proj.id){mutableStateOf(false)}
-                    Box{
-                        IconButton(onClick={menuOpen=true},modifier=Modifier.size(44.dp)){
-                            Icon(androidx.compose.material.icons.Icons.Default.MoreVert,"Project actions",tint=palette.textSecondary)
+        item("file-export") {
+            WorkspaceTile("EXPORT CURRENT", "Back up this project", StudioIcons.Export) {
+                onExportProject(uiState.project.id, uiState.project.name)
+            }
+        }
+        wideTile("file-library-heading") {
+            WorkspaceHeading("SAVED PROJECTS", "Open a project or use its file actions")
+        }
+        if (uiState.projects.isEmpty()) wideTile("empty-projects") {
+            WorkspacePanel {
+                Text("No saved projects yet. Create a project or import an existing .VEXO file.",
+                    style = MaterialTheme.typography.bodyMedium, color = palette.textSecondary)
+            }
+        }
+        items(uiState.projects, key = { "project-${it.id}" }) { proj ->
+            val current = proj.id == uiState.project.id
+            var menuOpen by remember(proj.id) { mutableStateOf(false) }
+            WorkspacePanel(selected = current, onClick = { vm.openProject(proj.id) }) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                    WorkspaceGlyph(StudioIcons.Folder)
+                    Box {
+                        IconButton(onClick = { menuOpen = true }) {
+                            Icon(Icons.Default.MoreVert, "Project actions", tint = palette.textSecondary)
                         }
-                        androidx.compose.material3.DropdownMenu(expanded=menuOpen,onDismissRequest={menuOpen=false}){
-                            androidx.compose.material3.DropdownMenuItem(text={Text("Export .VEXO")},onClick={menuOpen=false;onExportProject(proj.id,proj.name)})
-                            androidx.compose.material3.DropdownMenuItem(text={Text("Recover previous")},onClick={menuOpen=false;vm.restorePreviousProject(proj.id)})
-                            androidx.compose.material3.DropdownMenuItem(text={Text("Duplicate")},onClick={menuOpen=false;vm.duplicateProject(proj.id)})
-                            androidx.compose.material3.DropdownMenuItem(text={Text("Delete",color=palette.danger)},onClick={menuOpen=false;deleteTarget=proj})
+                        androidx.compose.material3.DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                            androidx.compose.material3.DropdownMenuItem(text = { Text("Export .VEXO") }, onClick = {
+                                menuOpen = false; onExportProject(proj.id, proj.name)
+                            })
+                            androidx.compose.material3.DropdownMenuItem(text = { Text("Recover previous") }, onClick = {
+                                menuOpen = false; vm.restorePreviousProject(proj.id)
+                            })
+                            androidx.compose.material3.DropdownMenuItem(text = { Text("Duplicate") }, onClick = {
+                                menuOpen = false; vm.duplicateProject(proj.id)
+                            })
+                            androidx.compose.material3.DropdownMenuItem(text = { Text("Delete", color = palette.danger) }, onClick = {
+                                menuOpen = false; deleteTarget = proj
+                            })
                         }
                     }
                 }
+                Text(proj.name, style = MaterialTheme.typography.titleSmall, color = palette.textPrimary,
+                    minLines = 2, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text("${proj.aspectRatio.label} · ${proj.layerCount} layers",
+                    style = MaterialTheme.typography.labelSmall, color = palette.textSecondary)
+                Text(fmt.format(Date(proj.updatedAtMs)), style = MaterialTheme.typography.labelSmall,
+                    color = palette.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(if (current) "OPEN" else "PROJECT", style = MaterialTheme.typography.labelSmall,
+                    color = if (current) palette.accent else palette.textSecondary)
             }
         }
     }
@@ -224,127 +220,106 @@ fun AudioLibraryScreen(
         DeviceLibraryPanel(vm, onBack={showLibrary=false})
         return
     }
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(12.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Column(Modifier.weight(1f)){Text("AUDIO LIBRARY",style=MaterialTheme.typography.titleMedium,color=palette.textPrimary);Text("${playback.queue.size} tracks in project queue",style=MaterialTheme.typography.labelSmall,color=palette.textSecondary)}
-            Box(
-                modifier = Modifier
-                    .background(palette.accent,palette.shape)
-                    .clickable(onClick = onImportAudio)
-                    .padding(horizontal = 12.dp, vertical = 7.dp)
-            ) {
-                Text("IMPORT AUDIO", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = palette.accentOn)
+    var clearQueue by rememberSaveable { mutableStateOf(false) }
+    var showPlaybackOptions by rememberSaveable { mutableStateOf(false) }
+    if (clearQueue) AlertDialog(
+        onDismissRequest = { clearQueue = false },
+        title = { Text("CLEAR AUDIO QUEUE?") },
+        text = { Text("Removes tracks from this project, not from your device.") },
+        confirmButton = { TextButton(onClick = { vm.clearProjectAudioQueue(); clearQueue = false }) { Text("CLEAR") } },
+        dismissButton = { TextButton(onClick = { clearQueue = false }) { Text("CANCEL") } }
+    )
+    WorkspaceGrid {
+        wideTile("audio-heading") {
+            WorkspaceHeading("AUDIO LIBRARY", "${playback.queue.size} tracks in project queue")
+        }
+        wideTile("audio-import") {
+            WorkspaceTile("IMPORT AUDIO", "Add tracks to this project", StudioIcons.Import, featured = true, onClick = onImportAudio)
+        }
+        item("audio-library") { WorkspaceTile("DEVICE LIBRARY", "Browse local music", StudioIcons.Music) { showLibrary = true } }
+        item("audio-effects") { WorkspaceTile("EQ / FX", "Shape your sound", StudioIcons.Sliders) { showEffects = true } }
+        item("audio-palette") { WorkspaceTile("AUTO PALETTE", "Use artwork colors", StudioIcons.Image, onClick = vm::applyArtworkPalette) }
+        item("audio-options") {
+            WorkspaceTile("PLAYBACK OPTIONS", "Sleep timer and track fade", StudioIcons.Settings, selected = showPlaybackOptions) {
+                showPlaybackOptions = !showPlaybackOptions
             }
         }
-
-        Row(Modifier.fillMaxWidth(), horizontalArrangement=Arrangement.SpaceBetween) {
-            TextButton(onClick={showLibrary=true}) { Text("DEVICE LIBRARY") }
-            TextButton(onClick={showEffects=true}) { Text("EQ / FX") }
-            TextButton(onClick=vm::applyArtworkPalette) { Text("AUTO PALETTE") }
-        }
-        var clearQueue by remember{mutableStateOf(false)}
-        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){
-            Text("Queue is saved per project",style=MaterialTheme.typography.labelSmall,color=palette.textSecondary)
-            TextButton(enabled=playback.queue.isNotEmpty(),onClick={clearQueue=true}){Text("CLEAR QUEUE")}
-        }
-        if(clearQueue)AlertDialog(onDismissRequest={clearQueue=false},title={Text("CLEAR AUDIO QUEUE?")},text={Text("Removes tracks from this project, not from your device.")},confirmButton={TextButton(onClick={vm.clearProjectAudioQueue();clearQueue=false}){Text("CLEAR")}},dismissButton={TextButton(onClick={clearQueue=false}){Text("CANCEL")}})
-        if(playback.importTotal>0){
-            Text("Importing audio: ${playback.importCompleted}/${playback.importTotal}",style=MaterialTheme.typography.labelSmall,color=palette.accent)
-            TextButton(onClick={vm.playbackController.cancelAudioImport()}){Text("CANCEL IMPORT")}
-        }
-        playback.errorMessage?.let{message->Text(message,color=palette.danger,style=MaterialTheme.typography.bodySmall)}
-        var showPlaybackOptions by remember{mutableStateOf(false)}
-        TextButton(onClick={showPlaybackOptions=!showPlaybackOptions},modifier=Modifier.fillMaxWidth()){Text(if(showPlaybackOptions)"HIDE PLAYBACK OPTIONS" else "PLAYBACK OPTIONS")}
-        if(showPlaybackOptions){
-        val sleep by vm.sleepRemaining.collectAsState()
-        StudioChipSelector("Sleep timer" + if(sleep>0) " · "+formatDuration(sleep*1000) else "", listOf(0,15,30,60,120), if(sleep==0L) 0 else ((sleep+59)/60).toInt(), {if(it==0) "Off" else "$it min"}) { vm.setSleepTimer(it) }
-        StudioChipSelector("Track transition (fade, no overlap)",listOf(0,1000,2000,3000,5000),playback.transitionFadeMs,{if(it==0)"Off" else "${it/1000}s"},vm.playbackController::setTransitionFade)
-        }
-        // Queue controls: shuffle, repeat, volume
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .border(1.dp, palette.border, palette.shape)
-                .background(palette.glassPanel, palette.shape)
-                .padding(horizontal = 10.dp, vertical = 6.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            IconButton(onClick = { vm.playbackController.toggleShuffle() }, modifier = Modifier.size(34.dp)) {
-                Icon(
-                    Icons.Default.Shuffle,
-                    "Shuffle",
-                    tint = if (playback.shuffleEnabled) palette.accent else palette.textSecondary
-                )
-            }
-            IconButton(onClick = { vm.playbackController.cycleRepeatMode() }, modifier = Modifier.size(34.dp)) {
-                Icon(
-                    if (playback.repeatMode == RepeatModeState.ONE) Icons.Default.RepeatOne else Icons.Default.Repeat,
-                    "Repeat",
-                    tint = if (playback.repeatMode != RepeatModeState.OFF) palette.accent else palette.textSecondary
-                )
-            }
-            Spacer(Modifier.width(8.dp))
-            Box(modifier = Modifier.weight(1f)) {
-                StudioSlider(
-                    label = "Volume",
-                    value = playback.volume,
-                    min = 0f,
-                    max = 1f,
-                    defaultValue = 1f,
-                    step = 0.05f,
-                    showHelpIcon = false,
-                    onValueChange = { vm.playbackController.setVolume(it) }
-                )
+        if (showPlaybackOptions) wideTile("audio-options-panel") {
+            WorkspacePanel {
+                val sleep by vm.sleepRemaining.collectAsState()
+                StudioChipSelector("Sleep timer" + if (sleep > 0) " · " + formatDuration(sleep * 1000) else "",
+                    listOf(0, 15, 30, 60, 120), if (sleep == 0L) 0 else ((sleep + 59) / 60).toInt(),
+                    { if (it == 0) "Off" else "$it min" }) { vm.setSleepTimer(it) }
+                StudioChipSelector("Track transition (fade, no overlap)", listOf(0, 1000, 2000, 3000, 5000),
+                    playback.transitionFadeMs, { if (it == 0) "Off" else "${it / 1000}s" }, vm.playbackController::setTransitionFade)
             }
         }
-
-        if (playback.queue.isEmpty()) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .border(1.dp, palette.border, palette.shape)
-                    .background(palette.glassPanel, palette.shape)
-                    .padding(24.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                Text("No audio tracks imported yet. Tap IMPORT AUDIO to load MP3, WAV, FLAC, AAC, or OGG files.", style = MaterialTheme.typography.bodyMedium, color = palette.textSecondary)
+        if (playback.importTotal > 0) wideTile("audio-import-progress") {
+            WorkspacePanel {
+                Text("Importing audio: ${playback.importCompleted}/${playback.importTotal}",
+                    style = MaterialTheme.typography.labelMedium, color = palette.accent)
+                TextButton(onClick = { vm.playbackController.cancelAudioImport() }) { Text("CANCEL IMPORT") }
             }
-        } else {
-            LazyColumn(Modifier.weight(1f).fillMaxWidth(),verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                itemsIndexed(playback.queue, key = { _, t -> t.id }) { idx, track ->
-                    val current = idx == playback.currentIndex
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(palette.shape)
-                            .background(if(current)palette.glassElevated else palette.glassPanel,palette.shape)
-                            .border(1.dp, if (current) palette.accent else palette.border, palette.shape)
-                            .clickable { vm.playbackController.playIndex(idx) }
-                            .padding(horizontal=8.dp,vertical=6.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        IconButton(onClick={if(current)vm.playbackController.togglePlayPause() else vm.playbackController.playIndex(idx)},modifier=Modifier.size(40.dp)){
-                            Icon(if(current&&playback.isPlaying)Icons.Default.Pause else Icons.Default.PlayArrow,if(current&&playback.isPlaying)"Pause track" else "Play track",tint=if(current)palette.accent else palette.textSecondary,modifier=Modifier.size(18.dp))
-                        }
-                        Spacer(Modifier.width(6.dp))
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(track.title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Text("${if(current) "ACTIVE · " else "${idx+1} · "}${track.artist} · ${formatDuration(track.durationMs)}", style = MaterialTheme.typography.labelSmall, color = if(current)palette.accent else palette.textSecondary, maxLines = 1)
-                        }
-                        IconButton(enabled=idx>0,onClick={vm.playbackController.moveQueueItem(idx,idx-1)},modifier=Modifier.size(36.dp)){Icon(Icons.Default.ArrowUpward,"Move track up",tint=if(idx>0)palette.textPrimary else palette.border,modifier=Modifier.size(18.dp))}
-                        IconButton(enabled=idx<playback.queue.lastIndex,onClick={vm.playbackController.moveQueueItem(idx,idx+1)},modifier=Modifier.size(36.dp)){Icon(Icons.Default.ArrowDownward,"Move track down",tint=if(idx<playback.queue.lastIndex)palette.textPrimary else palette.border,modifier=Modifier.size(18.dp))}
-                        IconButton(onClick = { vm.playbackController.removeFromQueue(idx) }, modifier = Modifier.size(28.dp)) {
-                            Icon(Icons.Outlined.Delete, "Remove", tint = palette.danger, modifier = Modifier.size(15.dp))
-                        }
+        }
+        playback.errorMessage?.let { message ->
+            wideTile("audio-error") { Text(message, color = palette.danger, style = MaterialTheme.typography.bodySmall) }
+        }
+        wideTile("audio-volume") {
+            WorkspacePanel {
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(onClick = vm.playbackController::toggleShuffle) {
+                        Icon(Icons.Default.Shuffle, "Shuffle",
+                            tint = if (playback.shuffleEnabled) palette.accent else palette.textSecondary)
+                    }
+                    IconButton(onClick = vm.playbackController::cycleRepeatMode) {
+                        Icon(if (playback.repeatMode == RepeatModeState.ONE) Icons.Default.RepeatOne else Icons.Default.Repeat,
+                            "Repeat", tint = if (playback.repeatMode != RepeatModeState.OFF) palette.accent else palette.textSecondary)
+                    }
+                    Text("PLAYBACK", color = palette.textPrimary, style = MaterialTheme.typography.labelMedium)
+                }
+                StudioSlider("Volume", playback.volume, 0f, 1f, 1f, step = .05f, showHelpIcon = false,
+                    onValueChange = { vm.playbackController.setVolume(it) })
+            }
+        }
+        wideTile("audio-queue-heading") {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) { WorkspaceHeading("PROJECT QUEUE", "Queue is saved per project") }
+                TextButton(enabled = playback.queue.isNotEmpty(), onClick = { clearQueue = true }) { Text("CLEAR QUEUE") }
+            }
+        }
+        if (playback.queue.isEmpty()) wideTile("audio-queue-empty") {
+            WorkspacePanel {
+                Text("No audio tracks imported yet. Tap IMPORT AUDIO to load MP3, WAV, FLAC, AAC, or OGG files.",
+                    style = MaterialTheme.typography.bodyMedium, color = palette.textSecondary)
+            }
+        }
+        itemsIndexed(playback.queue, key = { _, t -> "track-${t.id}" }) { idx, track ->
+            val current = idx == playback.currentIndex
+            WorkspacePanel(selected = current, onClick = { vm.playbackController.playIndex(idx) }) {
+                IconButton(onClick = {
+                    if (current) vm.playbackController.togglePlayPause() else vm.playbackController.playIndex(idx)
+                }) {
+                    val playing = current && playback.isPlaying
+                    Icon(if (playing) Icons.Default.Pause else Icons.Default.PlayArrow,
+                        if (playing) "Pause track" else "Play track",
+                        tint = if (current) palette.accent else palette.textSecondary)
+                }
+                Text(track.title, style = MaterialTheme.typography.titleSmall, color = palette.textPrimary,
+                    minLines = 2, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(track.artist, style = MaterialTheme.typography.labelSmall, color = palette.textSecondary,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text("${if (current) "ACTIVE" else "${idx + 1}"} · ${formatDuration(track.durationMs)}",
+                    style = MaterialTheme.typography.labelSmall, color = if (current) palette.accent else palette.textSecondary)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    IconButton(enabled = idx > 0, onClick = { vm.playbackController.moveQueueItem(idx, idx - 1) }, modifier = Modifier.weight(1f)) {
+                        Icon(Icons.Default.ArrowUpward, "Move track up", modifier = Modifier.size(16.dp))
+                    }
+                    IconButton(enabled = idx < playback.queue.lastIndex,
+                        onClick = { vm.playbackController.moveQueueItem(idx, idx + 1) }, modifier = Modifier.weight(1f)) {
+                        Icon(Icons.Default.ArrowDownward, "Move track down", modifier = Modifier.size(16.dp))
+                    }
+                    IconButton(onClick = { vm.playbackController.removeFromQueue(idx) }, modifier = Modifier.weight(1f)) {
+                        Icon(Icons.Outlined.Delete, "Remove", tint = palette.danger, modifier = Modifier.size(16.dp))
                     }
                 }
             }
@@ -386,205 +361,315 @@ fun ExportScreen(
     val canExport=currentChoice!=null
     val dimensions=com.vexo.studio.export.ExportEncoderPolicy.dimensions(exp.aspectRatio.widthRatio,exp.aspectRatio.heightRatio,exp.resolution.shortSide)
 
+    var selectedPanel by rememberSaveable(uiState.project.id) { mutableStateOf<String?>(null) }
+    val panels = listOf(
+        Triple("VIDEO FORMAT", exp.aspectRatio.label, StudioIcons.Grid),
+        Triple("ENCODING & QUALITY", "Video and audio bitrate", StudioIcons.Sliders),
+        Triple("TRIM & DURATION", if (playback.durationMs > 0) formatDuration(playback.durationMs) else "No audio loaded", StudioIcons.Music),
+        Triple("SAVE LOCATION", if (exp.customOutputUri == null) "Movies/Vexo" else "Custom file", StudioIcons.Folder)
+    )
+    WorkspaceGrid {
+        wideTile("export-heading") {
+            WorkspaceHeading("EXPORT VIDEO", "Create a video from the current project")
+        }
+        wideTile("export-summary") {
+            ExportPanel("OUTPUT SUMMARY") {
+                Text("MP4 VIDEO / AAC AUDIO", style=MaterialTheme.typography.labelMedium,color=palette.accent)
+                Text(currentChoice?.let{"${it.codec} · ${if(it.hardware) "Hardware" else "Software"} · %.1f Mbps".format(it.bitrate/1_000_000.0)}?:"Checking / select supported quality",style=MaterialTheme.typography.labelSmall,color=palette.textSecondary)
+            }
+        }
+        item("export-resolution") { ExportMetric("RESOLUTION", "${dimensions.first} × ${dimensions.second}", Modifier.fillMaxWidth()) }
+        item("export-fps") { ExportMetric("FRAME RATE", "${exp.fps} FPS", Modifier.fillMaxWidth()) }
+        wideTile("export-status") {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (exportState.isRunning) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(palette.shape)
+                            .background(gridTileBrush(palette, selected = true))
+                            .border(1.dp, gridTileBorder(palette, selected = true), palette.shape)
+                            .padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            "${exportState.statusText} (${(exportState.progress * 100).toInt()}%)",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = palette.accent
+                        )
+                        LinearProgressIndicator(
+                            progress = { exportState.progress },
+                            modifier = Modifier.fillMaxWidth().height(6.dp),
+                            color = palette.accent,
+                            trackColor = palette.border
+                        )
+                        if (exportState.etaSeconds > 0) {
+                            Text("Estimated remaining: ${exportState.etaSeconds}s", style = MaterialTheme.typography.labelSmall, color = palette.textSecondary)
+                        }
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(palette.buttonShape)
+                                .border(1.dp, palette.danger, palette.buttonShape)
+                                .clickable { vm.cancelVideoExport() }
+                                .padding(vertical = 8.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text("CANCEL EXPORT", style = MaterialTheme.typography.labelSmall, color = palette.danger)
+                        }
+                    }
+                } else {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(if(canExport)palette.accent else palette.panelElevated,palette.shape)
+                            .clickable(enabled=canExport) { vm.startVideoExport(safeFilename) }
+                            .padding(vertical = 14.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(if(canExport)"START MP4 EXPORT" else if(capabilities==null)"CHECKING ENCODERS" else "SELECT SUPPORTED QUALITY", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, color = if(canExport)palette.accentOn else palette.textSecondary)
+                    }
+                }
+
+                exportState.publishedUri?.let { uri ->
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(palette.shape)
+                            .background(gridTileBrush(palette, selected = true))
+                            .border(1.dp, gridTileBorder(palette, selected = true), palette.shape)
+                            .padding(12.dp)
+                    ) {
+                        Text("Verified & saved to:\n$uri", style = MaterialTheme.typography.bodySmall, color = palette.accent)
+                    }
+                }
+                exportState.errorMessage?.let { err ->
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .border(1.dp, palette.danger)
+                            .background(palette.glassPanel, palette.shape)
+                            .padding(12.dp)
+                    ) {
+                        Text("Export error: $err", style = MaterialTheme.typography.bodySmall, color = palette.danger)
+                    }
+                }
+            }
+        }
+        wideTile("export-config-heading") { WorkspaceHeading("EXPORT SETTINGS", "Pick a card to edit its options") }
+        panels.forEach { (label, detail, icon) ->
+            item("export-option-$label") {
+                WorkspaceTile(label, detail, icon, selected = selectedPanel == label) {
+                    selectedPanel = if (selectedPanel == label) null else label
+                }
+            }
+        }
+        selectedPanel?.let { panel ->
+            wideTile("export-controls-$panel") {
+                ExportPanel(panel) {
+                    when (panel) {
+                        "VIDEO FORMAT" -> {
+                            StudioChipSelector("Aspect Ratio", AspectRatioPreset.entries, exp.aspectRatio, { it.label }) { ratio ->
+                                vm.updateExportSettings { it.copy(aspectRatio = ratio) }
+                                vm.setAspectRatio(ratio)
+                            }
+                            if(capabilities==null){
+                                Text("CHECKING DEVICE ENCODERS…",style=MaterialTheme.typography.labelSmall,color=palette.textSecondary)
+                            }else if(resolutions.isEmpty()){
+                                Text("No encoder supports the current ratio and bitrate. Try automatic bitrate or another aspect ratio.",style=MaterialTheme.typography.bodySmall,color=palette.danger)
+                            }else{
+                                StudioChipSelector("Resolution",resolutions,exp.resolution,{if(it==VideoResolution.QHD_1440)"2K / 1440p" else it.label}){res->
+                                    val supportedRates=capabilities[res].orEmpty().map{it.fps}
+                                    val fps=com.vexo.studio.export.ExportEncoderPolicy.preferredRate(supportedRates,exp.fps)
+                                    if(fps!=null)vm.updateExportSettings{it.copy(resolution=res,fps=fps)}
+                                }
+                                if(rates.isNotEmpty())StudioChipSelector("Frame Rate",rates.map{it.fps},exp.fps,{"$it FPS"}){fps->
+                                    vm.updateExportSettings{it.copy(fps=fps)}
+                                }
+                                if(currentChoice!=null)Text("${dimensions.first} × ${dimensions.second} · ${exp.fps} FPS · ${currentChoice.codec}",color=palette.accent,style=MaterialTheme.typography.labelMedium)
+                                else Text("Saved export quality is unsupported. Select an available resolution and frame rate.",color=palette.danger,style=MaterialTheme.typography.bodySmall)
+                                Text("Only device-reported supported options are shown. Changing resolution may select the nearest supported FPS.",style=MaterialTheme.typography.labelSmall,color=palette.textSecondary)
+                            }
+                        }
+                        "ENCODING & QUALITY" -> {
+                            StudioToggleRow("Automatic video bitrate",exp.adaptiveVideoBitrate){v->vm.updateExportSettings{it.copy(adaptiveVideoBitrate=v)}}
+                            if(!exp.adaptiveVideoBitrate)StudioSlider(
+                                label = "Video Bitrate",
+                                value = exp.videoBitrateMbps.toFloat(),
+                                min = 2f,
+                                max = 80f,
+                                defaultValue = 12f,
+                                units = "Mbps",
+                                step = 1f,
+                                onValueChange = { v -> vm.updateExportSettings { it.copy(videoBitrateMbps = v.toInt()) } }
+                            )
+
+                            StudioToggleRow("Prefer HEVC (H.265)",exp.useHevcIfSupported){v->vm.updateExportSettings{it.copy(useHevcIfSupported=v)}}
+                            StudioToggleRow("Hardware encoder only",exp.hardwareOnly){v->vm.updateExportSettings{it.copy(hardwareOnly=v)}}
+                            StudioChipSelector("Bitrate Mode",com.vexo.studio.model.ExportBitrateMode.entries,exp.bitrateMode,{it.name}){v->vm.updateExportSettings{it.copy(bitrateMode=v)}}
+                            StudioChipSelector("Keyframe Interval",listOf(1,2,3,4,5),exp.keyframeIntervalSec,{"$it s"}){v->vm.updateExportSettings{it.copy(keyframeIntervalSec=v)}}
+                            Text("Explicit VBR or CBR is available only for matching device encoders. Auto leaves rate control to the codec.",style=MaterialTheme.typography.labelSmall,color=palette.textSecondary)
+                            val heavySurface=dimensions.first.toLong()*dimensions.second>1920L*1080||exp.fps>=50
+                            if(!heavySurface)StudioToggleRow("Smooth edges (GPU MSAA)",exp.smoothEdges){v->vm.updateExportSettings{it.copy(smoothEdges=v)}}
+                            else Text("High-quality export: surface MSAA disabled to reduce GPU memory. Composition effects remain enabled.",style=MaterialTheme.typography.labelSmall,color=palette.textSecondary)
+                            StudioToggleRow("Smooth composition edges",exp.offscreenSmoothEdges){v->vm.updateExportSettings{it.copy(offscreenSmoothEdges=v)}}
+                            StudioToggleRow("High resolution image textures",exp.highResolutionTextures){v->vm.updateExportSettings{it.copy(highResolutionTextures=v)}}
+                            Text("H.264 and HEVC are tried in preference order, with hardware encoders prioritized. HEVC can be used as a fallback when H.264 is unavailable.",style=MaterialTheme.typography.labelSmall,color=palette.textSecondary)
+                            val estimatedMs=(if(exp.trimEndMs>exp.trimStartMs)minOf(trackDurMs,exp.trimEndMs) else trackDurMs)-exp.trimStartMs
+                            val targetBitrate=com.vexo.studio.export.ExportEncoderPolicy.targetBitrate(exp)
+                            if(exp.adaptiveVideoBitrate)Text("Automatic target: %.1f Mbps · adjusted to codec limits".format(targetBitrate/1_000_000.0),style=MaterialTheme.typography.labelSmall,color=palette.textSecondary)
+                            val estimatedBytes=com.vexo.studio.export.ExportBudget.encodedBytes(estimatedMs.coerceAtLeast(0L)*1000L,currentChoice?.bitrate?:targetBitrate,exp.audioBitrateKbps*1000)
+                            Text("Estimated output: %.1f MB".format(estimatedBytes/1_000_000.0),style=MaterialTheme.typography.labelMedium,color=palette.accent)
+                            StudioChipSelector("AAC Audio Bitrate", listOf(96,128,192,256,320), exp.audioBitrateKbps, { "$it kbps" }) { v -> vm.updateExportSettings { it.copy(audioBitrateKbps=v) } }
+                            Text("Video + AAC · Encoder capability and temporary storage are checked before rendering.", style=MaterialTheme.typography.bodySmall, color=palette.textSecondary)
+                        }
+                        "TRIM & DURATION" -> {
+                            if (playback.durationMs <= 0L) Text("Import audio to trim the video to your track.", style = MaterialTheme.typography.bodySmall, color = palette.textSecondary)
+                            if (playback.durationMs > 0L) {
+                                StudioSlider(
+                                    label = "Trim Start",
+                                    value = exp.trimStartMs.toFloat(),
+                                    min = 0f,
+                                    max = trackDurMs.toFloat(),
+                                    defaultValue = 0f,
+                                    units = "ms",
+                                    step = 500f,
+                                    onValueChange = { v -> vm.updateExportSettings { it.copy(trimStartMs = v.toLong()) } }
+                                )
+                                StudioSlider(
+                                    label = "Trim End (0 = Full)",
+                                    value = exp.trimEndMs.toFloat(),
+                                    min = 0f,
+                                    max = trackDurMs.toFloat(),
+                                    defaultValue = 0f,
+                                    units = "ms",
+                                    step = 500f,
+                                    onValueChange = { v -> vm.updateExportSettings { it.copy(trimEndMs = v.toLong()) } }
+                                )
+                            }
+                        }
+                        "SAVE LOCATION" -> {
+                            OutlinedTextField(value=filename,onValueChange={filename=it.take(180);autoName=false},enabled=!exportState.isRunning&&exp.customOutputUri==null,singleLine=true,label={Text("VIDEO FILE NAME")},modifier=Modifier.fillMaxWidth())
+                            Text(if(exp.customOutputUri==null)"SAVE AS: $safeFilename" else "The selected document name is used. Reset location to edit.",style=MaterialTheme.typography.labelSmall,color=palette.textSecondary)
+                            TextButton(enabled=!exportState.isRunning&&exp.customOutputUri==null,onClick={filename=com.vexo.studio.export.ExportFileName.defaultName();autoName=true}){Text("AUTO DATE / TIME NAME")}
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Box(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .border(1.dp, palette.border, palette.shape)
+                                        .background(palette.glassPanel, palette.shape)
+                                        .clickable(enabled=!exportState.isRunning){onPickExportUri(safeFilename)}
+                                        .padding(vertical = 10.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        if (exp.customOutputUri == null) "DEST: MOVIES/VEXO" else "CUSTOM FILE SET",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = palette.textPrimary
+                                    )
+                                }
+                                if (exp.customOutputUri != null) {
+                                    Box(
+                                        modifier = Modifier
+                                            .border(1.dp, palette.border, palette.shape)
+                                            .background(palette.glassPanel, palette.shape)
+                                            .clickable { vm.updateExportSettings { it.copy(customOutputUri = null) } }
+                                            .padding(horizontal = 12.dp, vertical = 10.dp)
+                                    ) {
+                                        Text("RESET", style = MaterialTheme.typography.labelSmall, color = palette.textSecondary)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** Width follows the measured workspace, not the device or orientation label. */
+@Composable
+private fun WorkspaceGrid(content: LazyGridScope.() -> Unit) {
+    val readableTileWidth = 154.dp * LocalDensity.current.fontScale.coerceAtLeast(1f)
+    LazyVerticalGrid(
+        columns = GridCells.Adaptive(readableTileWidth),
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(12.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+        content = content
+    )
+}
+
+private fun LazyGridScope.wideTile(key: String, content: @Composable () -> Unit) {
+    item(key = key, span = { GridItemSpan(maxLineSpan) }) { content() }
+}
+
+@Composable
+private fun WorkspaceHeading(title: String, subtitle: String) {
+    val palette = LocalVexoPalette.current
+    Column(Modifier.fillMaxWidth().padding(vertical = 2.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Text(title, style = MaterialTheme.typography.titleMedium, color = palette.textPrimary)
+        Text(subtitle, style = MaterialTheme.typography.bodySmall, color = palette.textSecondary)
+    }
+}
+
+@Composable
+private fun WorkspaceGlyph(icon: ImageVector) {
+    val palette = LocalVexoPalette.current
+    Box(Modifier.size(32.dp).clip(palette.buttonShape).background(palette.accent.copy(alpha = .15f)),
+        contentAlignment = Alignment.Center) {
+        Icon(icon, null, tint = palette.accent, modifier = Modifier.size(18.dp))
+    }
+}
+
+@Composable
+private fun WorkspacePanel(
+    modifier: Modifier = Modifier,
+    featured: Boolean = false,
+    selected: Boolean = false,
+    onClick: (() -> Unit)? = null,
+    content: @Composable () -> Unit
+) {
+    val palette = LocalVexoPalette.current
+    val action = if (onClick != null) Modifier.clickable(role = Role.Button, onClick = onClick) else Modifier
     Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(12.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
-    ) {
-        Text("EXPORT VIDEO",style=MaterialTheme.typography.titleMedium,color=palette.textPrimary)
-        ExportPanel("OUTPUT SUMMARY"){
-            Text("MP4 VIDEO / AAC AUDIO", style=MaterialTheme.typography.labelMedium,color=palette.accent)
-            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)){
-                ExportMetric("RESOLUTION","${dimensions.first} × ${dimensions.second}",Modifier.weight(1f))
-                ExportMetric("FRAME RATE","${exp.fps} FPS",Modifier.weight(1f))
-            }
-            Text(currentChoice?.let{"${it.codec} · ${if(it.hardware) "Hardware" else "Software"} · %.1f Mbps".format(it.bitrate/1_000_000.0)}?:"Checking / select supported quality",style=MaterialTheme.typography.labelSmall,color=palette.textSecondary)
-        }
-        ExportPanel("VIDEO FORMAT"){
+        modifier.fillMaxWidth().clip(palette.shape)
+            .background(gridTileBrush(palette, featured = featured, selected = selected))
+            .border(1.dp, gridTileBorder(palette, featured = featured, selected = selected), palette.shape)
+            .then(if (selected) Modifier.semantics { this.selected = true } else Modifier)
+            .then(action).padding(10.dp),
+        verticalArrangement = Arrangement.spacedBy(5.dp)
+    ) { content() }
+}
 
-        StudioChipSelector("Aspect Ratio", AspectRatioPreset.entries, exp.aspectRatio, { it.label }) { ratio ->
-            vm.updateExportSettings { it.copy(aspectRatio = ratio) }
-            vm.setAspectRatio(ratio)
-        }
-        if(capabilities==null){
-            Text("CHECKING DEVICE ENCODERS…",style=MaterialTheme.typography.labelSmall,color=palette.textSecondary)
-        }else if(resolutions.isEmpty()){
-            Text("No encoder supports the current ratio and bitrate. Try automatic bitrate or another aspect ratio.",style=MaterialTheme.typography.bodySmall,color=palette.danger)
-        }else{
-            StudioChipSelector("Resolution",resolutions,exp.resolution,{if(it==VideoResolution.QHD_1440)"2K / 1440p" else it.label}){res->
-                val supportedRates=capabilities[res].orEmpty().map{it.fps}
-                val fps=com.vexo.studio.export.ExportEncoderPolicy.preferredRate(supportedRates,exp.fps)
-                if(fps!=null)vm.updateExportSettings{it.copy(resolution=res,fps=fps)}
-            }
-            if(rates.isNotEmpty())StudioChipSelector("Frame Rate",rates.map{it.fps},exp.fps,{"$it FPS"}){fps->
-                vm.updateExportSettings{it.copy(fps=fps)}
-            }
-            if(currentChoice!=null)Text("${dimensions.first} × ${dimensions.second} · ${exp.fps} FPS · ${currentChoice.codec}",color=palette.accent,style=MaterialTheme.typography.labelMedium)
-            else Text("Saved export quality is unsupported. Select an available resolution and frame rate.",color=palette.danger,style=MaterialTheme.typography.bodySmall)
-            Text("Only device-reported supported options are shown. Changing resolution may select the nearest supported FPS.",style=MaterialTheme.typography.labelSmall,color=palette.textSecondary)
-        }
-        }
-        ExportPanel("ENCODING & QUALITY"){
-        StudioToggleRow("Automatic video bitrate",exp.adaptiveVideoBitrate){v->vm.updateExportSettings{it.copy(adaptiveVideoBitrate=v)}}
-        if(!exp.adaptiveVideoBitrate)StudioSlider(
-            label = "Video Bitrate",
-            value = exp.videoBitrateMbps.toFloat(),
-            min = 2f,
-            max = 80f,
-            defaultValue = 12f,
-            units = "Mbps",
-            step = 1f,
-            onValueChange = { v -> vm.updateExportSettings { it.copy(videoBitrateMbps = v.toInt()) } }
-        )
-
-        StudioToggleRow("Prefer HEVC (H.265)",exp.useHevcIfSupported){v->vm.updateExportSettings{it.copy(useHevcIfSupported=v)}}
-        StudioToggleRow("Hardware encoder only",exp.hardwareOnly){v->vm.updateExportSettings{it.copy(hardwareOnly=v)}}
-        StudioChipSelector("Bitrate Mode",com.vexo.studio.model.ExportBitrateMode.entries,exp.bitrateMode,{it.name}){v->vm.updateExportSettings{it.copy(bitrateMode=v)}}
-        StudioChipSelector("Keyframe Interval",listOf(1,2,3,4,5),exp.keyframeIntervalSec,{"$it s"}){v->vm.updateExportSettings{it.copy(keyframeIntervalSec=v)}}
-        Text("Explicit VBR or CBR is available only for matching device encoders. Auto leaves rate control to the codec.",style=MaterialTheme.typography.labelSmall,color=palette.textSecondary)
-        val heavySurface=dimensions.first.toLong()*dimensions.second>1920L*1080||exp.fps>=50
-        if(!heavySurface)StudioToggleRow("Smooth edges (GPU MSAA)",exp.smoothEdges){v->vm.updateExportSettings{it.copy(smoothEdges=v)}}
-        else Text("High-quality export: surface MSAA disabled to reduce GPU memory. Composition effects remain enabled.",style=MaterialTheme.typography.labelSmall,color=palette.textSecondary)
-        StudioToggleRow("Smooth composition edges",exp.offscreenSmoothEdges){v->vm.updateExportSettings{it.copy(offscreenSmoothEdges=v)}}
-        StudioToggleRow("High resolution image textures",exp.highResolutionTextures){v->vm.updateExportSettings{it.copy(highResolutionTextures=v)}}
-        Text("H.264 and HEVC are tried in preference order, with hardware encoders prioritized. HEVC can be used as a fallback when H.264 is unavailable.",style=MaterialTheme.typography.labelSmall,color=palette.textSecondary)
-        val estimatedMs=(if(exp.trimEndMs>exp.trimStartMs)minOf(trackDurMs,exp.trimEndMs) else trackDurMs)-exp.trimStartMs
-        val targetBitrate=com.vexo.studio.export.ExportEncoderPolicy.targetBitrate(exp)
-        if(exp.adaptiveVideoBitrate)Text("Automatic target: %.1f Mbps · adjusted to codec limits".format(targetBitrate/1_000_000.0),style=MaterialTheme.typography.labelSmall,color=palette.textSecondary)
-        val estimatedBytes=com.vexo.studio.export.ExportBudget.encodedBytes(estimatedMs.coerceAtLeast(0L)*1000L,currentChoice?.bitrate?:targetBitrate,exp.audioBitrateKbps*1000)
-        Text("Estimated output: %.1f MB".format(estimatedBytes/1_000_000.0),style=MaterialTheme.typography.labelMedium,color=palette.accent)
-        StudioChipSelector("AAC Audio Bitrate", listOf(96,128,192,256,320), exp.audioBitrateKbps, { "$it kbps" }) { v -> vm.updateExportSettings { it.copy(audioBitrateKbps=v) } }
-        Text("Video + AAC · Encoder capability and temporary storage are checked before rendering.", style=MaterialTheme.typography.bodySmall, color=palette.textSecondary)
-        }
-        ExportPanel("TRIM & DURATION"){
-        if (playback.durationMs > 0L) {
-            StudioSlider(
-                label = "Trim Start",
-                value = exp.trimStartMs.toFloat(),
-                min = 0f,
-                max = trackDurMs.toFloat(),
-                defaultValue = 0f,
-                units = "ms",
-                step = 500f,
-                onValueChange = { v -> vm.updateExportSettings { it.copy(trimStartMs = v.toLong()) } }
-            )
-            StudioSlider(
-                label = "Trim End (0 = Full)",
-                value = exp.trimEndMs.toFloat(),
-                min = 0f,
-                max = trackDurMs.toFloat(),
-                defaultValue = 0f,
-                units = "ms",
-                step = 500f,
-                onValueChange = { v -> vm.updateExportSettings { it.copy(trimEndMs = v.toLong()) } }
-            )
-        }
-
-        }
-        ExportPanel("SAVE LOCATION"){
-        OutlinedTextField(value=filename,onValueChange={filename=it.take(180);autoName=false},enabled=!exportState.isRunning&&exp.customOutputUri==null,singleLine=true,label={Text("VIDEO FILE NAME")},modifier=Modifier.fillMaxWidth())
-        Text(if(exp.customOutputUri==null)"SAVE AS: $safeFilename" else "The selected document name is used. Reset location to edit.",style=MaterialTheme.typography.labelSmall,color=palette.textSecondary)
-        TextButton(enabled=!exportState.isRunning&&exp.customOutputUri==null,onClick={filename=com.vexo.studio.export.ExportFileName.defaultName();autoName=true}){Text("AUTO DATE / TIME NAME")}
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .border(1.dp, palette.border, palette.shape)
-                    .background(palette.glassPanel, palette.shape)
-                    .clickable(enabled=!exportState.isRunning){onPickExportUri(safeFilename)}
-                    .padding(vertical = 10.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    if (exp.customOutputUri == null) "DEST: MOVIES/VEXO" else "CUSTOM FILE SET",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = palette.textPrimary
-                )
-            }
-            if (exp.customOutputUri != null) {
-                Box(
-                    modifier = Modifier
-                        .border(1.dp, palette.border, palette.shape)
-                        .background(palette.glassPanel, palette.shape)
-                        .clickable { vm.updateExportSettings { it.copy(customOutputUri = null) } }
-                        .padding(horizontal = 12.dp, vertical = 10.dp)
-                ) {
-                    Text("RESET", style = MaterialTheme.typography.labelSmall, color = palette.textSecondary)
-                }
-            }
-        }
-
-        }
-        if (exportState.isRunning) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .border(1.dp, palette.accent, palette.shape)
-                    .background(palette.glassPanel, palette.shape)
-                    .padding(12.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Text(
-                    "${exportState.statusText} (${(exportState.progress * 100).toInt()}%)",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = palette.accent
-                )
-                LinearProgressIndicator(
-                    progress = { exportState.progress },
-                    modifier = Modifier.fillMaxWidth().height(6.dp),
-                    color = palette.accent,
-                    trackColor = palette.border
-                )
-                if (exportState.etaSeconds > 0) {
-                    Text("Estimated remaining: ${exportState.etaSeconds}s", style = MaterialTheme.typography.labelSmall, color = palette.textSecondary)
-                }
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .border(1.dp, palette.danger)
-                        .clickable { vm.cancelVideoExport() }
-                        .padding(vertical = 8.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text("CANCEL EXPORT", style = MaterialTheme.typography.labelSmall, color = palette.danger)
+@Composable
+private fun WorkspaceTile(
+    title: String,
+    details: String,
+    icon: ImageVector,
+    featured: Boolean = false,
+    selected: Boolean = false,
+    onClick: () -> Unit
+) {
+    val palette = LocalVexoPalette.current
+    WorkspacePanel(Modifier.heightIn(min = if (featured) 64.dp else 100.dp),
+        featured = featured, selected = selected, onClick = onClick) {
+        if (featured) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                WorkspaceGlyph(icon)
+                Column(Modifier.weight(1f)) {
+                    Text(title, style = MaterialTheme.typography.titleSmall, color = palette.textPrimary)
+                    Text(details, style = MaterialTheme.typography.bodySmall, color = palette.textSecondary)
                 }
             }
         } else {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(if(canExport)palette.accent else palette.panelElevated,palette.shape)
-                    .clickable(enabled=canExport) { vm.startVideoExport(safeFilename) }
-                    .padding(vertical = 14.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(if(canExport)"START MP4 EXPORT" else if(capabilities==null)"CHECKING ENCODERS" else "SELECT SUPPORTED QUALITY", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, color = if(canExport)palette.accentOn else palette.textSecondary)
-            }
-        }
-
-        exportState.publishedUri?.let { uri ->
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .border(1.dp, palette.accent, palette.shape)
-                    .background(palette.glassPanel, palette.shape)
-                    .padding(12.dp)
-            ) {
-                Text("Verified & saved to:\n$uri", style = MaterialTheme.typography.bodySmall, color = palette.accent)
-            }
-        }
-        exportState.errorMessage?.let { err ->
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .border(1.dp, palette.danger)
-                    .background(palette.glassPanel, palette.shape)
-                    .padding(12.dp)
-            ) {
-                Text("Export error: $err", style = MaterialTheme.typography.bodySmall, color = palette.danger)
-            }
+            WorkspaceGlyph(icon)
+            Text(title, style = MaterialTheme.typography.labelMedium, color = palette.textPrimary,
+                maxLines = 2, minLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(details, style = MaterialTheme.typography.labelSmall, color = palette.textSecondary,
+                maxLines = 2, minLines = 2, overflow = TextOverflow.Ellipsis)
         }
     }
 }
@@ -614,14 +699,16 @@ fun SettingsScreen(
                 TextButton(onClick = { sectionName = null }) { Text("ALL SETTINGS") }
                 Text(section.title, style = MaterialTheme.typography.headlineSmall, color = palette.textPrimary)
                 Text(section.detail(settings), style = MaterialTheme.typography.bodySmall, color = palette.textSecondary)
-                Column(
+                if (section == StudioSettingsSection.APPEARANCE) {
+                    AppearanceSettings(vm, settings)
+                } else Column(
                     Modifier.fillMaxWidth().clip(palette.shape).background(palette.glassPanel)
                         .border(1.dp, palette.border, palette.shape).padding(10.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     when (section) {
                         StudioSettingsSection.WALLPAPER -> WallpaperSettings(vm, settings)
-                        StudioSettingsSection.APPEARANCE -> AppearanceSettings(vm, settings)
+                        StudioSettingsSection.APPEARANCE -> Unit
                         StudioSettingsSection.EDITOR -> EditorPerformanceSettings(vm, settings)
                         StudioSettingsSection.AUDIO -> AudioAnalysisSettings(vm, settings)
                         StudioSettingsSection.DIAGNOSTICS -> LocalCrashPanel()
@@ -642,7 +729,7 @@ private enum class StudioSettingsSection(val title: String, val icon: ImageVecto
     ABOUT("About Vexo", StudioIcons.Grid, false);
 
     fun detail(settings: AppSettings): String = when (this) {
-        APPEARANCE -> "${settings.themePreset.label} · Theme, corners and controls"
+        APPEARANCE -> "${settings.themePreset.label} · Colors, gradients, corners and controls"
         WALLPAPER -> if (settings.wallpaperUri.isBlank()) "Choose a workspace backdrop" else "Wallpaper enabled"
         EDITOR -> "${settings.previewFps} FPS · Preview area and render quality"
         AUDIO -> "FFT ${settings.defaultFftSize} · Default response"
@@ -669,10 +756,10 @@ private fun SettingsDashboard(settings: AppSettings, onOpen: (StudioSettingsSect
                         val width = LibraryWorkspaceGrid.settingsSpan(columns, tile.featured)
                         Column(
                             Modifier.weight(width.toFloat()).heightIn(min = if (tile.featured) 106.dp else 98.dp)
+                                .then(if (tile == StudioSettingsSection.APPEARANCE) Modifier.testTag("appearance_category") else Modifier)
                                 .clip(palette.shape)
-                                .background(if (tile.featured) Brush.linearGradient(listOf(palette.accent.copy(alpha = .14f), palette.panelElevated))
-                                    else Brush.linearGradient(listOf(palette.glassPanel, palette.glassPanel)))
-                                .border(1.dp, if (tile.featured) palette.accent.copy(alpha = .35f) else palette.border, palette.shape)
+                                .background(gridTileBrush(palette, featured = tile.featured))
+                                .border(1.dp, gridTileBorder(palette, featured = tile.featured), palette.shape)
                                 .clickable(role = Role.Button, onClickLabel = "Open settings category") { onOpen(tile) }
                                 .padding(10.dp),
                             verticalArrangement = Arrangement.spacedBy(4.dp)
@@ -682,7 +769,7 @@ private fun SettingsDashboard(settings: AppSettings, onOpen: (StudioSettingsSect
                                     .clip(palette.buttonShape).background(palette.accent.copy(alpha = .13f)),
                                 contentAlignment = Alignment.Center
                             ) {
-                                Icon(tile.icon, contentDescription = null, tint = palette.accent,
+                                Icon(tile.icon, contentDescription = null, tint = gridTileInk(palette),
                                     modifier = Modifier.size(if (tile.featured) 20.dp else 16.dp))
                             }
                             Text(tile.title, style = MaterialTheme.typography.titleSmall, color = palette.textPrimary)
@@ -699,32 +786,6 @@ private fun SettingsDashboard(settings: AppSettings, onOpen: (StudioSettingsSect
 
 @UnstableApi
 @Composable
-private fun AppearanceSettings(vm: StudioViewModel, settings: AppSettings) {
-    StudioChipSelector("Theme Preset", ThemePreset.entries, settings.themePreset, { it.label }) { theme ->
-        vm.updateSettings { it.copy(themePreset = theme) }
-    }
-    StudioToggleRow("Apply accent to every theme",settings.customAccentAllThemes){v->vm.updateSettings{it.copy(customAccentAllThemes=v)}}
-    StudioColorPickerRow("Custom Accent", settings.customAccentArgb) { col ->
-        vm.updateSettings { it.copy(customAccentArgb = col) }
-    }
-    StudioToggleRow("Separate corner controls",settings.separateCornerRadii){v->vm.updateSettings{it.copy(separateCornerRadii=v)}}
-    if(!settings.separateCornerRadii)StudioSlider("Global corner radius", settings.cornerRadiusDp, 0f, 28f, 12f, "dp", 1f, onValueChange = { value -> vm.updateSettings { it.copy(cornerRadiusDp = value) } })
-    else{
-        StudioSlider("Cards & lists",settings.cardRadiusDp,0f,40f,12f,"dp",1f,onValueChange={v->vm.updateSettings{it.copy(cardRadiusDp=v)}})
-        StudioSlider("Buttons & chips",settings.buttonRadiusDp,0f,40f,12f,"dp",1f,onValueChange={v->vm.updateSettings{it.copy(buttonRadiusDp=v)}})
-        StudioSlider("Dialogs",settings.dialogRadiusDp,0f,40f,20f,"dp",1f,onValueChange={v->vm.updateSettings{it.copy(dialogRadiusDp=v)}})
-        StudioSlider("Navigation",settings.navigationRadiusDp,0f,40f,32f,"dp",1f,onValueChange={v->vm.updateSettings{it.copy(navigationRadiusDp=v)}})
-        StudioSlider("Music player",settings.playerRadiusDp,0f,40f,16f,"dp",1f,onValueChange={v->vm.updateSettings{it.copy(playerRadiusDp=v)}})
-    }
-    StudioSlider("Slider control size", settings.controlScale, 0.85f, 1.25f, 1f, "x", 0.05f, onValueChange = { value -> vm.updateSettings { it.copy(controlScale = value) } })
-    StudioSlider("Interface text size", settings.uiTextScale, 0.9f, 1.25f, 1f, "x", 0.05f, onValueChange = { value -> vm.updateSettings { it.copy(uiTextScale = value) } })
-    StudioToggleRow("Uppercase interface text", settings.uppercaseInterfaceText) { enabled ->
-        vm.updateSettings { it.copy(uppercaseInterfaceText = enabled) }
-    }
-}
-
-@UnstableApi
-@Composable
 private fun EditorPerformanceSettings(vm: StudioViewModel, settings: AppSettings) {
     StudioToggleRow("Portrait overlay workspace", settings.portraitOverlay) { value -> vm.updateSettings { it.copy(portraitOverlay = value) } }
     StudioSlider("Preview area", settings.previewShare * 100f, 30f, 65f, AppSettings.DEFAULT_PREVIEW_SHARE * 100f, "%", 1f, onValueChange = { value -> vm.updateSettings { it.copy(previewShare = value / 100f) } })
@@ -734,7 +795,36 @@ private fun EditorPerformanceSettings(vm: StudioViewModel, settings: AppSettings
     StudioToggleRow("Live preview diagnostics",settings.showPreviewDiagnostics){v->vm.updateSettings{it.copy(showPreviewDiagnostics=v)}}
     Text("Reports measured render callbacks, CPU submission time and estimated texture/FBO allocation. Not total GPU memory or GPU execution time.",style=MaterialTheme.typography.labelSmall)
     Text("Lower preview resolution reduces GPU load. MP4 export resolution stays unchanged.",style=MaterialTheme.typography.labelSmall)
-    TextButton(onClick = { vm.updateSettings { current -> current.copy(themePreset = ThemePreset.LIME_STUDIO, customAccentArgb = 0xFFC5F84A.toInt(), glassEnabled = false, glassOpacity = 1f, backdropBlurDp = 36f, cornerRadiusDp = 12f, separateCornerRadii=false, cardRadiusDp=12f, buttonRadiusDp=12f, dialogRadiusDp=20f, navigationRadiusDp=32f, playerRadiusDp=16f, controlScale = 1f, uiTextScale = 1f, uppercaseInterfaceText = false, previewFps = 30, previewScale=1f, adaptivePreview=false, showPreviewDiagnostics=false, previewShare = AppSettings.DEFAULT_PREVIEW_SHARE, portraitOverlay = false) } }) { Text("RESET INTERFACE SETTINGS") }
+    TextButton(onClick = {
+        vm.updateSettings { current ->
+            current.copy(
+                themePreset = ThemePreset.LIME_STUDIO,
+                customAccentArgb = 0xFFC5F84A.toInt(),
+                glassEnabled = false,
+                glassOpacity = 1f,
+                backdropBlurDp = 36f,
+                cornerRadiusDp = 12f,
+                separateCornerRadii = false,
+                cardRadiusDp = 12f,
+                buttonRadiusDp = 12f,
+                dialogRadiusDp = 20f,
+                navigationRadiusDp = 32f,
+                playerRadiusDp = 16f,
+                controlScale = 1f,
+                uiTextScale = 1f,
+                uppercaseInterfaceText = false,
+                previewFps = 30,
+                previewScale = 1f,
+                adaptivePreview = false,
+                showPreviewDiagnostics = false,
+                previewShare = AppSettings.DEFAULT_PREVIEW_SHARE,
+                portraitOverlay = false,
+                gridGradientEnabled = true,
+                gridGradientStrength = AppSettings.DEFAULT_GRID_GRADIENT,
+                gridGradientDirection = GridGradientDirection.DIAGONAL
+            )
+        }
+    }) { Text("RESET INTERFACE SETTINGS") }
 }
 
 @UnstableApi
@@ -776,17 +866,17 @@ private fun LocalCrashPanel(){
 @Composable
 private fun ExportPanel(title:String,content:@Composable ()->Unit){
     val p=LocalVexoPalette.current
-    Column(Modifier.fillMaxWidth().background(p.glassPanel,p.shape).border(1.dp,p.border,p.shape).padding(12.dp),verticalArrangement=Arrangement.spacedBy(6.dp)){
-        Text(title,style=MaterialTheme.typography.labelMedium,color=p.accent)
+    WorkspacePanel(featured = true) {
+        Text(title, style = MaterialTheme.typography.labelMedium, color = p.accent)
         content()
     }
 }
 @Composable
 private fun ExportMetric(label:String,value:String,modifier:Modifier){
     val p=LocalVexoPalette.current
-    Column(modifier.background(p.panelElevated,p.shape).padding(10.dp)){
-        Text(label,style=MaterialTheme.typography.labelSmall,color=p.textSecondary)
-        Text(value,style=MaterialTheme.typography.titleMedium,color=p.textPrimary,maxLines=1)
+    WorkspacePanel(modifier) {
+        Text(label, style = MaterialTheme.typography.labelSmall, color = p.textSecondary)
+        Text(value, style = MaterialTheme.typography.titleMedium, color = p.textPrimary, maxLines = 2)
     }
 }
 @UnstableApi

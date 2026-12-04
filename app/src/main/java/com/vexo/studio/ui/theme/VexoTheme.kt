@@ -21,6 +21,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.vexo.studio.model.AppSettings
+import com.vexo.studio.model.GridGradientDirection
 import com.vexo.studio.model.ThemePreset
 
 data class VexoPalette(
@@ -43,7 +44,10 @@ data class VexoPalette(
     val buttonRadius:Float=12f,
     val dialogRadius:Float=20f,
     val navigationRadius:Float=32f,
-    val playerRadius:Float=16f
+    val playerRadius:Float=16f,
+    val gridGradientEnabled: Boolean = true,
+    val gridGradientStrength: Float = AppSettings.DEFAULT_GRID_GRADIENT,
+    val gridGradientDirection: GridGradientDirection = GridGradientDirection.DIAGONAL
 ) {
     private fun rounded(value:Float)=RoundedCornerShape(value.takeIf{it.isFinite()}?.coerceIn(0f,40f)?.dp?:12.dp)
     val shape get() = rounded(if(separateCorners)cardRadius else radiusDp)
@@ -129,7 +133,11 @@ fun VexoTheme(
     }
 
     val themed = if(settings.customAccentAllThemes) basePalette.copy(accent=customAccent,accentOn=if(customAccent.luminance()>.179f) Color.Black else Color.White) else basePalette
-    val palette = themed.copy(radiusDp = settings.cornerRadiusDp, controlScale = settings.controlScale.coerceIn(0.85f, 1.25f), glassEnabled = settings.glassEnabled, glassOpacity = settings.glassOpacity, wallpaperActive=settings.wallpaperUri.isNotBlank(),separateCorners=settings.separateCornerRadii,cardRadius=settings.cardRadiusDp,buttonRadius=settings.buttonRadiusDp,dialogRadius=settings.dialogRadiusDp,navigationRadius=settings.navigationRadiusDp,playerRadius=settings.playerRadiusDp)
+    val palette = themed.copy(radiusDp = settings.cornerRadiusDp, controlScale = settings.controlScale.coerceIn(0.85f, 1.25f), glassEnabled = settings.glassEnabled, glassOpacity = settings.glassOpacity, wallpaperActive=settings.wallpaperUri.isNotBlank(),separateCorners=settings.separateCornerRadii,cardRadius=settings.cardRadiusDp,buttonRadius=settings.buttonRadiusDp,dialogRadius=settings.dialogRadiusDp,navigationRadius=settings.navigationRadiusDp,playerRadius=settings.playerRadiusDp,
+        gridGradientEnabled = settings.gridGradientEnabled,
+        gridGradientStrength = AppSettings.safeGridGradient(settings.gridGradientStrength),
+        gridGradientDirection = settings.gridGradientDirection
+    )
     val isLight = settings.themePreset in setOf(ThemePreset.CLEAN_LIGHT,ThemePreset.CITRUS_LIGHT)
     val colorScheme = if (isLight) {
         lightColorScheme(

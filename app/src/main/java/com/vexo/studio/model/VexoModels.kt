@@ -874,6 +874,11 @@ enum class PauseBehavior(val label: String) {
 }
 
 @Serializable
+enum class GridGradientDirection(val label: String) {
+    DIAGONAL("Diagonal"), HORIZONTAL("Horizontal"), VERTICAL("Vertical")
+}
+
+@Serializable
 data class AppSettings(
     val themePreset: ThemePreset = ThemePreset.LIME_STUDIO,
     val customAccentArgb: Int = 0xFFC5F84A.toInt(),
@@ -907,10 +912,18 @@ data class AppSettings(
     val profileGender: String = "",
     val profileBio: String = "",
     val profilePhotoUri: String = "",
-    val uppercaseInterfaceText: Boolean = false
+    val uppercaseInterfaceText: Boolean = false,
+    val gridGradientEnabled: Boolean = true,
+    val gridGradientStrength: Float = DEFAULT_GRID_GRADIENT,
+    val gridGradientDirection: GridGradientDirection = GridGradientDirection.DIAGONAL
 ) {
     companion object {
         const val DEFAULT_PREVIEW_SHARE = 0.50f
+        const val DEFAULT_GRID_GRADIENT = .18f
+        const val MAX_GRID_GRADIENT = .55f
+
+        fun safeGridGradient(value: Float?): Float =
+            value?.takeIf { it.isFinite() }?.coerceIn(0f, MAX_GRID_GRADIENT) ?: DEFAULT_GRID_GRADIENT
     }
 }
 
