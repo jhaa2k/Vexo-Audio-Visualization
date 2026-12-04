@@ -949,7 +949,10 @@ private fun PropertiesTab(
         ExpandableSectionHeader(
             title = "Surface Projection / 3D Perspective",
             expanded = expandedSections["surfaceProjection"] ?: (expandedSections.isEmpty() && layer.common.surfaceProjection != null),
-            onToggle = { toggleAccordion(expandedSections, "surfaceProjection") }
+            onToggle = {
+                if (expandedSections.isEmpty() && layer.common.surfaceProjection != null) expandedSections["surfaceProjection"] = true
+                toggleAccordion(expandedSections, "surfaceProjection")
+            }
         ) {
             val projection = layer.common.surfaceProjection
             StudioToggleRow("Surface Projection", projection != null) { enabled ->
@@ -966,7 +969,10 @@ private fun PropertiesTab(
         ExpandableSectionHeader(
             title = "General & Transform",
             expanded = expandedSections["transform"] ?: (expandedSections.isEmpty() && layer.common.surfaceProjection == null),
-            onToggle = { toggleAccordion(expandedSections, "transform") }
+            onToggle = {
+                if (expandedSections.isEmpty() && layer.common.surfaceProjection != null) expandedSections["transform"] = false
+                toggleAccordion(expandedSections, "transform")
+            }
         ) {
             StudioToggleRow(
                 label = "Visible",
