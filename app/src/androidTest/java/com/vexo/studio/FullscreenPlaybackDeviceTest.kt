@@ -64,7 +64,7 @@ class FullscreenPlaybackDeviceTest {
                 command("Fullscreen").performClick()
                 compose.waitUntil(30_000) { shown(props) && shown(canvas) && shown(command("Play")) }
                 val pausedBounds = surfaceBounds(activity)
-                assertTrue(pausedBounds.width > pausedBounds.height)
+                assertTrue(pausedBounds.width() > pausedBounds.height())
                 command("Play").performClick()
                 waitFor("audio playback to start", 12_000) { app.playbackController.state.value.isPlaying }
                 waitFor("landscape controls to auto-hide", 8_000) {
