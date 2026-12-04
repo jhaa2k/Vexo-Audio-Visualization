@@ -119,7 +119,7 @@ class VexoGlRenderer(
 
     // Reusable buffers (zero per-frame large allocations)
     private val mvpMatrix = FloatArray(16)
-    private val surfaceMatrix = FloatArray(16)
+    private val projectionMatrices = com.vexo.studio.engine.scene.SurfaceProjectionMatrixCache()
     private val surfaceOrtho = FloatArray(16)
     private val orthoMatrix = FloatArray(16)
     private val tempMatrix = FloatArray(16)
@@ -515,9 +515,9 @@ class VexoGlRenderer(
         if (rot != 0f) Matrix.rotateM(tempMatrix, 0, rot, 0f, 0f, 1f)
         if (sx != 1f || sy != 1f) Matrix.scaleM(tempMatrix, 0, sx, sy, 1f)
         Matrix.translateM(tempMatrix, 0, -transform.safeAlignment(c.alignmentX) * w, -transform.safeAlignment(c.alignmentY) * h, 0f)
-        val projection = c.surfaceProjection
-        if (projection != null && com.vexo.studio.engine.scene.SurfaceProjectionMath.writeMatrix(projection, w, h, surfaceMatrix)) {
-            Matrix.multiplyMM(surfaceOrtho, 0, orthoMatrix, 0, surfaceMatrix, 0)
+        val projection = c.surfaceProjection?.let { projectionMatrices.matrixFor(it, w, h) }
+        if (projection != null) {
+            Matrix.multiplyMM(surfaceOrtho, 0, orthoMatrix, 0, projection, 0)
             Matrix.multiplyMM(mvpMatrix, 0, surfaceOrtho, 0, tempMatrix, 0)
         } else {
             Matrix.multiplyMM(mvpMatrix, 0, orthoMatrix, 0, tempMatrix, 0)

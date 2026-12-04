@@ -1,6 +1,6 @@
 package com.vexo.studio.ui.components
 
-/** Use the actual preview pane width, not screen orientation, for controls. */
+/** Use measured workspace and preview widths to reserve space for essential controls. */
 object StudioLayoutPolicy{
     fun previewZoom(current:Float,delta:Float):Float{
         val base=current.takeIf{it.isFinite()}?.coerceIn(.5f,3.5f)?:1f
@@ -31,11 +31,27 @@ object StudioLayoutPolicy{
     /** Landscape phones reserve a narrow tool rail and prioritize the canvas. */
     fun landscapeEditor(widthDp:Float,landscape:Boolean):Boolean = landscape&&widthDp.isFinite()&&widthDp>=560f
     fun landscapePreviewShare(availableWidthDp:Float):Float {
-        if(!availableWidthDp.isFinite()||availableWidthDp<500f)return .55f
-        return .60f.coerceAtMost(1f-260f/availableWidthDp).coerceAtLeast(.48f)
+        if (!availableWidthDp.isFinite() || availableWidthDp <= 0f) return .55f
+        // Narrow usable panes (e.g. cutouts or split-screen insets) need extra
+        // inspector room. Above 500dp keep the original preview-first balance.
+        val previewFloor = if (availableWidthDp >= 500f) .48f else .45f
+        return (1f - 260f / availableWidthDp).coerceIn(previewFloor, .60f)
+    }
+    /** Four 48 dp transport actions plus at least 48 dp for the seek track. */
+    internal fun landscapeTransport(widthDp: Float, fontScale: Float): LandscapeTransportMode {
+        val font = fontScale.takeIf { it.isFinite() }?.coerceIn(1f, 2.5f) ?: 1f
+        if (!widthDp.isFinite() || widthDp < 260f) return LandscapeTransportMode.STACKED
+        val timeWidth = 58f * font
+        return when {
+            widthDp >= 260f + 2f * timeWidth -> LandscapeTransportMode.SINGLE_BOTH
+            widthDp >= 260f + timeWidth -> LandscapeTransportMode.SINGLE_ELAPSED
+            else -> LandscapeTransportMode.SINGLE_NO_TIMES
+        }
     }
     fun compactNavigation(widthDp:Float,fontScale:Float):Boolean =
         !widthDp.isFinite() || widthDp<360f || (fontScale.isFinite()&&fontScale>1.2f&&widthDp<440f)
     fun sliderTouchHeight(scale:Float):Float =
         (40f*(scale.takeIf{it.isFinite()}?:1f).coerceIn(.85f,1.25f)).coerceAtLeast(40f)
 }
+
+internal enum class LandscapeTransportMode { STACKED, SINGLE_NO_TIMES, SINGLE_ELAPSED, SINGLE_BOTH }

@@ -11,6 +11,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.width
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
@@ -31,9 +32,9 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.size
@@ -47,7 +48,6 @@ import androidx.compose.material3.DropdownMenuItem
 import kotlinx.coroutines.delay
 import androidx.compose.material.icons.outlined.Save
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.selected
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -341,46 +341,34 @@ private fun VexoRootApp(vm: StudioViewModel, settings:com.vexo.studio.model.AppS
         bottomBar = {
             if (!uiState.isFullscreenPreview && !landscapeStudio) {
                 Column(Modifier.navigationBarsPadding().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))) {
-                if (uiState.navDestination!=NavDestination.STUDIO && playback.queue.isNotEmpty()) {
-                    com.vexo.studio.ui.screens.CompactTransportBar(playback, {vm.playbackController.togglePlayPause()}, {vm.playbackController.previous()}, {vm.playbackController.next()}, {vm.playbackController.seekTo(it)}, {audioPicker.launch(arrayOf("audio/*"))}, Modifier.fillMaxWidth().padding(horizontal=8.dp))
-                }
-                val destinations=listOf(NavDestination.STUDIO,NavDestination.PROJECTS,NavDestination.AUDIO,NavDestination.EXPORT,NavDestination.SETTINGS)
-                Surface(modifier=Modifier.fillMaxWidth().padding(horizontal=12.dp,vertical=if(compactHeight)1.dp else 4.dp),shape=palette.navShape,color=palette.glassPanel,tonalElevation=0.dp,shadowElevation=0.dp,border=androidx.compose.foundation.BorderStroke(1.dp,palette.border)){
-                    if(uiState.navDestination==NavDestination.STUDIO){
-                        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).selectableGroup().padding(3.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(3.dp)){
-                            StudioTab.entries.forEachIndexed { index, tab ->
-                                if (index > 0) StudioNavDivider()
-                                val icon = when (tab) {
-                                    StudioTab.LAYERS -> StudioIcons.Layers
-                                    StudioTab.PROPERTIES -> StudioIcons.Sliders
-                                    StudioTab.ASSETS -> StudioIcons.Image
-                                    StudioTab.PRESETS -> StudioIcons.Grid
-                                }
-                                Box(Modifier.width(48.dp), contentAlignment = Alignment.Center) {
-                                    StudioNavItem(tab.label, icon, uiState.studioTab == tab, accessibilityLabel = "Studio "+tab.label) {
-                                        vm.selectStudioTab(tab)
-                                    }
-                                }
-                            }
-                            StudioNavDivider()
-                            destinations.filter { it != NavDestination.STUDIO }.forEachIndexed { index, dest ->
-                                if (index > 0) StudioNavDivider()
-                                Box(Modifier.width(48.dp), contentAlignment = Alignment.Center) {
-                                    StudioNavItem(dest.label, dest.navigationIcon, false) { vm.navigateTo(dest) }
+                    if (uiState.navDestination != NavDestination.STUDIO && playback.queue.isNotEmpty()) {
+                        com.vexo.studio.ui.screens.CompactTransportBar(playback, {vm.playbackController.togglePlayPause()}, {vm.playbackController.previous()}, {vm.playbackController.next()}, {vm.playbackController.seekTo(it)}, {audioPicker.launch(arrayOf("audio/*"))}, Modifier.fillMaxWidth().padding(horizontal=8.dp))
+                    }
+                    Surface(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = if (compactHeight) 1.dp else 4.dp),
+                        shape = palette.navShape,
+                        color = palette.glassPanel,
+                        tonalElevation = 0.dp,
+                        shadowElevation = 0.dp,
+                        border = androidx.compose.foundation.BorderStroke(1.dp, palette.border)
+                    ) {
+                        if (uiState.navDestination == NavDestination.STUDIO) {
+                            StudioBottomDock(uiState.studioTab, vm::selectStudioTab, vm::navigateTo)
+                        } else {
+                            Row(
+                                Modifier.fillMaxWidth().selectableGroup().padding(3.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(2.dp)
+                            ) {
+                                primaryDestinations.forEach { destination ->
+                                    StudioNavItem(
+                                        destination.label, destination.navigationIcon, uiState.navDestination == destination,
+                                        modifier = Modifier.weight(1f)
+                                    ) { vm.navigateTo(destination) }
                                 }
                             }
                         }
-                    }else{
-                    Row(Modifier.fillMaxWidth().selectableGroup().padding(3.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(2.dp)){
-                        destinations.forEachIndexed { index, dest ->
-                            if (index > 0) StudioNavDivider()
-                            Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
-                                StudioNavItem(dest.label, dest.navigationIcon, uiState.navDestination == dest) { vm.navigateTo(dest) }
-                            }
-                        }
                     }
-                    }
-                }
                 }
             }
         }
@@ -514,25 +502,73 @@ private val NavDestination.navigationIcon: ImageVector
         NavDestination.SETTINGS -> StudioIcons.Settings
     }
 
+private val primaryDestinations = listOf(
+    NavDestination.STUDIO, NavDestination.PROJECTS, NavDestination.AUDIO,
+    NavDestination.EXPORT, NavDestination.SETTINGS
+)
+
+private val StudioTab.navigationIcon: ImageVector
+    get() = when (this) {
+        StudioTab.LAYERS -> StudioIcons.Layers
+        StudioTab.PROPERTIES -> StudioIcons.Sliders
+        StudioTab.ASSETS -> StudioIcons.Image
+        StudioTab.PRESETS -> StudioIcons.Grid
+    }
+
+@Composable
+private fun StudioBottomDock(
+    activeTab: StudioTab,
+    onTab: (StudioTab) -> Unit,
+    onDestination: (NavDestination) -> Unit
+) {
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        // All four editor tabs fit without horizontal scrolling. Secondary destinations
+        // are always in the Studio menu and appear as shortcuts when the dock has room.
+        val showShortcuts = maxWidth >= 520.dp
+        Row(
+            Modifier.fillMaxWidth().padding(3.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            Row(
+                Modifier.weight(1f).selectableGroup(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                StudioTab.entries.forEach { tab ->
+                    StudioNavItem(
+                        tab.label, tab.navigationIcon, activeTab == tab,
+                        accessibilityLabel = "Studio ${tab.label}",
+                        modifier = Modifier.weight(1f),
+                        showLabel = true
+                    ) { onTab(tab) }
+                }
+            }
+            if (showShortcuts) {
+                StudioNavDivider()
+                primaryDestinations.filterNot { it == NavDestination.STUDIO }.forEach { destination ->
+                    StudioNavItem(destination.label, destination.navigationIcon, false, isTab = false) {
+                        onDestination(destination)
+                    }
+                }
+            }
+        }
+    }
+}
+
 @Composable
 private fun LandscapeStudioRail(activeTab:StudioTab,inspectorVisible:Boolean,onFocus:()->Unit,onTab:(StudioTab)->Unit,onDestination:(NavDestination)->Unit){
     val p=LocalVexoPalette.current
     Row(Modifier.fillMaxHeight().background(p.panel)){
         Column(Modifier.width(52.dp).fillMaxHeight().verticalScroll(rememberScrollState()).selectableGroup().padding(vertical=2.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(2.dp)){
-            StudioNavItem(if(inspectorVisible)"Preview focus" else "Show inspector",StudioIcons.Center,!inspectorVisible,onClick=onFocus)
+            StudioNavItem(if(inspectorVisible)"Preview focus" else "Show inspector",StudioIcons.Center,!inspectorVisible,isTab=false,onClick=onFocus)
             Box(Modifier.width(28.dp).height(1.dp).background(p.border))
             StudioTab.entries.forEach{tab->
-                val glyph=when(tab){
-                    StudioTab.LAYERS->StudioIcons.Layers
-                    StudioTab.PROPERTIES->StudioIcons.Sliders
-                    StudioTab.ASSETS->StudioIcons.Image
-                    StudioTab.PRESETS->StudioIcons.Grid
-                }
-                StudioNavItem(tab.label,glyph,inspectorVisible&&activeTab==tab,accessibilityLabel="Studio "+tab.label){onTab(tab)}
+                StudioNavItem(tab.label,tab.navigationIcon,inspectorVisible&&activeTab==tab,accessibilityLabel="Studio "+tab.label){onTab(tab)}
             }
             Box(Modifier.width(28.dp).height(1.dp).background(p.border))
             listOf(NavDestination.PROJECTS,NavDestination.AUDIO,NavDestination.EXPORT,NavDestination.SETTINGS).forEach{dest->
-                StudioNavItem(dest.label,dest.navigationIcon,false){onDestination(dest)}
+                StudioNavItem(dest.label,dest.navigationIcon,false,isTab=false){onDestination(dest)}
             }
         }
         Box(Modifier.width(1.dp).fillMaxHeight().background(p.border))
@@ -545,26 +581,51 @@ private fun StudioNavDivider() {
 }
 
 @Composable
-private fun StudioNavItem(label: String, glyph: ImageVector, active: Boolean, accessibilityLabel: String = label, onClick: () -> Unit) {
+private fun StudioNavItem(
+    label: String,
+    glyph: ImageVector,
+    active: Boolean,
+    accessibilityLabel: String = label,
+    modifier: Modifier = Modifier.width(48.dp),
+    isTab: Boolean = true,
+    showLabel: Boolean = false,
+    onClick: () -> Unit
+) {
     val palette = LocalVexoPalette.current
     val fill by animateColorAsState(if (active) palette.accent.copy(alpha = .15f) else Color.Transparent, tween(150), label = "nav selection")
     val tint by animateColorAsState(if (active) palette.accent else palette.textSecondary, tween(150), label = "nav icon color")
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     val iconScale by animateFloatAsState(if (pressed) .88f else 1f, tween(120), label = "nav icon press")
-    Box(
-        Modifier.size(48.dp).clip(CircleShape).background(fill)
-            .selectable(
-                selected=active,role=Role.Tab,onClick=onClick,
-                interactionSource=interaction,indication=androidx.compose.foundation.LocalIndication.current
-            )
-            .semantics { contentDescription=accessibilityLabel },
-        contentAlignment=Alignment.Center
-    ){
+    val indication = androidx.compose.foundation.LocalIndication.current
+    val activate = if (isTab) {
+        Modifier.selectable(selected = active, role = Role.Tab, onClick = onClick,
+            interactionSource = interaction, indication = indication)
+    } else {
+        Modifier.clickable(role = Role.Button, onClick = onClick,
+            interactionSource = interaction, indication = indication)
+    }
+    Column(
+        modifier = modifier.height(48.dp).clip(if (showLabel) palette.navShape else CircleShape)
+            .background(fill)
+            .semantics { contentDescription = accessibilityLabel }
+            .then(activate),
+        verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
         Icon(
-            glyph,null,tint=tint,
-            modifier=Modifier.size(21.dp).graphicsLayer{scaleX=iconScale;scaleY=iconScale}
+            glyph, null, tint = tint,
+            modifier = Modifier.size(if (showLabel) 19.dp else 21.dp)
+                .graphicsLayer { scaleX = iconScale; scaleY = iconScale }
         )
+        if (showLabel) {
+            // The tab already has one accessible name; the visual caption isn't a second node.
+            Text(
+                label, color = tint, style = MaterialTheme.typography.labelSmall,
+                maxLines = 1, overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.clearAndSetSemantics { }
+            )
+        }
     }
 }
 

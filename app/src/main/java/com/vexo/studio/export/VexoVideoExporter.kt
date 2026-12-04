@@ -2,6 +2,7 @@ package com.vexo.studio.export
 
 import android.content.ContentValues
 import android.content.Context
+import com.vexo.studio.data.TransientStudioFiles
 import android.media.MediaCodec
 import android.media.MediaCodecInfo
 import android.media.MediaExtractor
@@ -68,7 +69,8 @@ class VexoVideoExporter(private val context: Context) {
         val supported = DeviceExportCapabilities.candidates(settings)
         check(supported.isNotEmpty()) { "No encoder supports ${width}×${height} at $fps FPS and the selected bitrate. Choose a supported combination or automatic bitrate." }
 
-        val tempFile = File.createTempFile("vexo_export_", ".mp4", context.cacheDir)
+        val staging = TransientStudioFiles.create(context.cacheDir, TransientStudioFiles.Kind.VIDEO)
+        val tempFile = staging.primary
 
         var eglDisplay: EGLDisplay = EGL14.EGL_NO_DISPLAY
         var eglContext: EGLContext = EGL14.EGL_NO_CONTEXT
@@ -79,7 +81,7 @@ class VexoVideoExporter(private val context: Context) {
         var audioDecoder: MediaCodec? = null
         var muxer: MediaMuxer? = null
         var muxerStarted = false
-        val pcmFile = File(context.cacheDir, tempFile.nameWithoutExtension + ".pcm")
+        val pcmFile = checkNotNull(staging.companion)
         var pcmReader: RandomAccessFile? = null
         var inputExtractor: MediaExtractor? = null
         var glRenderer: VexoGlRenderer? = null
@@ -464,8 +466,6 @@ class VexoVideoExporter(private val context: Context) {
             currentCoroutineContext().ensureActive()
             onProgress(ExportProgress(isRunning = true, progress = 0.99f, statusText = "Publishing verified MP4"))
             val publishedUri = publishVideo(tempFile, settings.outputFileName, settings.customOutputUri)
-            tempFile.delete()
-
             onProgress(
                 ExportProgress(
                     isRunning = false,
@@ -489,23 +489,25 @@ class VexoVideoExporter(private val context: Context) {
             )
             throw e
         } finally {
-            runCatching { glRenderer?.releaseGlResources() }
-            runCatching { inputExtractor?.release() }
-            runCatching { pcmReader?.close() }
-            pcmFile.delete()
-            runCatching { audioDecoder?.stop() }; runCatching { audioDecoder?.release() }
-            runCatching { videoEncoder?.stop() }; runCatching { videoEncoder?.release() }
-            runCatching { audioEncoder?.stop() }; runCatching { audioEncoder?.release() }
-            if (muxerStarted) runCatching { muxer?.stop() }
-            runCatching { muxer?.release() }
-            if (eglDisplay != EGL14.EGL_NO_DISPLAY) {
-                EGL14.eglMakeCurrent(eglDisplay, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_CONTEXT)
-                if (eglSurface != EGL14.EGL_NO_SURFACE) EGL14.eglDestroySurface(eglDisplay, eglSurface)
-                if (eglContext != EGL14.EGL_NO_CONTEXT) EGL14.eglDestroyContext(eglDisplay, eglContext)
-                EGL14.eglTerminate(eglDisplay)
+            try {
+                runCatching { glRenderer?.releaseGlResources() }
+                runCatching { inputExtractor?.release() }
+                runCatching { pcmReader?.close() }
+                runCatching { audioDecoder?.stop() }; runCatching { audioDecoder?.release() }
+                runCatching { videoEncoder?.stop() }; runCatching { videoEncoder?.release() }
+                runCatching { audioEncoder?.stop() }; runCatching { audioEncoder?.release() }
+                if (muxerStarted) runCatching { muxer?.stop() }
+                runCatching { muxer?.release() }
+                if (eglDisplay != EGL14.EGL_NO_DISPLAY) {
+                    EGL14.eglMakeCurrent(eglDisplay, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_CONTEXT)
+                    if (eglSurface != EGL14.EGL_NO_SURFACE) EGL14.eglDestroySurface(eglDisplay, eglSurface)
+                    if (eglContext != EGL14.EGL_NO_CONTEXT) EGL14.eglDestroyContext(eglDisplay, eglContext)
+                    EGL14.eglTerminate(eglDisplay)
+                }
+                runCatching { encoderSurface?.release() }
+            } finally {
+                staging.close()
             }
-            runCatching { encoderSurface?.release() }
-            tempFile.delete()
         }
     }
 

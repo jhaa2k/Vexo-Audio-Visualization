@@ -107,7 +107,8 @@ object VexArchive {
      * been successfully packed. A destination I/O failure can still leave a partial file. */
     fun writeStaged(context:Context,project:VexoProject,destination:Uri,onPublished:((File)->Unit)?=null){
         require(ArchiveIoPolicy.validDestinationScheme(destination.scheme)) { "Choose a writable document destination" }
-        val temp=File.createTempFile("vixo_stage_",".zip",context.cacheDir)
+        val staging = TransientStudioFiles.create(context.cacheDir, TransientStudioFiles.Kind.ARCHIVE)
+        val temp = staging.primary
         try{
             temp.outputStream().use{write(context,project,it)}
             val stagedSize = temp.length()
@@ -118,7 +119,7 @@ object VexArchive {
                 out.flush()
             }?:error("Cannot write VIXO destination")
             onPublished?.invoke(temp)
-        }finally{temp.delete()}
+        }finally{staging.close()}
     }
 
     fun read(context: Context, input: InputStream, fallbackName: String): VexoProject =

@@ -25,6 +25,7 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.stateDescription
 import com.vexo.studio.ui.components.StudioLayoutPolicy
+import com.vexo.studio.ui.components.LandscapeTransportMode
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -85,6 +86,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.listSaver
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.compose.runtime.saveable.SaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -154,7 +157,8 @@ fun EditorScreen(
     val isLandscape=StudioLayoutPolicy.splitWorkspace(configuration.screenWidthDp.toFloat(),configuration.orientation==Configuration.ORIENTATION_LANDSCAPE)
     val landscapeEditor=StudioLayoutPolicy.landscapeEditor(configuration.screenWidthDp.toFloat(),configuration.orientation==Configuration.ORIENTATION_LANDSCAPE)
     val requestedShare=settings.previewShare.takeIf{it.isFinite()}?.coerceIn(.30f,.65f)?: AppSettings.DEFAULT_PREVIEW_SHARE
-    val previewShare=if(landscapeEditor)StudioLayoutPolicy.landscapePreviewShare(configuration.screenWidthDp.toFloat()-53f) else if(isLandscape)StudioLayoutPolicy.splitPreviewShare(configuration.screenWidthDp.toFloat(),requestedShare)else requestedShare
+    val previewShare = requestedShare
+    val layerTabState = key(uiState.project.id, uiState.selectedCompositionIndex) { rememberSaveableStateHolder() }
 
     if (uiState.isFullscreenPreview) {
         var landscapePreview by rememberSaveable { mutableStateOf(false) }
@@ -192,48 +196,54 @@ fun EditorScreen(
     }
 
     if (isLandscape) {
-        Row(modifier = Modifier.fillMaxSize()) {
-            Column(modifier = Modifier.weight(if(landscapeEditor&&!landscapeInspectorVisible)1f else previewShare).fillMaxHeight()) {
-                PreviewBlock(
-                    vm = vm,
-                    uiState = uiState,
-                    sceneSnapshot = sceneSnapshot,
-                    targetFps = settings.previewFps,
-                    renderScale = settings.previewScale,
-                showDiagnostics = settings.showPreviewDiagnostics,
-                adaptiveQuality = settings.adaptivePreview,
-                    continuousRendering = playback.isPlaying || settings.pauseBehavior != PauseBehavior.FREEZE,
-                    glassBlurDp=if(settings.glassEnabled)settings.backdropBlurDp else null,onGlassFrame=onSceneGlass,
-                    modifier = Modifier.weight(1f).fillMaxWidth()
-                )
-                CompactTransportBar(
-                    playback = playback,
-                    onTogglePlay = { vm.playbackController.togglePlayPause() },
-                    onPrev = { vm.playbackController.previous() },
-                    onNext = { vm.playbackController.next() },
-                    onSeek = { vm.playbackController.seekTo(it) },
-                    onPickAudio = onPickAudio,
-                    modifier = Modifier.fillMaxWidth(),
-                    landscapeSingleRow=landscapeEditor
-                )
+        BoxWithConstraints(Modifier.fillMaxSize()) {
+            // MainActivity already consumes the rail and system insets before measuring this pane.
+            val paneShare = if (landscapeEditor) {
+                StudioLayoutPolicy.landscapePreviewShare((maxWidth.value - 1f).coerceAtLeast(0f))
+            } else {
+                StudioLayoutPolicy.splitPreviewShare(maxWidth.value, requestedShare)
             }
-            if(!landscapeEditor||landscapeInspectorVisible){
-            Box(
-                modifier = Modifier
-                    .width(1.dp)
-                    .fillMaxHeight()
-                    .background(palette.border)
-            )
-            StudioWorkspacePanel(
-                vm = vm,
-                uiState = uiState,
-                settings = settings,
-                onPickImage = onPickImage,
-                onImportPreset = onImportPreset,
-                onExportPreset = onExportPreset,
-                modifier = Modifier.weight(1f - previewShare).fillMaxHeight(),
-                compactLandscape=landscapeEditor
-            )
+            Row(modifier = Modifier.fillMaxSize()) {
+                Column(modifier = Modifier.weight(if(landscapeEditor&&!landscapeInspectorVisible)1f else paneShare).fillMaxHeight()) {
+                    PreviewBlock(
+                        vm = vm,
+                        uiState = uiState,
+                        sceneSnapshot = sceneSnapshot,
+                        targetFps = settings.previewFps,
+                        renderScale = settings.previewScale,
+                        showDiagnostics = settings.showPreviewDiagnostics,
+                        adaptiveQuality = settings.adaptivePreview,
+                        continuousRendering = playback.isPlaying || settings.pauseBehavior != PauseBehavior.FREEZE,
+                        glassBlurDp=if(settings.glassEnabled)settings.backdropBlurDp else null,onGlassFrame=onSceneGlass,
+                        modifier = Modifier.weight(1f).fillMaxWidth()
+                    )
+                    CompactTransportBar(
+                        playback = playback,
+                        onTogglePlay = { vm.playbackController.togglePlayPause() },
+                        onPrev = { vm.playbackController.previous() },
+                        onNext = { vm.playbackController.next() },
+                        onSeek = { vm.playbackController.seekTo(it) },
+                        onPickAudio = onPickAudio,
+                        modifier = Modifier.fillMaxWidth(),
+                        landscapeSingleRow=landscapeEditor
+                    )
+                }
+                if (!landscapeEditor || landscapeInspectorVisible) {
+                    Box(
+                        modifier = Modifier.width(1.dp).fillMaxHeight().background(palette.border)
+                    )
+                    StudioWorkspacePanel(
+                        vm = vm,
+                        uiState = uiState,
+                        settings = settings,
+                        onPickImage = onPickImage,
+                        onImportPreset = onImportPreset,
+                        onExportPreset = onExportPreset,
+                        modifier = Modifier.weight(1f - paneShare).fillMaxHeight(),
+                        compactLandscape = landscapeEditor,
+                        layerTabState = layerTabState
+                    )
+                }
             }
         }
     } else if (settings.portraitOverlay && uiState.project.canvas.aspectRatio.heightRatio > uiState.project.canvas.aspectRatio.widthRatio) {
@@ -245,7 +255,7 @@ fun EditorScreen(
             com.vexo.studio.ui.components.SceneGlass(glassFrame,Modifier.align(Alignment.BottomCenter).fillMaxWidth().fillMaxHeight(1f - previewShare).padding(horizontal=4.dp)) {
             Column(Modifier.fillMaxSize().clipToBounds()) {
                 CompactTransportBar(playback, { vm.playbackController.togglePlayPause() }, { vm.playbackController.previous() }, { vm.playbackController.next() }, { vm.playbackController.seekTo(it) }, onPickAudio, Modifier.fillMaxWidth(),glassBacked=true)
-                StudioWorkspacePanel(vm, uiState, settings, onPickImage, onImportPreset, onExportPreset, Modifier.weight(1f).fillMaxWidth(),glassBacked=true)
+                StudioWorkspacePanel(vm, uiState, settings, onPickImage, onImportPreset, onExportPreset, Modifier.weight(1f).fillMaxWidth(),glassBacked=true,layerTabState=layerTabState)
             }
             }
         }
@@ -284,7 +294,8 @@ fun EditorScreen(
                 onPickImage = onPickImage,
                 onImportPreset = onImportPreset,
                 onExportPreset = onExportPreset,
-                modifier = Modifier.weight(1f - previewShare).fillMaxWidth()
+                modifier = Modifier.weight(1f - previewShare).fillMaxWidth(),
+                layerTabState = layerTabState
             )
         }
     }
@@ -385,18 +396,25 @@ fun CompactTransportBar(
     BoxWithConstraints(modifier){
     val transportWidth=maxWidth.value
     val compact=StudioLayoutPolicy.compactTransport(transportWidth)||shortWorkspace
-    if(landscapeSingleRow&&transportWidth>=330f){
+    val landscapeMode = if (landscapeSingleRow) {
+        StudioLayoutPolicy.landscapeTransport(transportWidth, LocalDensity.current.fontScale)
+    } else LandscapeTransportMode.STACKED
+    if (landscapeMode != LandscapeTransportMode.STACKED) {
         Row(Modifier.fillMaxWidth().background(palette.panel).padding(horizontal=3.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(2.dp)){
             val hasTracks=playback.queue.isNotEmpty()
             StudioIconButton(StudioIcons.Import,"Import audio",onPickAudio,tint=palette.accent)
             StudioIconButton(StudioIcons.Previous,"Previous track",onPrev,enabled=hasTracks)
             StudioIconButton(if(playback.isPlaying)StudioIcons.Pause else StudioIcons.Play,if(playback.isPlaying)"Pause" else "Play",onTogglePlay,enabled=hasTracks,tint=palette.accent)
             StudioIconButton(StudioIcons.Next,"Next track",onNext,enabled=hasTracks)
-            Text(formatDuration(pos.toLong()),style=MaterialTheme.typography.labelSmall,color=palette.accent)
+            if (landscapeMode == LandscapeTransportMode.SINGLE_ELAPSED || landscapeMode == LandscapeTransportMode.SINGLE_BOTH) {
+                Text(formatDuration(pos.toLong()), style = MaterialTheme.typography.labelSmall, color = palette.accent, maxLines = 1)
+            }
             key(playback.queue.getOrNull(playback.currentIndex)?.id){
                 CompactStudioSlider(label="Playback position",value=pos,onChange={scrub=it},modifier=Modifier.weight(1f).height(40.dp),max=maxDur,enabled=enabled,onCommit={scrub?.let{seek(it.toLong())};scrub=null},onCancel={scrub=null})
             }
-            if(transportWidth>=400f)Text(formatDuration(playback.durationMs),style=MaterialTheme.typography.labelSmall,color=palette.textSecondary)
+            if (landscapeMode == LandscapeTransportMode.SINGLE_BOTH) {
+                Text(formatDuration(playback.durationMs), style = MaterialTheme.typography.labelSmall, color = palette.textSecondary, maxLines = 1)
+            }
         }
     }else{
     Column(Modifier.fillMaxWidth().padding(horizontal=3.dp,vertical=if(compact)1.dp else 3.dp).clip(palette.playerShape).background(if(glassBacked)Color.Transparent else palette.glassPanel,palette.playerShape).border(1.dp,palette.border.copy(alpha=.8f),palette.playerShape).padding(horizontal=if(compact)5.dp else 10.dp,vertical=if(compact)1.dp else 4.dp)){
@@ -444,7 +462,8 @@ private fun StudioWorkspacePanel(
     onExportPreset: () -> Unit,
     modifier: Modifier = Modifier,
     glassBacked:Boolean=false,
-    compactLandscape:Boolean=false
+    compactLandscape:Boolean=false,
+    layerTabState: SaveableStateHolder
 ) {
     val palette = LocalVexoPalette.current
     Column(modifier = modifier.background(if(glassBacked)Color.Transparent else palette.glassPanel).clipToBounds()) {
@@ -452,7 +471,9 @@ private fun StudioWorkspacePanel(
             uiState.studioTab, enabled = uiState.studioTab != StudioTab.PRESETS
         )) {
         when (uiState.studioTab) {
-            StudioTab.LAYERS -> LayersTab(vm = vm, uiState = uiState)
+            StudioTab.LAYERS -> layerTabState.SaveableStateProvider("layer-tab") {
+                LayersTab(vm = vm, uiState = uiState)
+            }
             StudioTab.PROPERTIES -> PropertiesTab(vm = vm, uiState = uiState, settings = settings,compactLandscape=compactLandscape)
             StudioTab.ASSETS -> AssetsTab(vm = vm, uiState = uiState, onPickImage = onPickImage)
             StudioTab.PRESETS -> PresetsTab(vm = vm, onImportPreset = onImportPreset, onExportPreset = onExportPreset)
@@ -487,7 +508,7 @@ private fun LayersTab(
     var batchGroup by remember{mutableStateOf(false)}
     var batchMove by remember{mutableStateOf(false)}
     var batchPrecompose by remember{mutableStateOf(false)}
-    var batchSurface by remember { mutableStateOf(false) }
+    var batchSurface by rememberSaveable(uiState.project.id, uiState.selectedCompositionIndex) { mutableStateOf(false) }
 
     val activeComp = uiState.project.compositions.firstOrNull { it.index == uiState.selectedCompositionIndex }
         ?: uiState.project.compositions.first()
@@ -697,7 +718,7 @@ private fun LayersTab(
 
     if(confirmBatchDelete)AlertDialog(onDismissRequest={confirmBatchDelete=false},title={Text("DELETE SELECTED LAYERS?")},text={Text("Locked layers are kept. Keyframes belonging to deleted layers will be removed.")},confirmButton={TextButton(onClick={vm.batchEditLayers(validIds,com.vexo.studio.engine.scene.BatchLayerAction.DELETE);selectedIds=emptySet();confirmBatchDelete=false}){Text("DELETE")}},dismissButton={TextButton(onClick={confirmBatchDelete=false}){Text("CANCEL")}})
     if (batchSurface) {
-        var surface by remember { mutableStateOf(WallPerspective) }
+        var surface by rememberSaveable(stateSaver = SurfaceProjectionDraftSaver) { mutableStateOf(WallPerspective) }
         AlertDialog(
             onDismissRequest = { batchSurface = false },
             title = { Text("APPLY PERSPECTIVE TO LAYERS") },

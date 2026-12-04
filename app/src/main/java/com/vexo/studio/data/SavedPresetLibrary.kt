@@ -30,7 +30,8 @@ internal class SavedPresetLibrary(private val context:Context){
 
     private fun commit(name:String,write:(File)->Unit):SavedPresetEntry{
         check(root.isDirectory||root.mkdirs()){"Cannot create preset library"}
-        val temp=File.createTempFile("preset_",".partial",root)
+        val staging = TransientStudioFiles.create(root, TransientStudioFiles.Kind.PRESET)
+        val temp = staging.primary
         try{
             write(temp)
             require(temp.length() in 1L..maxBytes){"Invalid preset archive size"}
@@ -38,7 +39,7 @@ internal class SavedPresetLibrary(private val context:Context){
             val target=File(root,UUID.randomUUID().toString()+"--"+safeName)
             check(temp.renameTo(target)){"Cannot save preset to library"}
             return checkNotNull(entry(target))
-        }finally{temp.delete()}
+        }finally{staging.close()}
     }
     @Synchronized fun save(project:VexoProject):SavedPresetEntry =
         commit(project.name){temp->temp.outputStream().use{VexArchive.write(context,project,it)}}

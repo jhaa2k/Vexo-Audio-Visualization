@@ -1,9 +1,12 @@
 package com.vexo.studio
 
 import android.Manifest
+import android.graphics.Rect
 import android.net.Uri
 import android.os.Build
 import android.os.SystemClock
+import android.view.InputDevice
+import android.view.MotionEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
@@ -39,37 +42,85 @@ class StudioJourneyDeviceTest {
         assertTrue(message,check())
     }
 
-    private fun find(node:AccessibilityNodeInfo?,label:String):AccessibilityNodeInfo?{
-        if(node==null)return null
-        if(node.contentDescription?.toString().equals(label,true)||node.text?.toString().equals(label,true))return node
-        for(i in 0 until node.childCount)find(node.getChild(i),label)?.let{return it}
+    private fun find(
+        node: AccessibilityNodeInfo?,
+        label: String,
+        accept: (AccessibilityNodeInfo) -> Boolean = { it.isVisibleToUser }
+    ): AccessibilityNodeInfo? {
+        if (node == null) return null
+        val matches = node.contentDescription?.toString().equals(label, true) ||
+            node.text?.toString().equals(label, true)
+        if (matches && accept(node)) return node
+        for (index in 0 until node.childCount) find(node.getChild(index), label, accept)?.let { return it }
         return null
     }
-    private fun visible(label:String)=find(inst.uiAutomation.rootInActiveWindow,label)!=null
-    private fun tap(label:String){
-        await("Missing control: "+label){visible(label)}
-        // A preceding click can invalidate virtual Compose accessibility nodes while
-        // the new pane enters. Reacquire the tree instead of failing on a stale node.
-        await("Control not clickable: "+label,5000L){
-            var node=find(inst.uiAutomation.rootInActiveWindow,label)
-            while(node!=null){
-                val current=node
-                if(current.isEnabled && current.isVisibleToUser &&
-                    current.actionList.any{it.id==AccessibilityNodeInfo.ACTION_CLICK} &&
-                    current.performAction(AccessibilityNodeInfo.ACTION_CLICK))return@await true
-                node=current.parent
+
+    private fun visible(label: String) = find(inst.uiAutomation.rootInActiveWindow, label) != null
+
+    private fun AccessibilityNodeInfo.canClick() = isVisibleToUser && isEnabled &&
+        actionList.any { it.id == AccessibilityNodeInfo.ACTION_CLICK }
+
+    private fun tabTarget(label: String) =
+        find(inst.uiAutomation.rootInActiveWindow, label) { it.canClick() }
+
+    private fun tapWithTouch(label: String) {
+        var bounds: Rect? = null
+        await("Missing visible touch target: $label", 5_000L) {
+            val target = tabTarget(label) ?: return@await false
+            val rect = Rect().also(target::getBoundsInScreen)
+            if (rect.isEmpty) return@await false
+            bounds = rect
+            true
+        }
+        val rect = checkNotNull(bounds)
+        val downTime = SystemClock.uptimeMillis()
+        listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP).forEach { action ->
+            val event = MotionEvent.obtain(
+                downTime, SystemClock.uptimeMillis(), action,
+                rect.exactCenterX(), rect.exactCenterY(), 0
+            )
+            try {
+                event.source = InputDevice.SOURCE_TOUCHSCREEN
+                assertTrue("Could not deliver touch to $label", inst.uiAutomation.injectInputEvent(event, true))
+            } finally {
+                event.recycle()
+            }
+        }
+    }
+
+    private fun activateTabWithAccessibility(label: String) {
+        // The labeled tab itself must expose click. An ancestor returning true doesn't
+        // prove the tab works, and a changed virtual node must be reacquired.
+        await("No accessible click action on $label", 5_000L) {
+            tabTarget(label)?.performAction(AccessibilityNodeInfo.ACTION_CLICK) == true
+        }
+    }
+
+    private fun tap(label: String) {
+        await("Control not clickable: $label", 5_000L) {
+            val root = inst.uiAutomation.rootInActiveWindow
+            val direct = find(root, label) { it.canClick() }
+            if (direct?.performAction(AccessibilityNodeInfo.ACTION_CLICK) == true) return@await true
+            var node = find(root, label)
+            while (node != null) {
+                val candidate = node
+                if (candidate.canClick() && candidate.performAction(AccessibilityNodeInfo.ACTION_CLICK)) return@await true
+                node = candidate.parent
             }
             false
         }
     }
+
+    private fun propertiesPaneVisible() = visible("Selected layer") || visible("Search properties")
+
     @Test fun realActivityNavigationAndFullscreenControls(){
         permission()
         ActivityScenario.launch(MainActivity::class.java).use{
-            await("Studio did not load",30000L){visible("Studio Layers")}
-            tap("Studio Properties")
-            await("Properties tab did not become selected"){find(inst.uiAutomation.rootInActiveWindow,"Studio Properties")?.isSelected==true}
-            tap("Studio Layers")
-            await("Layers tab did not become selected"){find(inst.uiAutomation.rootInActiveWindow,"Studio Layers")?.isSelected==true}
+            await("Studio Layers pane did not load", 30_000L) { visible("Timeline") && visible("Studio Layers") }
+            tapWithTouch("Studio Properties")
+            await("Touch did not open the Properties pane") { propertiesPaneVisible() && !visible("Timeline") }
+            activateTabWithAccessibility("Studio Layers")
+            await("Accessible Layers action did not open the Layers pane") { visible("Timeline") && !propertiesPaneVisible() }
             tap("Studio menu")
             tap("Settings")
             await("Creator profile missing"){visible("CREATOR PROFILE")}
@@ -80,7 +131,7 @@ class StudioJourneyDeviceTest {
             tap("Fullscreen")
             await("Fullscreen controls missing"){visible("Exit fullscreen")&&visible("Rotate fullscreen manually")}
             tap("Exit fullscreen")
-            await("Studio navigation did not return"){visible("Studio Layers")&&visible("Studio Properties")}
+            await("Studio navigation did not return"){visible("Studio Layers")&&visible("Studio Properties")&&visible("Timeline")}
         }
     }
 
