@@ -1,0 +1,204 @@
+package com.vexo.studio.ui.screens
+
+import android.content.res.Configuration
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.CropFree
+import androidx.compose.material.icons.outlined.FullscreenExit
+import androidx.compose.material.icons.outlined.GridOn
+import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
+import androidx.media3.common.util.UnstableApi
+import com.vexo.studio.engine.gl.RenderSceneSnapshot
+import com.vexo.studio.engine.gl.VexoPreviewSurface
+import com.vexo.studio.model.AppSettings
+import com.vexo.studio.model.PauseBehavior
+import com.vexo.studio.playback.PlaybackUiState
+import com.vexo.studio.ui.StudioUiState
+import com.vexo.studio.ui.StudioViewModel
+import com.vexo.studio.ui.components.StudioIcons
+import com.vexo.studio.ui.theme.LocalVexoPalette
+import com.vexo.studio.ui.theme.StudioText as Text
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.StateFlow
+
+internal const val FULLSCREEN_OVERLAY_TIMEOUT_MS = 2_000L
+
+@UnstableApi
+@Composable
+internal fun FullscreenPlayback(
+    vm: StudioViewModel,
+    uiState: StudioUiState,
+    playback: PlaybackUiState,
+    sceneSnapshot: StateFlow<RenderSceneSnapshot?>,
+    settings: AppSettings,
+    onPickAudio: () -> Unit,
+    properties: @Composable () -> Unit
+) {
+    val palette = LocalVexoPalette.current
+    val ratio = uiState.project.canvas.aspectRatio
+    val isLandscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
+    var landscapeRequested by rememberSaveable {
+        mutableStateOf(isLandscape || ratio.widthRatio > ratio.heightRatio)
+    }
+    var propertiesEnabled by rememberSaveable { mutableStateOf(true) }
+    var overlaysShown by remember { mutableStateOf(true) }
+    var touchInProgress by remember { mutableStateOf(false) }
+    var interactionRevision by remember { mutableIntStateOf(0) }
+    // Dialogs/pickers temporarily take focus away. Do not remove the controls they were opened from.
+    val windowFocused = LocalWindowInfo.current.isWindowFocused
+    val autoHide = isLandscape && playback.isPlaying
+    fun reveal() {
+        overlaysShown = true
+        interactionRevision++
+    }
+
+    FullscreenPreviewOrientation(landscapeRequested, vm::toggleFullscreenPreview)
+    LaunchedEffect(autoHide, interactionRevision, touchInProgress, windowFocused) {
+        if (!autoHide) {
+            overlaysShown = true
+        } else if (overlaysShown && !touchInProgress && windowFocused) {
+            delay(FULLSCREEN_OVERLAY_TIMEOUT_MS)
+            overlaysShown = false
+        }
+    }
+
+    Box(
+        Modifier.fillMaxSize().background(Color.Black)
+            .pointerInput(Unit) {
+                // Observe but never consume touches; sliders, text and the preview keep their gestures.
+                awaitPointerEventScope {
+                    while (true) {
+                        val event = awaitPointerEvent(PointerEventPass.Initial)
+                        val down = event.changes.any { it.pressed }
+                        if (down != touchInProgress) {
+                            touchInProgress = down
+                            interactionRevision++
+                        }
+                    }
+                }
+            }
+    ) {
+        VexoPreviewSurface(
+            aspectRatio = ratio,
+            sceneSnapshot = sceneSnapshot.collectAsState().value,
+            onTransformGesture = vm::updatePreviewTransform,
+            modifier = Modifier.matchParentSize().testTag("fullscreen_playback_canvas"),
+            fillBounds = false,
+            targetFps = settings.previewFps,
+            renderScale = settings.previewScale,
+            showDiagnostics = settings.showPreviewDiagnostics,
+            adaptiveQuality = settings.adaptivePreview,
+            continuousRendering = playback.isPlaying || settings.pauseBehavior != PauseBehavior.FREEZE,
+            onTap = ::reveal
+        )
+
+        if (overlaysShown) {
+            Column(
+                Modifier.matchParentSize().windowInsetsPadding(WindowInsets.displayCutout).padding(6.dp)
+                    .testTag("fullscreen_playback_overlays")
+            ) {
+                Row(
+                    Modifier.fillMaxWidth().clip(palette.playerShape)
+                        .background(palette.panel.copy(alpha = .93f))
+                        .border(1.dp, palette.border, palette.playerShape),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        ratio.label,
+                        modifier = Modifier.weight(1f).padding(start = 12.dp),
+                        style = MaterialTheme.typography.labelMedium,
+                        maxLines = 1,
+                        color = palette.textPrimary
+                    )
+                    if (isLandscape) {
+                        IconButton(
+                            onClick = { propertiesEnabled = !propertiesEnabled; reveal() },
+                            modifier = Modifier.semantics { selected = propertiesEnabled }
+                        ) {
+                            Icon(StudioIcons.Sliders, if (propertiesEnabled) "Hide properties" else "Show properties",
+                                tint = if (propertiesEnabled) palette.accent else palette.textSecondary)
+                        }
+                    }
+                    IconButton(onClick = { vm.resetPreviewCamera(); reveal() }) {
+                        Icon(Icons.Outlined.CropFree, "Reset camera", tint = palette.textPrimary)
+                    }
+                    IconButton(onClick = { vm.toggleSafeAreaGuides(); reveal() }) {
+                        Icon(Icons.Outlined.GridOn, "Safe area",
+                            tint = if (uiState.project.canvas.showSafeAreaGuides) palette.accent else palette.textSecondary)
+                    }
+                    IconButton(onClick = { landscapeRequested = !landscapeRequested; reveal() }) {
+                        Icon(Icons.Outlined.Refresh, "Rotate fullscreen manually", tint = palette.textPrimary)
+                    }
+                    IconButton(onClick = vm::toggleFullscreenPreview) {
+                        Icon(Icons.Outlined.FullscreenExit, "Exit fullscreen", tint = palette.accent)
+                    }
+                }
+
+                Box(Modifier.weight(1f).fillMaxWidth()) {
+                    if (isLandscape && propertiesEnabled) {
+                        Box(
+                            Modifier.align(Alignment.CenterEnd).fillMaxHeight().fillMaxWidth(.42f)
+                                .padding(vertical = 5.dp).clip(palette.shape)
+                                .background(palette.panel.copy(alpha = .94f))
+                                .border(1.dp, palette.border, palette.shape)
+                                .testTag("fullscreen_playback_properties")
+                        ) { properties() }
+                    }
+                }
+
+                Box(
+                    Modifier.fillMaxWidth().clip(palette.playerShape)
+                        .background(palette.panel.copy(alpha = .93f))
+                        .border(1.dp, palette.border, palette.playerShape)
+                ) {
+                    CompactTransportBar(
+                        playback = playback,
+                        onTogglePlay = { vm.playbackController.togglePlayPause(); reveal() },
+                        onPrev = { vm.playbackController.previous(); reveal() },
+                        onNext = { vm.playbackController.next(); reveal() },
+                        onSeek = { vm.playbackController.seekTo(it); reveal() },
+                        onPickAudio = { reveal(); onPickAudio() },
+                        modifier = Modifier.fillMaxWidth(),
+                        glassBacked = true,
+                        landscapeSingleRow = isLandscape
+                    )
+                }
+            }
+        }
+    }
+}

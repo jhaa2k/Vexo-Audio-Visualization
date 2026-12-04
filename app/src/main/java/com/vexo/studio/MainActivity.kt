@@ -1,6 +1,7 @@
 package com.vexo.studio
 
 import android.Manifest
+import android.animation.ValueAnimator
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
@@ -21,7 +22,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.colorResource
 import androidx.compose.foundation.Image
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.Brush
@@ -57,6 +58,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.ScaffoldDefaults
 import com.vexo.studio.ui.theme.StudioText as Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -74,7 +76,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.documentfile.provider.DocumentFile
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -110,6 +111,7 @@ import com.vexo.studio.ui.screens.EditorScreen
 import com.vexo.studio.ui.screens.ExportScreen
 import com.vexo.studio.ui.screens.ProjectsScreen
 import com.vexo.studio.ui.screens.SettingsScreen
+import com.vexo.studio.ui.screens.VexoStartupBrand
 import com.vexo.studio.ui.theme.LocalVexoPalette
 import com.vexo.studio.ui.theme.VexoTheme
 
@@ -125,15 +127,22 @@ class MainActivity : ComponentActivity() {
         setTaskDescription(android.app.ActivityManager.TaskDescription("Vexo",null,android.graphics.Color.BLACK))
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && savedInstanceState == null) {
             splashScreen.setOnExitAnimationListener { splash ->
-                splash.animate().alpha(0f).setDuration(180L)
-                    .withEndAction { splash.remove() }.start()
+                if (!ValueAnimator.areAnimatorsEnabled()) {
+                    splash.remove()
+                } else {
+                    splash.animate().alpha(0f).setDuration(155L)
+                        .withEndAction { splash.remove() }.start()
+                }
             }
         }
         val showStartupBrand = savedInstanceState == null
         setContent {
             val vm: StudioViewModel = viewModel()
             val settings by vm.loadedSettings.collectAsState()
-            Box(Modifier.fillMaxSize().background(Color.Black)) {
+            val startupInk = if (showStartupBrand && settings == null) {
+                colorResource(R.color.vexo_launch_ink)
+            } else Color.Black
+            Box(Modifier.fillMaxSize().background(startupInk)) {
                 settings?.let { loaded ->
                     VexoTheme(settings = loaded) {
                         VexoRootApp(vm = vm, settings = loaded)
@@ -145,25 +154,6 @@ class MainActivity : ComponentActivity() {
                     }
                 }
             }
-        }
-    }
-}
-
-@Composable
-private fun VexoStartupBrand(){
-    var entered by remember{mutableStateOf(false)}
-    val progress by animateFloatAsState(if(entered)1f else 0f,tween(320),label="startup brand")
-    LaunchedEffect(Unit){entered=true}
-    Box(Modifier.fillMaxSize().background(Color.Black),contentAlignment=Alignment.Center){
-        Column(horizontalAlignment=Alignment.CenterHorizontally){
-            Image(painterResource(R.drawable.ic_vexo_launcher),contentDescription=null,
-                modifier=Modifier.size(112.dp).graphicsLayer{
-                    scaleX=.88f+.12f*progress;scaleY=scaleX;alpha=.6f+.4f*progress
-                })
-            androidx.compose.material3.Text("VEXO",color=Color(0xFFC5F84A),fontWeight=FontWeight.Bold,
-                fontSize=24.sp,letterSpacing=6.sp,modifier=Modifier.graphicsLayer{alpha=progress})
-            androidx.compose.material3.Text("AUDIO VISUALIZATION STUDIO",color=Color(0xFF92979C),
-                fontSize=10.sp,letterSpacing=1.6.sp,modifier=Modifier.padding(top=6.dp).graphicsLayer{alpha=progress})
         }
     }
 }
@@ -281,6 +271,8 @@ private fun VexoRootApp(vm: StudioViewModel, settings:com.vexo.studio.model.AppS
             }
         }
     Scaffold(
+        contentWindowInsets = if (uiState.isFullscreenPreview) WindowInsets(0, 0, 0, 0)
+            else ScaffoldDefaults.contentWindowInsets,
         containerColor = if (wallpaper!=null || (settings.glassEnabled)) Color.Transparent else palette.bg,
         contentColor = palette.textPrimary,
         topBar = {

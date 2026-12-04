@@ -9,7 +9,6 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.zIndex
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.geometry.Offset
@@ -50,7 +49,6 @@ import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.outlined.CropFree
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Fullscreen
-import androidx.compose.material.icons.outlined.FullscreenExit
 import androidx.compose.material.icons.outlined.GridOn
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.filled.Pause
@@ -67,7 +65,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material.icons.outlined.Refresh
 import com.vexo.studio.ui.theme.StudioText as Text
 import androidx.compose.material3.TextButton
 import com.vexo.studio.ui.theme.StudioText as PanelText
@@ -85,6 +82,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.listSaver
+import androidx.compose.runtime.snapshots.SnapshotStateMap
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.saveable.SaveableStateHolder
 import androidx.compose.runtime.setValue
@@ -163,35 +161,16 @@ fun EditorScreen(
     val layerTabState = key(uiState.project.id, uiState.selectedCompositionIndex) { rememberSaveableStateHolder() }
 
     if (uiState.isFullscreenPreview) {
-        var landscapePreview by rememberSaveable { mutableStateOf(false) }
-        var glassFrame by remember { mutableStateOf<android.graphics.Bitmap?>(null) }
-        FullscreenPreviewOrientation(landscapePreview,vm::toggleFullscreenPreview)
-        Column(Modifier.fillMaxSize().background(Color.Black),verticalArrangement=Arrangement.spacedBy(4.dp)) {
-            com.vexo.studio.ui.components.SceneGlass(glassFrame,Modifier.fillMaxWidth().height(56.dp).zIndex(2f).padding(horizontal=6.dp,vertical=4.dp)) {
-                Row(Modifier.fillMaxWidth().height(48.dp),verticalAlignment=Alignment.CenterVertically) {
-                    Text(uiState.project.canvas.aspectRatio.label,modifier=Modifier.weight(1f).padding(start=8.dp),style=MaterialTheme.typography.labelMedium,color=palette.textPrimary,maxLines=1)
-                    IconButton(onClick=vm::resetPreviewCamera){Icon(Icons.Outlined.CropFree,"Reset camera",tint=palette.textPrimary)}
-                    IconButton(onClick=vm::toggleSafeAreaGuides){Icon(Icons.Outlined.GridOn,"Safe area",tint=if(uiState.project.canvas.showSafeAreaGuides)palette.accent else palette.textSecondary)}
-                    IconButton(onClick={landscapePreview=!landscapePreview}){Icon(Icons.Outlined.Refresh,"Rotate fullscreen manually",tint=palette.textPrimary)}
-                    IconButton(onClick=vm::toggleFullscreenPreview){Icon(Icons.Outlined.FullscreenExit,"Exit fullscreen",tint=palette.accent)}
-                }
-            }
-            VexoPreviewSurface(
-                aspectRatio=uiState.project.canvas.aspectRatio,
-                sceneSnapshot=sceneSnapshot.collectAsState().value,
-                onTransformGesture=vm::updatePreviewTransform,
-                modifier=Modifier.weight(1f).fillMaxWidth(),
-                fillBounds=false,
-                targetFps=settings.previewFps,
-                renderScale=settings.previewScale,
-                showDiagnostics=settings.showPreviewDiagnostics,
-                adaptiveQuality=settings.adaptivePreview,
-                continuousRendering=playback.isPlaying||settings.pauseBehavior!=PauseBehavior.FREEZE,
-                glassBlurDp=if(settings.glassEnabled)settings.backdropBlurDp else null,
-                onGlassFrame={glassFrame=it;onSceneGlass?.invoke(it)}
-            )
-            com.vexo.studio.ui.components.SceneGlass(glassFrame,Modifier.fillMaxWidth().padding(horizontal=6.dp,vertical=4.dp)) {
-                CompactTransportBar(playback,{vm.playbackController.togglePlayPause()},{vm.playbackController.previous()},{vm.playbackController.next()},{vm.playbackController.seekTo(it)},onPickAudio,Modifier.fillMaxWidth(),glassBacked=true)
+        FullscreenPlayback(
+            vm = vm,
+            uiState = uiState,
+            playback = playback,
+            sceneSnapshot = sceneSnapshot,
+            settings = settings,
+            onPickAudio = onPickAudio
+        ) {
+            layerTabState.SaveableStateProvider("fullscreen-properties") {
+                PropertiesTab(vm, uiState, settings, compactLandscape = true)
             }
         }
         return
@@ -871,7 +850,15 @@ private fun PropertiesTab(
 ) {
     val palette = LocalVexoPalette.current
     var editTarget by rememberSaveable(uiState.selectedLayerId) { mutableStateOf("LAYER") } // LAYER or PROVIDER
-    val expandedSections = remember(uiState.project.id,uiState.selectedLayerId,editTarget) { mutableStateMapOf<String, Boolean>() }
+    val sectionSaver = remember {
+        listSaver<SnapshotStateMap<String, Boolean>, String>(
+            save = { state -> state.filterValues { it }.keys.toList() },
+            restore = { open -> mutableStateMapOf(*open.map { it to true }.toTypedArray()) }
+        )
+    }
+    val expandedSections = rememberSaveable(uiState.project.id, uiState.selectedLayerId, editTarget, saver = sectionSaver) {
+        mutableStateMapOf<String, Boolean>()
+    }
     var propertyQuery by rememberSaveable(uiState.project.id,editTarget){mutableStateOf("")}
     var landscapeSearchOpen by rememberSaveable{mutableStateOf(false)}
     val anchorState=remember(uiState.project.id,uiState.selectedLayerId,uiState.selectedProviderIndex,editTarget){mutableStateOf<VexoProject?>(null)}

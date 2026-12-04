@@ -12,6 +12,7 @@ import kotlin.coroutines.resume
 import com.vexo.studio.ui.components.BackdropBlur
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Box
@@ -39,6 +40,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -63,11 +66,13 @@ fun VexoPreviewSurface(
     showDiagnostics:Boolean=false,
     adaptiveQuality:Boolean=false,
     glassBlurDp:Float?=null,
-    onGlassFrame:((Bitmap?)->Unit)?=null
+    onGlassFrame:((Bitmap?)->Unit)?=null,
+    onTap: (() -> Unit)? = null
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val gestureCallback = rememberUpdatedState(onTransformGesture)
+    val tapCallback = rememberUpdatedState(onTap)
     var resumed by remember(lifecycleOwner){mutableStateOf(lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED))}
 
     val renderer = remember { VexoGlRenderer(context, isExportRenderer = false) }
@@ -212,6 +217,10 @@ fun VexoPreviewSurface(
     BoxWithConstraints(
         modifier = modifier
             .background(Color.Black)
+            .then(if (onTap != null) Modifier
+                .semantics { onClick(label = "Show fullscreen controls") { tapCallback.value?.invoke(); true } }
+                .pointerInput(Unit) { detectTapGestures { tapCallback.value?.invoke() } }
+            else Modifier)
             .pointerInput(Unit) {
                 detectTransformGestures { _, pan, zoom, _ ->
                     gestureCallback.value(zoom, pan.x, pan.y)
