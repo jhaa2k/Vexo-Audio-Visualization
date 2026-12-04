@@ -136,6 +136,7 @@ internal fun FullscreenPlayback(
                     .pointerInput(Unit) {
                         detectTransformGestures { _, pan, zoom, _ -> transform(zoom, pan.x, pan.y) }
                     }
+                    .testTag("fullscreen_playback_reveal")
                     .semantics { contentDescription = "Show fullscreen controls" }
                     .clickable(
                         interactionSource = null,

@@ -11,7 +11,9 @@ import android.view.InputDevice
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
-import android.view.accessibility.AccessibilityNodeInfo
+import androidx.compose.ui.platform.ViewRootForTest
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getAllSemanticsNodes
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.lifecycle.ViewModelProvider
@@ -63,15 +65,18 @@ class FullscreenPlaybackDeviceTest {
                 compose.waitUntil(25_000) { app.playbackController.state.value.queue.isNotEmpty() }
                 command("Fullscreen").performClick()
                 compose.waitUntil(30_000) { shown(props) && shown(canvas) && shown(command("Play")) }
+                lateinit var decorView: View
+                activity.onActivity { decorView = it.window.decorView }
                 val pausedBounds = surfaceBounds(activity)
                 assertTrue(pausedBounds.width() > pausedBounds.height())
+                val playClickedAt = SystemClock.uptimeMillis()
                 command("Play").performClick()
                 waitFor("audio playback to start", 12_000) { app.playbackController.state.value.isPlaying }
                 waitFor("landscape controls to auto-hide", 8_000) {
-                    val root = inst.uiAutomation.rootInActiveWindow
-                    root?.packageName?.toString() == inst.targetContext.packageName &&
-                        find(root, "Hide properties") == null && find(root, "Show fullscreen controls") != null
+                    val tags = fullscreenTags(inst, decorView)
+                    "fullscreen_playback_overlays" !in tags && "fullscreen_playback_reveal" in tags
                 }
+                assertTrue("Fullscreen controls hid too early", SystemClock.uptimeMillis() - playClickedAt >= 1_800)
                 assertTrue("Audio must still be playing with controls hidden", app.playbackController.state.value.isPlaying)
                 assertEquals(pausedBounds, surfaceBounds(activity))
 
@@ -79,7 +84,7 @@ class FullscreenPlaybackDeviceTest {
                 // the OpenGL surface and playhead are continuously producing frames.
                 tap(inst, pausedBounds.left + pausedBounds.width() / 4, pausedBounds.centerY())
                 waitFor("a canvas tap to restore the Properties overlay", 5_000) {
-                    find(inst.uiAutomation.rootInActiveWindow, "Hide properties") != null
+                    "fullscreen_playback_properties" in fullscreenTags(inst, decorView)
                 }
                 assertTrue("Audio must still be playing with controls restored", app.playbackController.state.value.isPlaying)
                 assertEquals(pausedBounds, surfaceBounds(activity))
@@ -110,11 +115,24 @@ class FullscreenPlaybackDeviceTest {
         error("Timed out waiting for $message")
     }
 
-    private fun find(node: AccessibilityNodeInfo?, description: String): AccessibilityNodeInfo? {
-        if (node == null) return null
-        if (node.isVisibleToUser && node.contentDescription?.toString() == description) return node
-        for (i in 0 until node.childCount) find(node.getChild(i), description)?.let { return it }
-        return null
+    // Read live Compose tags on the UI thread. Espresso waits for the running playhead to
+    // settle, and virtual accessibility nodes can omit this transparent touch target.
+    private fun fullscreenTags(inst: Instrumentation, decorView: View): Set<String> {
+        fun scan(view: View, tags: MutableSet<String>) {
+            if (view is ViewRootForTest) {
+                view.semanticsOwner.getAllSemanticsNodes(mergingEnabled = false).forEach { node ->
+                    node.config.getOrElseNullable(SemanticsProperties.TestTag) { null }
+                        ?.takeIf { it.startsWith("fullscreen_playback_") }
+                        ?.let(tags::add)
+                }
+            }
+            if (view is ViewGroup) {
+                for (i in 0 until view.childCount) scan(view.getChildAt(i), tags)
+            }
+        }
+        val tags = mutableSetOf<String>()
+        inst.runOnMainSync { scan(decorView, tags) }
+        return tags
     }
 
     private fun tap(inst: Instrumentation, x: Int, y: Int) {
