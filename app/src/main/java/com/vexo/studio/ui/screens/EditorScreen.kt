@@ -754,6 +754,7 @@ private fun LayersTab(
     if(deleteComp)AlertDialog(onDismissRequest={deleteComp=false},title={Text("DELETE COMPOSITION?")},text={Text("Referenced compositions are protected from deletion.")},confirmButton={TextButton(onClick={vm.deleteComposition(activeComp.index);deleteComp=false}){Text("DELETE")}},dismissButton={TextButton(onClick={deleteComp=false}){Text("CANCEL")}})
     if (showAddLayerDialog) {
         var showEffects by rememberSaveable { mutableStateOf(false) }
+        var effectWarning by remember { mutableStateOf(false) }
         val effectTarget = activeComp.layers.firstOrNull {
             it.common.id == uiState.selectedLayerId && it.common.visible && !it.common.locked
         }
@@ -782,6 +783,11 @@ private fun LayersTab(
                                         color = palette.accent, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                     CreativeLayerEffectRows {
                                         if (vm.addCreativeLayerEffect(it)) showAddLayerDialog = false
+                                        else effectWarning = true
+                                    }
+                                    if (effectWarning) {
+                                        Text("Cannot apply to this layer. Check its blend mode and composition space.",
+                                            style = MaterialTheme.typography.labelSmall, color = palette.danger)
                                     }
                                     Box(Modifier.fillMaxWidth().background(palette.panelElevated, palette.shape)
                                         .border(1.dp, palette.border, palette.shape)
@@ -2583,6 +2589,7 @@ private fun MotionPresetPanel(vm:StudioViewModel,layer:LayerNode){
 @Composable
 private fun LayerPresetSavePanel(vm:StudioViewModel,layer:LayerNode){
     var open by remember(layer.common.id){mutableStateOf(false)}
+    HoldFullscreenOverlay(open)
     var name by remember(layer.common.id){mutableStateOf(layer.common.name)}
     val supported=com.vexo.studio.engine.scene.SceneGraph.referencesOf(layer.config).isEmpty()
     TextButton(enabled=supported,onClick={open=true}){Text("SAVE LAYER PRESET")}
@@ -2601,6 +2608,7 @@ private fun LayerPresetLibrary(vm:StudioViewModel){
     val presets by vm.layerPresets.collectAsState()
     var query by rememberSaveable{mutableStateOf("")}
     var remove by remember{mutableStateOf<String?>(null)}
+    HoldFullscreenOverlay(remove != null)
     Text("MY LAYER PRESETS · "+presets.size+"/32",style=MaterialTheme.typography.labelMedium,color=palette.accent)
     vm.currentSelectedLayer()?.let{LayerPresetSavePanel(vm,it)}
     if(presets.isEmpty())Text("Save a selected layer to reuse its style in another project.",style=MaterialTheme.typography.labelSmall)

@@ -2,6 +2,7 @@ package com.vexo.studio.model
 
 import com.vexo.studio.model.CreativeSpectrumPath as Path
 import com.vexo.studio.model.CreativeSpectrumStyle as Style
+import java.util.UUID
 
 /** Curated, editable designs. Legacy factory presets are still available separately. */
 internal object ModernDefaultPresets {
@@ -47,7 +48,7 @@ internal object ModernDefaultPresets {
     )
 
     private fun design(slug: String, title: String, ink: Long, edge: Long, vararg layers: LayerNode): VexoProject {
-        val id = "vexo-modern-$slug"
+        val id = UUID.nameUUIDFromBytes("vexo-modern-$slug".encodeToByteArray()).toString()
         val usedProviders = layers.mapNotNull { (it.config as? LayerConfig.Bars)?.audioProviderIndex }.toSet()
         return VexoProject(
             id = id, name = title, updatedAtMs = 0L,

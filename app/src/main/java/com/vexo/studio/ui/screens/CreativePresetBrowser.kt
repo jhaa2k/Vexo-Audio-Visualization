@@ -62,6 +62,10 @@ internal fun DefaultPresetPicker(vm: StudioViewModel, onDismiss: () -> Unit) {
     val filtered = remember(templates, query, category) {
         templates.filter { PresetPreviewData.matches(it, query, category) }
     }
+    val categories = remember(templates) {
+        val present = templates.flatMap(PresetPreviewData::categories).toSet()
+        PresetCategory.entries.filter { it == PresetCategory.ALL || it in present }
+    }
     val grid = rememberLazyGridState()
     val categoryScroll = rememberScrollState()
     val tileWidth = (102 * LocalDensity.current.fontScale.coerceIn(1f, 1.6f)).dp
@@ -89,7 +93,7 @@ internal fun DefaultPresetPicker(vm: StudioViewModel, onDismiss: () -> Unit) {
                     Icon(StudioIcons.Grid, null, tint = palette.accent, modifier = Modifier.size(16.dp))
                 }
                 Column(Modifier.weight(1f).padding(vertical = 5.dp)) {
-                    Text(if (selected == null) "DEFAULT PRESETS" else selected.name,
+                    Text(selected?.name ?: if (classics) "LEGACY PRESETS" else "DEFAULT PRESETS",
                         style = MaterialTheme.typography.titleSmall, color = palette.textPrimary,
                         maxLines = 2, overflow = TextOverflow.Ellipsis)
                     Text(if (selected == null) "${filtered.size} of ${templates.size} designs" else "PREVIEW",
@@ -119,7 +123,7 @@ internal fun DefaultPresetPicker(vm: StudioViewModel, onDismiss: () -> Unit) {
                 Column(Modifier.padding(horizontal = 8.dp)) {
                     Row(Modifier.fillMaxWidth().horizontalScroll(categoryScroll),
                         horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        PresetCategory.entries.forEach { cat ->
+                        categories.forEach { cat ->
                             FilterChip(selected = category == cat, onClick = { categoryName = cat.name },
                                 label = { Text(cat.name.lowercase().replaceFirstChar { it.uppercaseChar() },
                                     style = MaterialTheme.typography.labelSmall) })
