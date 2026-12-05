@@ -1,0 +1,77 @@
+name: Publish Vexo Android 3.0.0
+on:
+  push:
+    branches: [release/vexo-android-3.0.0]
+    paths: [.github/workflows/publish-vexo-android-3.0.0.yml]
+permissions:
+  actions: read
+  contents: write
+concurrency:
+  group: vexo-android-release-v3.0.0
+  cancel-in-progress: false
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: jhaa2k/Vexo-Audio-Visualization
+      RELEASE_TAG: v3.0.0
+      SOURCE_SHA: b1b1c6ae89352ef840db848f0dbd854374dc1d38
+    steps:
+      - name: Verify the exact signed candidate
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          artifact="repos/$GH_REPO/actions/artifacts/15913471023"
+          gh api "$artifact" | jq -e --arg sha "$SOURCE_SHA" '
+            .name == "vexo-release-candidate-signed" and .expired == false
+            and .workflow_run.id == 47474176972 and .workflow_run.head_sha == $sha' >/dev/null
+          for run_id in 47474176919 47474176942 47474176972; do
+            gh api "repos/$GH_REPO/actions/runs/$run_id" |
+              jq -e --arg sha "$SOURCE_SHA" '.head_sha == $sha and .conclusion == "success"' >/dev/null
+          done
+          gh api "$artifact/zip" > verified.zip
+          echo "64a257d38b3e2775e55612f28d8f0e2a06f31f42fdccec5f6a0ec5cd9fc63f7a  verified.zip" | sha256sum -c
+          unzip -q verified.zip vexo-3.0.0-signed.apk SHA256SUMS.txt
+          grep '  vexo-3\.0\.0-signed\.apk$' SHA256SUMS.txt > SHA256SUMS.apk.txt
+          sha256sum -c SHA256SUMS.apk.txt
+          sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          apksigner="$(find "$sdk/build-tools" -type f -name apksigner | sort -V | tail -1)"
+          test -x "$apksigner"
+          "$apksigner" verify --verbose --print-certs vexo-3.0.0-signed.apk | tee apk-signature.txt
+          grep -q 'APK Signature Scheme v2): true' apk-signature.txt
+      - name: Create draft, upload APK, and publish
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
+            echo "Release already exists. Leaving it unchanged."
+            exit 1
+          fi
+          test -z "$(gh api "repos/$GH_REPO/git/matching-refs/tags/$RELEASE_TAG" --jq '.[] | select(.ref == "refs/tags/v3.0.0") | .ref')"
+          cat > release-notes.md <<'NOTES'
+          ## Vexo Android 3.0.0
+
+          Vexo is an Android audio visualizer and layered video editor. This release includes a more compact workspace and fixes for immersive playback and reverb.
+
+          - **Landscape playback:** Play opens fullscreen. The controls and Properties hide after two seconds of inactivity and return on tap.
+          - **Presets and layout:** Ten new Default Presets, a separate Legacy collection, and more compact Presets, Properties, Audio and Projects screens.
+          - **Creative FX:** Fisheye, Twirl, Ripple, Slice Shift, Echo and Contour.
+          - **Playback reverb:** Reverb is processed in Vexo. MP4 exports still use the original audio.
+
+          ### Install
+          Download and open **vexo-3.0.0-signed.apk** from Assets. This is an Android APK, not a source-code ZIP. If Android reports a signing conflict with an older build, back up your Vexo projects before removing that build.
+
+          The release candidate passed 20 automated tests each on Android 11 and Android 15 emulators. Physical phones were not tested as part of this release.
+          NOTES
+          gh release create "$RELEASE_TAG" vexo-3.0.0-signed.apk SHA256SUMS.apk.txt \
+            --target "$SOURCE_SHA" --title "Vexo Android 3.0.0" --draft --notes-file release-notes.md
+          size="$(stat -c %s vexo-3.0.0-signed.apk)"
+          gh release view "$RELEASE_TAG" --json assets,isDraft |
+            jq -e --argjson size "$size" '.isDraft and any(.assets[]; .name == "vexo-3.0.0-signed.apk" and .size == $size and .state == "uploaded")' >/dev/null
+          gh release edit "$RELEASE_TAG" --draft=false --latest
+          gh release view "$RELEASE_TAG" --json url,isDraft,tagName,assets |
+            jq -e '.isDraft == false and .tagName == "v3.0.0" and any(.assets[]; .name == "vexo-3.0.0-signed.apk" and .state == "uploaded")'
