@@ -1,4 +1,6 @@
 package com.vexo.studio.ui.screens
+
+import com.vexo.studio.ui.components.InspectorLabels
 /** Section index generated from the inspector's control labels. Matching opens whole sections. */
 internal object InspectorSearch {
     private val terms=mapOf(
@@ -59,7 +61,9 @@ internal object InspectorSearch {
     private fun normalize(s:String)=s.lowercase().replace(Regex("[^a-z0-9]+")," ").trim()
     fun matches(title:String,query:String):Boolean{
         val words=normalize(query).split(' ').filter{it.isNotBlank()}
-        val haystack=normalize(title+" "+terms[title].orEmpty())
+        val indexed = title + " " + terms[title].orEmpty()
+        val aliases = InspectorLabels.searchAliases(indexed).joinToString(" ")
+        val haystack=normalize(indexed+" "+InspectorLabels.section(title)+" "+aliases)
         return words.all{it in haystack}
     }
 }

@@ -4,6 +4,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.ui.draw.clip
 import androidx.compose.runtime.saveable.rememberSaveable
 import com.vexo.studio.ui.components.StudioIcons
@@ -17,6 +18,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.documentfile.provider.DocumentFile
@@ -42,20 +44,19 @@ internal fun SavedPresetLibraryPanel(vm:StudioViewModel,allowSave:Boolean=true){
     var query by rememberSaveable{mutableStateOf("")}
     val filtered=entries.filter{it.name.contains(query.trim(),ignoreCase=true)}
     var deleteTarget by remember{mutableStateOf<SavedPresetEntry?>(null)}
-    val recent = if (query.isBlank()) filtered.firstOrNull() else null
-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(5.dp)) {
         Column(
             Modifier.fillMaxWidth().clip(palette.shape)
                 .background(gridTileBrush(palette, featured = true))
-                .border(1.dp, gridTileBorder(palette, featured = true), palette.shape).padding(10.dp),
-            verticalArrangement = Arrangement.spacedBy(7.dp)
+                .border(1.dp, gridTileBorder(palette, featured = true), palette.shape).padding(7.dp),
+            verticalArrangement = Arrangement.spacedBy(3.dp)
         ) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 PresetLibraryIcon(StudioIcons.Folder)
                 Column(Modifier.weight(1f)) {
                     Text("MY PRESETS", style = MaterialTheme.typography.titleSmall, color = palette.textPrimary)
-                    Text(if (entries.isEmpty()) "Save a design to reuse it later." else "${entries.size} saved designs",
-                        style = MaterialTheme.typography.bodySmall, color = palette.textSecondary)
+                    Text(if (entries.isEmpty()) "No saved designs" else "${entries.size} saved",
+                        style = MaterialTheme.typography.labelSmall, color = palette.textSecondary)
                 }
             }
             BoxWithConstraints(Modifier.fillMaxWidth()) {
@@ -75,28 +76,19 @@ internal fun SavedPresetLibraryPanel(vm:StudioViewModel,allowSave:Boolean=true){
                 }
             }
         }
-        if (entries.isEmpty()) {
-            Text("Add an existing VEX, VIXO or supported VIZ file to start your collection.",
-                modifier = Modifier.padding(horizontal = 4.dp), style = MaterialTheme.typography.bodySmall,
-                color = palette.textSecondary)
-        } else {
+        if (entries.size >= 3 || query.isNotBlank()) {
             CompactStudioSearch(query, { query = it.take(80) }, "Search my presets", Modifier.fillMaxWidth())
         }
         if (entries.isNotEmpty() && filtered.isEmpty()) Text("No matching presets",
             style = MaterialTheme.typography.bodySmall, color = palette.textSecondary)
 
-        // One prominent recent card, then compact cards that reflow with the pane.
-        recent?.let { entry ->
-            SavedPresetCard(entry, Modifier.fillMaxWidth(), { vm.applySavedPreset(entry.id) },
-                { deleteTarget = entry }, featured = true)
-        }
         BoxWithConstraints(Modifier.fillMaxWidth()) {
             val columns = LibraryWorkspaceGrid.savedPresetColumns(
                 maxWidth.value / LocalDensity.current.fontScale.coerceAtLeast(1f)
             )
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                (if (recent == null) filtered else filtered.drop(1)).chunked(columns).forEach { entriesInRow ->
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                filtered.chunked(columns).forEach { entriesInRow ->
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                         entriesInRow.forEach { entry ->
                             key(entry.id) {
                                 SavedPresetCard(entry, Modifier.weight(1f), { vm.applySavedPreset(entry.id) }, { deleteTarget = entry })
@@ -120,21 +112,15 @@ internal fun SavedPresetLibraryPanel(vm:StudioViewModel,allowSave:Boolean=true){
 @Composable
 private fun PresetLibraryIcon(icon: ImageVector) {
     val palette = LocalVexoPalette.current
-    Box(Modifier.size(32.dp).clip(palette.buttonShape).background(palette.accent.copy(alpha = .15f)),
+    Box(Modifier.size(25.dp).clip(palette.buttonShape).background(palette.accent.copy(alpha = .15f)),
         contentAlignment = Alignment.Center) {
-        Icon(icon, null, tint = palette.accent, modifier = Modifier.size(17.dp))
+        Icon(icon, null, tint = palette.accent, modifier = Modifier.size(14.dp))
     }
 }
 
 @Composable
 private fun PresetLibraryAction(label: String, icon: ImageVector, modifier: Modifier, onClick: () -> Unit) {
-    val palette = LocalVexoPalette.current
-    OutlinedButton(onClick = onClick, modifier = modifier, shape = palette.buttonShape,
-        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp)) {
-        Icon(icon, null, tint = palette.accent, modifier = Modifier.size(16.dp))
-        Spacer(Modifier.width(5.dp))
-        Text(label, style = MaterialTheme.typography.labelSmall)
-    }
+    PresetWorkspaceAction(label, icon, modifier, onClick = onClick)
 }
 
 @Composable
@@ -143,35 +129,29 @@ private fun SavedPresetCard(
     modifier: Modifier,
     apply: () -> Unit,
     remove: () -> Unit,
-    featured: Boolean = false
 ) {
     val palette = LocalVexoPalette.current
     val size = remember(entry.bytes) {
         if (entry.bytes < 1048576L) "${(entry.bytes / 1024L).coerceAtLeast(1)} KB"
         else "${java.text.DecimalFormat("0.##").format(entry.bytes / 1048576.0)} MB"
     }
-    Column(
-        modifier.clip(palette.shape).background(gridTileBrush(palette, featured))
-            .border(1.dp, gridTileBorder(palette, featured), palette.shape)
-            .padding(start = 9.dp, end = 5.dp, top = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(4.dp)
+    Row(
+        modifier.heightIn(min = 48.dp).clip(palette.shape).background(gridTileBrush(palette))
+            .border(1.dp, gridTileBorder(palette), palette.shape),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-            PresetLibraryIcon(StudioIcons.Grid)
-            if (featured) Text("MOST RECENT", style = MaterialTheme.typography.labelSmall, color = palette.accent)
+        Column(
+            Modifier.weight(1f).heightIn(min = 48.dp)
+                .clickable(role = Role.Button, onClickLabel = "Apply ${entry.name}", onClick = apply)
+                .padding(start = 8.dp, end = 2.dp, top = 6.dp, bottom = 5.dp),
+            verticalArrangement = Arrangement.Center,
+        ) {
+            Text(entry.name, style = MaterialTheme.typography.labelMedium, color = palette.textPrimary,
+                maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(size, style = MaterialTheme.typography.labelSmall, color = palette.textSecondary)
         }
-        Text(entry.name, style = if (featured) MaterialTheme.typography.titleSmall else MaterialTheme.typography.labelMedium,
-            color = palette.textPrimary, maxLines = 2, minLines = if (featured) 1 else 2, overflow = TextOverflow.Ellipsis)
-        Text(size, style = MaterialTheme.typography.labelSmall, color = palette.textSecondary)
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            TextButton(onClick = apply, modifier = Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 3.dp)) {
-                Icon(StudioIcons.Play, null, tint = palette.accent, modifier = Modifier.size(13.dp))
-                Spacer(Modifier.width(3.dp))
-                Text("APPLY", style = MaterialTheme.typography.labelSmall, maxLines = 1)
-            }
-            IconButton(onClick = remove, modifier = Modifier.size(48.dp)) {
-                Icon(Icons.Outlined.Delete, "Remove ${entry.name}", tint = palette.danger, modifier = Modifier.size(18.dp))
-            }
+        IconButton(onClick = remove, modifier = Modifier.size(48.dp)) {
+            Icon(Icons.Outlined.Delete, "Remove ${entry.name}", tint = palette.danger, modifier = Modifier.size(15.dp))
         }
     }
 }

@@ -414,7 +414,7 @@ private fun VexoRootApp(vm: StudioViewModel, settings:com.vexo.studio.model.AppS
                 NavDestination.SETTINGS -> SettingsScreen(vm = vm, settings = settings)
             }
             }
-            val banner=playback.errorMessage?:uiState.statusBanner
+            val banner = playback.errorMessage ?: uiState.statusBanner.takeUnless { uiState.isFullscreenPreview && playback.isPlaying }
             if(banner!=null){
                 val isError=playback.errorMessage!=null||banner.contains("failed",true)||banner.contains("error",true)
                 val tint=if(isError)palette.danger else palette.accent

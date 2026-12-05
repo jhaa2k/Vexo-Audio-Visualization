@@ -70,7 +70,7 @@ class VexoPlaybackController(
     val pcmTap = PcmTapAudioProcessor(ringBuffer)
     val sessionVisualizer = com.vexo.studio.engine.audio.SessionVisualizer(context)
     private var visualizerRequested = false
-    val soundEffects = SoundEffects(context)
+    val soundEffects = SoundEffects(context) { pcmTap.reverbPreset = it }
 
     fun setSessionVisualizerEnabled(enabled: Boolean): Boolean {
         visualizerRequested = enabled

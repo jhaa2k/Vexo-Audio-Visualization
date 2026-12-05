@@ -203,9 +203,59 @@ object VexoShaders {
                 sampleUv=(floor(sampleUv*dims)+0.5)/dims;
             }else if(uCreativeDistortion==4){
                 sampleUv=(sampleUv-0.5)/max(0.25,1.0+uDistort.x*(0.5+0.5*sin(uDistort.z)))+0.5;
+            }else if(uDistort.x>0.0 && uCreativeDistortion>=5 && uCreativeDistortion<=8){
+                // Measure radial FX in the short canvas axis, not normalized UV yet.
+                vec2 metric=max(vec2(1.0),uCreativeResolution/max(1.0,min(uCreativeResolution.x,uCreativeResolution.y)));
+                vec2 p=(sampleUv-0.5)*metric;
+                float r=length(p);
+                float falloff=1.0-smoothstep(0.05,0.75,r);
+                if(uCreativeDistortion==5){
+                    // Lens magnification, smoothly anchored at the frame perimeter.
+                    float extent=mix(0.42,1.02,(uDistort.y-2.0)/22.0);
+                    float lens=1.0-smoothstep(0.05,extent,r);
+                    p*=1.0-uDistort.x*lens*(0.70+0.10*sin(uDistort.z));
+                }else if(uCreativeDistortion==6){
+                    float radius=mix(0.45,0.95,(uDistort.y-2.0)/22.0);
+                    float twist=1.0-smoothstep(0.05,radius,r);
+                    float a=twist*twist*uDistort.x*(4.25+0.6*sin(uDistort.z));
+                    float ca=cos(a);float sa=sin(a);
+                    p=vec2(ca*p.x-sa*p.y,sa*p.x+ca*p.y);
+                }else if(uCreativeDistortion==7){
+                    float wave=sin(r*uDistort.y*6.2831853-uDistort.z);
+                    p+=p/max(r,0.025)*wave*uDistort.x*0.065*falloff;
+                }else{
+                    float band=floor(sampleUv.y*uDistort.y);
+                    float side=mod(band,2.0)*2.0-1.0;
+                    p.x+=side*(0.65+0.35*cos(band*2.399963+uDistort.z))*uDistort.x*0.22;
+                }
+                sampleUv=p/metric+0.5;
             }
             sampleUv=clamp(sampleUv,0.0,1.0);
             vec4 tex = texture2D(uTex, sampleUv);
+            if(uDistort.x>0.0 && uCreativeDistortion==9){
+                // Two offset echoes, composited behind the clean source. Avoid alpha fringes.
+                float spread=uDistort.x*(0.05+0.006*uDistort.y);
+                vec2 direction=vec2(cos(uDistort.z+0.40),sin(uDistort.z+0.40));
+                vec2 metric=max(vec2(1.0),uCreativeResolution/max(1.0,min(uCreativeResolution.x,uCreativeResolution.y)));
+                vec2 offset=direction*spread/metric;
+                vec2 p1=sampleUv-offset;
+                vec2 p2=sampleUv-offset*2.0;
+                vec4 nearEcho=vec4(0.0),farEcho=vec4(0.0);
+                if(all(greaterThanEqual(p1,vec2(0.0))) && all(lessThanEqual(p1,vec2(1.0)))) nearEcho=texture2D(uTex,p1)*uDistort.x*0.70;
+                if(all(greaterThanEqual(p2,vec2(0.0))) && all(lessThanEqual(p2,vec2(1.0)))) farEcho=texture2D(uTex,p2)*uDistort.x*0.33;
+                tex+=(nearEcho+farEcho*(1.0-nearEcho.a))*(1.0-tex.a);
+            }else if(uDistort.x>0.0 && uCreativeDistortion==10){
+                // Detect premultiplied colour AND alpha edges so isolated graphics outline too.
+                float width=mix(1.0,6.0,(uDistort.y-2.0)/22.0)*(1.0+0.2*sin(uDistort.z));
+                // Match the look across preview scale and export resolution.
+                float pixels=max(1.0,width*min(uCreativeResolution.x,uCreativeResolution.y)/720.0);
+                vec2 size=pixels/max(vec2(1.0),uCreativeResolution);
+                vec4 dx=texture2D(uTex,sampleUv+vec2(size.x,0.0))-texture2D(uTex,sampleUv-vec2(size.x,0.0));
+                vec4 dy=texture2D(uTex,sampleUv+vec2(0.0,size.y))-texture2D(uTex,sampleUv-vec2(0.0,size.y));
+                float edge=clamp((length(dx)+length(dy))*0.85,0.0,1.0);
+                vec3 ink=mix(vec3(0.52,0.9,1.0),vec3(1.0),clamp(tex.a,0.0,1.0)*0.55);
+                tex=mix(tex,vec4(ink*edge,edge),uDistort.x);
+            }
             if (uImageFxEnabled == 1 && (uImageBlurStep.x > 0.0 || uImageBlurStep.y > 0.0)) {
                 tex *= 0.25;
                 tex += texture2D(uTex, sampleUv + vec2(uImageBlurStep.x, 0.0)) * 0.125;

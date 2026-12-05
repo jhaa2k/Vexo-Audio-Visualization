@@ -57,6 +57,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -68,10 +69,12 @@ import com.vexo.studio.model.LayerCommon
 import com.vexo.studio.model.VexoProject
 import com.vexo.studio.ui.components.CreativeInspectorLayoutPolicy
 import com.vexo.studio.ui.components.NumericStepButton
+import com.vexo.studio.ui.components.InspectorLabels
 import com.vexo.studio.ui.theme.LocalVexoPalette
 import com.vexo.studio.ui.theme.gridTileBorder
 import com.vexo.studio.ui.theme.gridTileBrush
 import com.vexo.studio.ui.theme.gridTileInk
+import com.vexo.studio.ui.components.HoldFullscreenOverlay
 import com.vexo.studio.ui.theme.StudioText as Text
 
 internal class InspectorSection(
@@ -83,6 +86,11 @@ internal class InspectorSection(
 
 private fun isFeaturedSection(title: String): Boolean =
     title.equals("General & Transform", ignoreCase = true) || title.equals("General & Spectrum", ignoreCase = true)
+
+private val wideInspectorSections = setOf(
+    "Surface Projection / 3D Perspective", "Keyframe animation", "Creative spectrum",
+    "Content & typography", "Motion & forces", "Blur parameters", "RESPONSE & BEAT ENVELOPE"
+)
 
 private fun inspectorIcon(title: String): ImageVector {
     val name = title.lowercase()
@@ -125,32 +133,47 @@ internal fun InspectorSectionGrid(sections: List<InspectorSection>, query: Strin
     val opened = candidates.firstOrNull { it.expanded }
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val columns = inspectorColumns(maxWidth.value)
-        val rows = CreativeInspectorLayoutPolicy.rows(featured + compact, columns) { isFeaturedSection(it.title) }
-        val openedRow = rows.indexOfFirst { row -> row.any { it === opened } }
-        // While the primary tool is open, leave a row of tool shortcuts above
-        // its controls. A long transform drawer must not hide the grid at first launch.
+        val rows = CreativeInspectorLayoutPolicy.spannedRows(featured + compact, columns) { section, slots ->
+            when {
+                isFeaturedSection(section.title) -> slots
+                slots == 3 && section.title in wideInspectorSections -> 2
+                else -> 1
+            }
+        }
+        val openedRow = rows.indexOfFirst { row -> row.any { it.item === opened } }
+        // The primary drawer starts open, but a shortcut row remains visible first.
         val detailsRow = if (openedRow == 0 && featured.isNotEmpty() && rows.size > 1) 1 else openedRow
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        val canBiasPair = columns == 2 && maxWidth.value >= 255f *
+            LocalDensity.current.fontScale.coerceAtLeast(1f)
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             rows.forEachIndexed { index, row ->
-                key(row.first().title) {
+                key(row.first().item.title) {
                     Row(
                         Modifier.fillMaxWidth().height(IntrinsicSize.Min),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        row.forEach { item ->
+                        row.forEach { tile ->
+                            val item = tile.item
+                            val primary = isFeaturedSection(item.title)
+                            val widthWeight = if (canBiasPair && row.size == 2 && item.title in wideInspectorSections) {
+                                1.22f
+                            } else tile.span.toFloat()
                             key(item.title) {
                                 InspectorTile(
-                                    title = item.title,
+                                    title = InspectorLabels.section(item.title),
+                                    iconKey = item.title,
                                     active = item === opened,
                                     onClick = item.onToggle,
-                                    modifier = Modifier.weight(1f).fillMaxHeight(),
+                                    modifier = Modifier.weight(widthWeight).fillMaxHeight(),
                                     subtitle = when {
-                                        item.title.equals("General & Transform", ignoreCase = true) -> "Position, scale, rotation & blend"
-                                        item.title.equals("General & Spectrum", ignoreCase = true) -> "Sampling, FFT & smoothing"
+                                        item.title == "General & Transform" -> "Position · scale · blend"
+                                        item.title == "GENERAL & SPECTRUM" -> "FFT · sampling · smoothing"
                                         else -> null
                                     },
                                     disclosure = true,
-                                    featured = row.size == 1
+                                    featured = primary,
+                                    compactStyle = true,
+                                    horizontal = primary || row.size == 1 || tile.span > 1
                                 )
                             }
                         }
@@ -184,26 +207,37 @@ internal fun InspectorTile(
     modifier: Modifier = Modifier,
     subtitle: String? = null,
     disclosure: Boolean = false,
-    featured: Boolean = false
+    featured: Boolean = false,
+    compactStyle: Boolean = false,
+    horizontal: Boolean = featured,
+    iconKey: String = title
 ) {
     val palette = LocalVexoPalette.current
-    val icon = inspectorIcon(title)
+    val icon = inspectorIcon(iconKey)
     val tint = gridTileInk(palette)
-    val card = modifier.heightIn(min = if (featured) 64.dp else 74.dp)
+    val minHeight = when {
+        compactStyle && featured -> 56.dp
+        compactStyle && horizontal -> 48.dp
+        compactStyle -> 63.dp
+        featured -> 64.dp
+        else -> 74.dp
+    }
+    val card = modifier.heightIn(min = minHeight)
         .clip(palette.shape)
         .background(gridTileBrush(palette, featured, active))
         .border(1.dp, gridTileBorder(palette, featured, active), palette.shape)
         .semantics {
+            if (iconKey != title) contentDescription = iconKey
             if (disclosure) stateDescription = if (active) "Expanded" else "Collapsed"
             else if (active) selected = true
         }
         .clickable(role = Role.Button, onClick = onClick)
-        .padding(horizontal = 10.dp, vertical = 8.dp)
-    if (featured) {
+        .padding(horizontal = 10.dp, vertical = if (compactStyle) 6.dp else 8.dp)
+    if (horizontal) {
         Row(card, horizontalArrangement = Arrangement.spacedBy(9.dp), verticalAlignment = Alignment.CenterVertically) {
-            InspectorGlyph(icon, tint, featured = true)
+            InspectorGlyph(icon, tint, featured = featured, compactStyle = compactStyle)
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                InspectorTileText(title, subtitle, tint = if (active) tint else null, featured = true)
+                InspectorTileText(title, subtitle, tint = if (active) tint else null, featured = featured, compactStyle = compactStyle)
             }
             if (active) InspectorActiveMark(tint)
         }
@@ -214,20 +248,20 @@ internal fun InspectorTile(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                InspectorGlyph(icon, tint, featured = false)
+                InspectorGlyph(icon, tint, featured = false, compactStyle = compactStyle)
                 if (active) InspectorActiveMark(tint)
             }
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                InspectorTileText(title, subtitle, tint = if (active) tint else null, featured = false)
+                InspectorTileText(title, subtitle, tint = if (active) tint else null, featured = false, compactStyle = compactStyle)
             }
         }
     }
 }
 
 @Composable
-private fun InspectorGlyph(icon: ImageVector, tint: Color, featured: Boolean) {
+private fun InspectorGlyph(icon: ImageVector, tint: Color, featured: Boolean, compactStyle: Boolean) {
     Box(
-        Modifier.size(if (featured) 35.dp else 28.dp)
+        Modifier.size(if (featured) 35.dp else if (compactStyle) 25.dp else 28.dp)
             .clip(LocalVexoPalette.current.buttonShape)
             .background(tint.copy(alpha = .15f)),
         contentAlignment = Alignment.Center
@@ -237,10 +271,10 @@ private fun InspectorGlyph(icon: ImageVector, tint: Color, featured: Boolean) {
 }
 
 @Composable
-private fun InspectorTileText(title: String, subtitle: String?, tint: Color?, featured: Boolean) {
+private fun InspectorTileText(title: String, subtitle: String?, tint: Color?, featured: Boolean, compactStyle: Boolean) {
     val palette = LocalVexoPalette.current
     Text(
-        title, maxLines = 3, overflow = TextOverflow.Ellipsis,
+        title, maxLines = if (compactStyle) 2 else 3, overflow = TextOverflow.Ellipsis,
         style = if (featured) MaterialTheme.typography.titleSmall else MaterialTheme.typography.labelMedium,
         color = tint ?: palette.textPrimary
     )
@@ -287,8 +321,8 @@ internal fun PreciseLayerPlacement(common: LayerCommon, project: VexoProject, on
         Modifier.fillMaxWidth().clip(palette.shape).background(palette.panelElevated)
             .padding(horizontal = 8.dp, vertical = 6.dp)
     ) {
-        Text("PRECISION PLACEMENT", color = palette.accent, style = MaterialTheme.typography.labelMedium)
-        Text("Base pivot in pixels · $width × $height export canvas", style = MaterialTheme.typography.labelSmall, color = palette.textSecondary)
+        Text("PIXEL POSITION", color = palette.accent, style = MaterialTheme.typography.labelMedium)
+        Text("Base pivot · $width × $height px", style = MaterialTheme.typography.labelSmall, color = palette.textSecondary)
         val x = CreativeInspectorLayoutPolicy.axis(width, common.anchorX)
         val y = CreativeInspectorLayoutPolicy.axis(height, common.anchorY)
         key(common.id, "X", width, common.anchorX) {
@@ -308,6 +342,7 @@ internal fun PreciseLayerPlacement(common: LayerCommon, project: VexoProject, on
 private fun PlacementAxis(label: String, axis: CreativeInspectorLayoutPolicy.PixelAxis, stored: Float, onEdit: ((Float) -> Float) -> Unit) {
     val palette = LocalVexoPalette.current
     var dialog by rememberSaveable { mutableStateOf(false) }
+    HoldFullscreenOverlay(dialog)
     var draft by rememberSaveable { mutableStateOf("") }
     val pixels = axis.display(stored)
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {

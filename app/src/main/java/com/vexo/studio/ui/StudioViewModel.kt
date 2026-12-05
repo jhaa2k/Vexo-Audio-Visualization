@@ -227,6 +227,18 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
         _uiState.value = _uiState.value.copy(isFullscreenPreview = !_uiState.value.isFullscreenPreview)
     }
 
+    /** Start landscape playback in the same immersive player as the manual Fullscreen action. */
+    fun toggleStudioPlayback(landscape: Boolean) {
+        val player = playbackController.player
+        val starting = playbackState.value.queue.isNotEmpty() &&
+            (!player.playWhenReady || player.playbackState == androidx.media3.common.Player.STATE_IDLE ||
+                player.playbackState == androidx.media3.common.Player.STATE_ENDED)
+        if (starting && landscape && !_uiState.value.isFullscreenPreview) {
+            _uiState.value = _uiState.value.copy(isFullscreenPreview = true)
+        }
+        playbackController.togglePlayPause()
+    }
+
     fun updatePreviewTransform(zoomDelta: Float, panX: Float, panY: Float) {
         val cur = _uiState.value
         val policy=com.vexo.studio.ui.components.StudioLayoutPolicy
@@ -516,6 +528,22 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
             commitProjectChange(p.copy(compositions=p.compositions.map{if(it.index==idx)it.copy(layers=it.layers+fallback) else it}))
         }else commitProjectChange(next)
         _uiState.value=_uiState.value.copy(selectedLayerId=layer.common.id,studioTab=StudioTab.PROPERTIES)
+    }
+
+    fun addCreativeLayerEffect(effect: com.vexo.studio.model.CreativeLayerEffect): Boolean {
+        val state = _uiState.value
+        val applied = effect.apply(state.project, state.selectedCompositionIndex, state.selectedLayerId)
+        if (applied == null) {
+            _uiState.value = state.copy(statusBanner = "Select a visible, unlocked layer with a valid source and a blend other than Overwrite")
+            return false
+        }
+        commitProjectChange(applied.project)
+        _uiState.value = _uiState.value.copy(
+            selectedLayerId = applied.effectLayer.common.id,
+            studioTab = StudioTab.PROPERTIES,
+            statusBanner = "${effect.label} added. Original layer is editable in its source composition."
+        )
+        return true
     }
 
     /** Isolate the selected layer on a transparent bus so glow has an actual source. */

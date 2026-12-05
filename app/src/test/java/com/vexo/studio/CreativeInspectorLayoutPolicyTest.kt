@@ -27,6 +27,27 @@ class CreativeInspectorLayoutPolicyTest {
         assertEquals(emptyList<List<String>>(), CreativeInspectorLayoutPolicy.rows(emptyList(), 3, isFeatured))
     }
 
+    @Test fun bentoSpansAreStableAndFitOneTwoOrThreeColumns() {
+        val titles = listOf("Transform", "3D", "Audio", "Tools", "Timing", "Keyframes", "Fill")
+        fun rows(columns: Int) = CreativeInspectorLayoutPolicy.spannedRows(titles, columns) { title, slots ->
+            when {
+                title == "Transform" -> slots
+                slots == 3 && title in setOf("3D", "Keyframes") -> 2
+                else -> 1
+            }
+        }
+        assertEquals(listOf(listOf(3), listOf(2, 1), listOf(1, 1), listOf(2, 1)),
+            rows(3).map { row -> row.map { it.span } })
+        assertEquals(listOf(listOf(2), listOf(1, 1), listOf(1, 1), listOf(1, 1)),
+            rows(2).map { row -> row.map { it.span } })
+        for (columns in 1..3) {
+            val packed = rows(columns)
+            assertEquals(titles, packed.flatten().map { it.item })
+            org.junit.Assert.assertTrue(packed.all { row -> row.sumOf { it.span } <= columns })
+            assertEquals(packed, rows(columns))
+        }
+    }
+
     @Test fun pixelNudgesStaySequentialAtCommonExportSizes() {
         for (size in listOf(648, 1080, 1920, 2160, 3840)) {
             val axis = CreativeInspectorLayoutPolicy.axis(size, AnchorMode.UNSET)

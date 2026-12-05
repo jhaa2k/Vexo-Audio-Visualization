@@ -62,6 +62,7 @@ import kotlin.math.sin
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.input.ImeAction
@@ -72,6 +73,11 @@ import com.vexo.studio.model.PropertyDescriptor
 import com.vexo.studio.model.PropertyRegistry
 import com.vexo.studio.ui.theme.LocalVexoPalette
 import kotlin.math.roundToInt
+
+@Composable
+private fun inspectorLabelSemantics(label: String): Modifier =
+    if (inspectorControlLabel(label) != label) Modifier.clearAndSetSemantics { contentDescription = label }
+    else Modifier
 
 /**
  * Transport-style slider with rounded track, tick marks and ring thumb
@@ -99,6 +105,7 @@ fun StudioSlider(
     val currentCommit by rememberUpdatedState(onCommit)
     var showNumericDialog by rememberSaveable { mutableStateOf(false) }
     var showHelpDialog by remember { mutableStateOf(false) }
+    HoldFullscreenOverlay(showNumericDialog || showHelpDialog)
 
     val clamped = SliderValuePolicy.safe(value,min,max,defaultValue)
 
@@ -135,7 +142,8 @@ fun StudioSlider(
                     }
             ) {
                 Text(
-                    text = label.uppercase(),
+                    text = inspectorControlLabel(label).uppercase(),
+                    modifier = inspectorLabelSemantics(label).weight(1f, fill = false),
                     style = MaterialTheme.typography.labelSmall,
                     color = palette.textSecondary,
                     maxLines = 1,
@@ -333,10 +341,10 @@ fun StudioToggleRow(
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
         Text(
-            text = label.uppercase(),
+            text = inspectorControlLabel(label).uppercase(),
             style = MaterialTheme.typography.labelSmall,
             color = palette.textSecondary,
-            modifier=Modifier.weight(1f).padding(end=8.dp)
+            modifier=Modifier.weight(1f).padding(end=8.dp).then(inspectorLabelSemantics(label))
         )
         Switch(checked=checked,onCheckedChange=null,colors=SwitchDefaults.colors(
             checkedThumbColor=palette.accentOn,checkedTrackColor=palette.accent,checkedBorderColor=palette.accent,
@@ -356,7 +364,8 @@ fun <T> StudioChipSelector(
     val palette = LocalVexoPalette.current
     Column(modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
         Text(
-            text = label.uppercase(),
+            text = inspectorControlLabel(label).uppercase(),
+            modifier = inspectorLabelSemantics(label),
             style = MaterialTheme.typography.labelSmall,
             color = palette.textSecondary
         )
@@ -393,8 +402,9 @@ fun <T> StudioChipSelector(
 fun StudioColorPickerRow(label:String,argb:Int,onColorChange:(Int)->Unit){
     val palette=LocalVexoPalette.current
     var open by remember{mutableStateOf(false)}
+    HoldFullscreenOverlay(open)
     Row(Modifier.fillMaxWidth().clip(palette.shape).clickable{open=true}.padding(vertical=6.dp,horizontal=2.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){
-        Text(label,style=MaterialTheme.typography.labelSmall,color=palette.textSecondary,modifier=Modifier.weight(1f))
+        Text(inspectorControlLabel(label),style=MaterialTheme.typography.labelSmall,color=palette.textSecondary,modifier=Modifier.weight(1f).then(inspectorLabelSemantics(label)))
         Text("#%08X".format(argb),style=MaterialTheme.typography.labelSmall,color=palette.textPrimary)
         ColorSwatch(argb,Modifier.size(32.dp))
     }

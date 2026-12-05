@@ -35,6 +35,6 @@ fun SoundEffectsPanel(vm: StudioViewModel, onBack:()->Unit){
         if(state.reverbSupported) StudioChipSelector("Reverb",(0..6).toList(),state.reverb,{listOf("None","Small room","Medium room","Large room","Medium hall","Large hall","Plate")[it]},effects::reverb)
         else Text("Reverb unavailable on this audio session")
         state.message?.let{Text(it,color=palette.danger)}
-        Text("Playback effects depend on your device. Offline exports use original decoded audio.",style=MaterialTheme.typography.bodySmall)
+        Text("Reverb applies to playback. EQ, bass and virtualizer depend on the device. Video exports use original audio.",style=MaterialTheme.typography.bodySmall)
     }
 }

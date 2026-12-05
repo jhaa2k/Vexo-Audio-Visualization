@@ -23,8 +23,10 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.stateDescription
+import com.vexo.studio.ui.components.LocalCompactInspectorLabels
 import com.vexo.studio.ui.components.StudioLayoutPolicy
 import com.vexo.studio.ui.components.LandscapeTransportMode
+import com.vexo.studio.ui.components.HoldFullscreenOverlay
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -61,6 +63,7 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -154,7 +157,9 @@ fun EditorScreen(
 ) {
     val palette = LocalVexoPalette.current
     val configuration = LocalConfiguration.current
-    val isLandscape=StudioLayoutPolicy.splitWorkspace(configuration.screenWidthDp.toFloat(),configuration.orientation==Configuration.ORIENTATION_LANDSCAPE)
+    val landscapeOrientation = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+    val toggleStudioPlayback = { vm.toggleStudioPlayback(landscapeOrientation) }
+    val isLandscape=StudioLayoutPolicy.splitWorkspace(configuration.screenWidthDp.toFloat(),landscapeOrientation)
     val landscapeEditor=StudioLayoutPolicy.landscapeEditor(configuration.screenWidthDp.toFloat(),configuration.orientation==Configuration.ORIENTATION_LANDSCAPE)
     val requestedShare=settings.previewShare.takeIf{it.isFinite()}?.coerceIn(.30f,.65f)?: AppSettings.DEFAULT_PREVIEW_SHARE
     val previewShare = requestedShare
@@ -200,7 +205,7 @@ fun EditorScreen(
                     )
                     CompactTransportBar(
                         playback = playback,
-                        onTogglePlay = { vm.playbackController.togglePlayPause() },
+                        onTogglePlay = toggleStudioPlayback,
                         onPrev = { vm.playbackController.previous() },
                         onNext = { vm.playbackController.next() },
                         onSeek = { vm.playbackController.seekTo(it) },
@@ -235,7 +240,7 @@ fun EditorScreen(
                 modifier = Modifier.fillMaxSize(),renderScale=settings.previewScale,showDiagnostics=settings.showPreviewDiagnostics,adaptiveQuality=settings.adaptivePreview,glassBlurDp=if(settings.glassEnabled)settings.backdropBlurDp else null,onGlassFrame={glassFrame=it;onSceneGlass?.invoke(it)})
             com.vexo.studio.ui.components.SceneGlass(glassFrame,Modifier.align(Alignment.BottomCenter).fillMaxWidth().fillMaxHeight(1f - previewShare).padding(horizontal=4.dp)) {
             Column(Modifier.fillMaxSize().clipToBounds()) {
-                CompactTransportBar(playback, { vm.playbackController.togglePlayPause() }, { vm.playbackController.previous() }, { vm.playbackController.next() }, { vm.playbackController.seekTo(it) }, onPickAudio, Modifier.fillMaxWidth(),glassBacked=true)
+                CompactTransportBar(playback, toggleStudioPlayback, { vm.playbackController.previous() }, { vm.playbackController.next() }, { vm.playbackController.seekTo(it) }, onPickAudio, Modifier.fillMaxWidth(),glassBacked=true)
                 StudioWorkspacePanel(vm, uiState, settings, onPickImage, onImportPreset, onExportPreset, Modifier.weight(1f).fillMaxWidth(),glassBacked=true,layerTabState=layerTabState)
             }
             }
@@ -261,7 +266,7 @@ fun EditorScreen(
             )
             CompactTransportBar(
                 playback = playback,
-                onTogglePlay = { vm.playbackController.togglePlayPause() },
+                onTogglePlay = toggleStudioPlayback,
                 onPrev = { vm.playbackController.previous() },
                 onNext = { vm.playbackController.next() },
                 onSeek = { vm.playbackController.seekTo(it) },
@@ -748,30 +753,56 @@ private fun LayersTab(
     }
     if(deleteComp)AlertDialog(onDismissRequest={deleteComp=false},title={Text("DELETE COMPOSITION?")},text={Text("Referenced compositions are protected from deletion.")},confirmButton={TextButton(onClick={vm.deleteComposition(activeComp.index);deleteComp=false}){Text("DELETE")}},dismissButton={TextButton(onClick={deleteComp=false}){Text("CANCEL")}})
     if (showAddLayerDialog) {
+        var showEffects by rememberSaveable { mutableStateOf(false) }
+        val effectTarget = activeComp.layers.firstOrNull {
+            it.common.id == uiState.selectedLayerId && it.common.visible && !it.common.locked
+        }
         AlertDialog(
             onDismissRequest = { showAddLayerDialog = false },
             title = { Text("ADD LAYER OR EFFECT", style = MaterialTheme.typography.titleMedium) },
             text = {
-                Column(Modifier.heightIn(max = 400.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("LAYERS",style=MaterialTheme.typography.labelMedium,color=palette.accent)
-                    LayerType.entries.forEach { type ->
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .border(1.dp, palette.border, palette.shape)
-                                .background(palette.glassPanel, palette.shape)
-                                .clickable {
-                                    vm.addLayer(type)
-                                    vm.selectStudioTab(StudioTab.PROPERTIES)
-                                    showAddLayerDialog = false
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(Modifier.fillMaxWidth().selectableGroup(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        FilterChip(
+                            selected = !showEffects, onClick = { showEffects = false },
+                            label = { Text("Layers") }, modifier = Modifier.weight(1f)
+                        )
+                        FilterChip(
+                            selected = showEffects, onClick = { showEffects = true },
+                            label = { Text("Creative FX") }, modifier = Modifier.weight(1f)
+                        )
+                    }
+                    key(showEffects) {
+                        Column(Modifier.heightIn(max = 300.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            if (showEffects) {
+                                if (effectTarget == null) {
+                                    Text("Select a visible, unlocked layer first.", style = MaterialTheme.typography.bodySmall, color = palette.textSecondary)
+                                } else {
+                                    Text("Apply to ${effectTarget.common.name}", style = MaterialTheme.typography.labelMedium,
+                                        color = palette.accent, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    CreativeLayerEffectRows {
+                                        if (vm.addCreativeLayerEffect(it)) showAddLayerDialog = false
+                                    }
+                                    Box(Modifier.fillMaxWidth().background(palette.panelElevated, palette.shape)
+                                        .border(1.dp, palette.border, palette.shape)
+                                        .clickable { vm.addGlowLayer(); showAddLayerDialog = false }.padding(12.dp)) {
+                                        Text("Glow", style = MaterialTheme.typography.labelMedium, color = palette.textPrimary)
+                                    }
                                 }
-                                .padding(horizontal = 12.dp, vertical = 10.dp)
-                        ) {
-                            Text(type.label.uppercase(), style = MaterialTheme.typography.labelMedium)
+                            } else {
+                                LayerType.entries.forEach { type ->
+                                    Box(Modifier.fillMaxWidth().border(1.dp, palette.border, palette.shape)
+                                        .background(palette.glassPanel, palette.shape).clickable {
+                                            vm.addLayer(type)
+                                            vm.selectStudioTab(StudioTab.PROPERTIES)
+                                            showAddLayerDialog = false
+                                        }.padding(horizontal = 12.dp, vertical = 10.dp)) {
+                                        Text(type.label.uppercase(), style = MaterialTheme.typography.labelMedium)
+                                    }
+                                }
+                            }
                         }
                     }
-                    Text("CREATIVE EFFECTS",style=MaterialTheme.typography.labelMedium,color=palette.accent)
-                    Box(Modifier.fillMaxWidth().background(palette.panelElevated,palette.shape).border(1.dp,palette.border,palette.shape).clickable{vm.addGlowLayer();showAddLayerDialog=false}.padding(12.dp)){Text("GLOW • SELECTED LAYER",style=MaterialTheme.typography.labelMedium,color=palette.textPrimary)}
                 }
             },
             confirmButton = {
@@ -879,7 +910,10 @@ private fun PropertiesTab(
         anchorState.value=null
         previous?.let{vm.commitUndoSnapshot(it)}
     }}
-    CompositionLocalProvider(LocalInspectorQuery provides propertyQuery){
+    CompositionLocalProvider(
+        LocalInspectorQuery provides propertyQuery,
+        LocalCompactInspectorLabels provides true
+    ){
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -893,6 +927,7 @@ private fun PropertiesTab(
                 Box(
                     modifier = Modifier
                         .weight(1f)
+                        .testTag("property_target_${mode.lowercase()}")
                         .border(1.dp, if (active) palette.accent else palette.border, palette.shape)
                         .background(if (active) palette.accent else palette.glassPanel, palette.shape)
                         .clickable { editTarget = mode }
@@ -900,7 +935,7 @@ private fun PropertiesTab(
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
-                        text = if(compactLandscape){if(mode=="LAYER")"LAYER" else "AUDIO"}else if (mode == "LAYER") "SELECTED LAYER" else "AUDIO PROVIDER",
+                        text = if (mode == "LAYER") "LAYER" else "AUDIO",
                         style = MaterialTheme.typography.labelSmall,
                         color = if (active) palette.accentOn else palette.textPrimary
                     )
@@ -912,9 +947,9 @@ private fun PropertiesTab(
         }
 
         if(!compactLandscape||landscapeSearchOpen||propertyQuery.isNotBlank())Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
-            CompactStudioSearch(propertyQuery,{propertyQuery=it.take(80)},"Find property / section",Modifier.weight(1f))
+            CompactStudioSearch(propertyQuery,{propertyQuery=it.take(80)},"Find a control",Modifier.weight(1f))
         }
-        if(propertyQuery.isNotBlank())Text("Matching sections only. Open one section at a time.",style=MaterialTheme.typography.labelSmall,color=palette.textSecondary)
+        if(propertyQuery.isNotBlank())Text("Matching sections",style=MaterialTheme.typography.labelSmall,color=palette.textSecondary)
         if (editTarget == "PROVIDER") {
             AudioProviderEditorSection(
                 vm = vm,
@@ -1656,6 +1691,7 @@ private fun PropertiesTab(
                 }
                 addSection("Particle shapes & rotation",expandedSections["particle_shapes"]==true,{toggleAccordion(expandedSections,"particle_shapes")}){
                     var showShapes by remember { mutableStateOf(false) }
+                    HoldFullscreenOverlay(showShapes)
                     Box {
                         TextButton(onClick = { showShapes = true }) {
                             Text("Shape · ${cfg.particleShape.label}")
@@ -1980,6 +2016,7 @@ private fun AudioProviderEditorSection(
 
     ProviderMonitor(vm,provider,compact=compactLandscape)
     var providerAction by remember(provider.id){mutableStateOf("")}
+    HoldFullscreenOverlay(providerAction.isNotEmpty())
     var providerName by remember(provider.id){mutableStateOf(provider.tag)}
     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())){
         TextButton(onClick={providerName=provider.tag;providerAction="rename"}){Text("RENAME")}
@@ -2298,27 +2335,25 @@ private fun PresetsTab(
 ) {
     val palette = LocalVexoPalette.current
     var showDefaults by rememberSaveable { mutableStateOf(false) }
-    if (showDefaults) {
-        DefaultPresetPicker(vm, onDismiss = { showDefaults = false })
-    }
+    var showLayerRecipes by rememberSaveable { mutableStateOf(false) }
+    if (showDefaults) DefaultPresetPicker(vm, onDismiss = { showDefaults = false })
     Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 10.dp, vertical = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp)
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 8.dp, vertical = 5.dp),
+        verticalArrangement = Arrangement.spacedBy(5.dp)
     ) {
-        Text("PRESET STUDIO", style = MaterialTheme.typography.titleMedium, color = palette.textPrimary)
-        InspectorTile(
-            title = "Default presets",
-            active = false,
-            onClick = { showDefaults = true },
-            modifier = Modifier.fillMaxWidth().testTag("open_default_presets"),
-            subtitle = "Browse the built-in visualizer collection",
+        Text("PRESET STUDIO", style = MaterialTheme.typography.titleSmall, color = palette.textPrimary)
+        PresetWorkspaceAction(
+            "Default presets", StudioIcons.Grid, Modifier.fillMaxWidth().testTag("open_default_presets"),
             featured = true
-        )
+        ) { showDefaults = true }
         SavedPresetLibraryPanel(vm)
-        InspectorTileGrid(listOf("Import .VEX" to onImportPreset, "Export .VEX" to onExportPreset)) { (title, action), modifier ->
-            InspectorTile(title = title, active = false, onClick = action, modifier = modifier)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+            PresetWorkspaceAction("Import .VEX", StudioIcons.Import, Modifier.weight(1f), onClick = onImportPreset)
+            PresetWorkspaceAction("Export .VEX", StudioIcons.Export, Modifier.weight(1f), onClick = onExportPreset)
         }
-        LayerPresetLibrary(vm)
+        PresetWorkspaceAction(if (showLayerRecipes) "Hide layer presets" else "Layer presets",
+            StudioIcons.Layers, Modifier.fillMaxWidth()) { showLayerRecipes = !showLayerRecipes }
+        if (showLayerRecipes) LayerPresetLibrary(vm)
     }
 }
 
@@ -2330,6 +2365,7 @@ fun formatDuration(ms: Long): String {
 @Composable
 private fun MediaAssetButton(label:String,onPicked:(android.net.Uri)->Unit){
     var pending by remember{mutableStateOf<android.net.Uri?>(null)}
+    HoldFullscreenOverlay(pending != null)
     val picker=androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenDocument()){uri->pending=uri}
     TextButton(onClick={picker.launch(arrayOf("image/*"))}){Text(label)}
     pending?.let{uri->AlertDialog(onDismissRequest={pending=null},title={Text("Apply asset?")},text={Text("Use selected image for this property?")},confirmButton={TextButton(onClick={onPicked(uri);pending=null}){Text("APPLY")}},dismissButton={TextButton(onClick={pending=null}){Text("CANCEL")}})}
@@ -2376,6 +2412,7 @@ private fun TransformKeyframePanel(vm:StudioViewModel,ui:StudioUiState,layer:Lay
     val frames=track?.keyframes.orEmpty().sortedBy{it.timeMs}
     val palette=LocalVexoPalette.current
     var editTime by remember(layer.common.id,key){mutableStateOf<Long?>(null)}
+    HoldFullscreenOverlay(editTime != null)
     var timeDraft by remember{mutableStateOf("")}
     val duration=maxOf(1000L,playback.durationMs,frames.lastOrNull()?.timeMs?:0L)
     var draggedTime by remember(layer.common.id,key,track){mutableStateOf<Long?>(null)}
@@ -2524,6 +2561,7 @@ private fun MotionPresetPanel(vm:StudioViewModel,layer:LayerNode){
     var selectedSaved by remember{mutableStateOf("")}
     var name by remember{mutableStateOf("")}
     var confirm by remember{mutableStateOf(false)}
+    HoldFullscreenOverlay(confirm)
     var useSaved by remember{mutableStateOf(false)}
     StudioChipSelector("Motion preset",com.vexo.studio.engine.scene.MotionRecipe.entries,recipe,{it.label}){recipe=it}
     StudioSlider("Preset duration",duration,.1f,10f,1f,"s",.1f,onValueChange={duration=it})

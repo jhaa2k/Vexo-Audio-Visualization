@@ -32,6 +32,33 @@ internal object CreativeInspectorLayoutPolicy {
         flush()
     }
 
+    data class Tile<T>(val item: T, val span: Int)
+
+    /** Keep section order, giving larger spans to deliberately chosen sections. */
+    fun <T> spannedRows(
+        entries: List<T>,
+        columns: Int,
+        span: (T, Int) -> Int
+    ): List<List<Tile<T>>> = buildList {
+        val slots = columns.coerceIn(1, 3)
+        val row = mutableListOf<Tile<T>>()
+        var used = 0
+        fun flush() {
+            if (row.isEmpty()) return
+            add(row.toList())
+            row.clear()
+            used = 0
+        }
+        entries.forEach { item ->
+            val size = span(item, slots).coerceIn(1, slots)
+            if (used + size > slots) flush()
+            row.add(Tile(item, size))
+            used += size
+            if (used == slots) flush()
+        }
+        flush()
+    }
+
     fun axis(size: Int, anchor: AnchorMode): PixelAxis {
         val offset = when (anchor) {
             AnchorMode.START -> -.5f

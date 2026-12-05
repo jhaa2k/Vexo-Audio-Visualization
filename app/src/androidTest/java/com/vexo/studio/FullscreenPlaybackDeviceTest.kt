@@ -1,6 +1,8 @@
 package com.vexo.studio
 
 import android.Manifest
+import android.content.pm.ActivityInfo
+import android.content.res.Configuration
 import android.app.Instrumentation
 import android.graphics.Rect
 import android.net.Uri
@@ -59,22 +61,22 @@ class FullscreenPlaybackDeviceTest {
             ActivityScenario.launch(MainActivity::class.java).use { activity ->
                 compose.waitUntil(30_000) { shown(command("Fullscreen")) }
                 activity.onActivity {
+                    it.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
                     ViewModelProvider(it)[StudioViewModel::class.java].setAspectRatio(AspectRatioPreset.RATIO_16_9)
                     app.playbackController.clearQueue()
                     app.playbackController.importTracks(listOf(Uri.fromFile(wav)), playFirstImmediately = false)
                 }
                 compose.waitUntil(25_000) { app.playbackController.state.value.queue.isNotEmpty() }
-                command("Fullscreen").performClick()
-                compose.waitUntil(30_000) { shown(props) && shown(canvas) && shown(command("Play")) }
-                // Android 15 can lay out the fullscreen Compose tree before the
-                // physical rotation returns input focus to the activity window.
+                // Start at the ordinary landscape editor, not through its Fullscreen icon.
+                compose.waitUntil(30_000) { shown(command("Fullscreen")) && shown(command("Play")) }
                 lateinit var decorView: View
                 val focusReady = runCatching {
                     compose.waitUntil(20_000) {
                         var focused = false
                         activity.onActivity {
                             decorView = it.window.decorView
-                            focused = decorView.isAttachedToWindow && decorView.hasWindowFocus()
+                            focused = decorView.isAttachedToWindow && decorView.hasWindowFocus() &&
+                                decorView.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
                         }
                         focused
                     }
@@ -85,7 +87,7 @@ class FullscreenPlaybackDeviceTest {
                 }
                 val pausedBounds = surfaceBounds(activity)
                 assertTrue(pausedBounds.width() > pausedBounds.height())
-                assertTrue("Compose playback tags missing before play", "fullscreen_playback_properties" in fullscreenTags(inst, decorView))
+                assertTrue("Start should be outside fullscreen", fullscreenTags(inst, decorView).isEmpty())
                 val clickPlay = checkNotNull(command("Play").fetchSemanticsNode().config[SemanticsActions.OnClick].action)
                 // The Compose rule uses a virtual clock, including LaunchedEffect delays.
                 // Drive it explicitly without waiting for Espresso idle during live playback.
@@ -93,12 +95,22 @@ class FullscreenPlaybackDeviceTest {
                 inst.runOnMainSync { assertTrue(clickPlay()) }
                 waitFor("audio playback to start", 12_000) { app.playbackController.state.value.isPlaying }
                 val playTime = compose.mainClock.currentTime
-                compose.mainClock.advanceTimeBy(1_000)
+                waitFor("landscape Play to enter the immersive editor", 8_000) {
+                    compose.mainClock.advanceTimeByFrame()
+                    fullscreenTags(inst, decorView).containsAll(setOf(
+                        "fullscreen_playback_canvas", "fullscreen_playback_overlays",
+                        "fullscreen_playback_top_bar", "fullscreen_playback_transport",
+                        "fullscreen_playback_properties"
+                    ))
+                }
+                val fullscreenBounds = surfaceBounds(activity)
+                assertTrue("Landscape Play should enlarge the preview", fullscreenBounds.width() > pausedBounds.width())
+                compose.mainClock.advanceTimeBy(900)
                 assertTrue("Fullscreen controls hid too early", "fullscreen_playback_overlays" in fullscreenTags(inst, decorView))
                 val hideDeadline = playTime + 3_500
                 fun hidden(): Boolean {
                     val tags = fullscreenTags(inst, decorView)
-                    return "fullscreen_playback_overlays" !in tags && "fullscreen_playback_reveal" in tags
+                    return tags == setOf("fullscreen_playback_canvas", "fullscreen_playback_reveal")
                 }
                 while (compose.mainClock.currentTime < hideDeadline && !hidden()) {
                     compose.mainClock.advanceTimeBy(96)
@@ -112,17 +124,19 @@ class FullscreenPlaybackDeviceTest {
                 }
                 assertTrue("Fullscreen controls hid before two seconds", compose.mainClock.currentTime - playTime >= 1_900)
                 assertTrue("Audio must still be playing with controls hidden", app.playbackController.state.value.isPlaying)
-                assertEquals(pausedBounds, surfaceBounds(activity))
+                assertEquals(fullscreenBounds, surfaceBounds(activity))
 
                 // Inject an actual screen tap without waiting for Espresso idle while
                 // the OpenGL surface and playhead are continuously producing frames.
-                tap(inst, pausedBounds.left + pausedBounds.width() / 4, pausedBounds.centerY())
+                tap(inst, fullscreenBounds.left + fullscreenBounds.width() / 4, fullscreenBounds.centerY())
                 waitFor("a canvas tap to restore the Properties overlay", 5_000) {
                     compose.mainClock.advanceTimeByFrame()
-                    "fullscreen_playback_properties" in fullscreenTags(inst, decorView)
+                    fullscreenTags(inst, decorView).containsAll(setOf(
+                        "fullscreen_playback_top_bar", "fullscreen_playback_transport", "fullscreen_playback_properties"
+                    ))
                 }
                 assertTrue("Audio must still be playing with controls restored", app.playbackController.state.value.isPlaying)
-                assertEquals(pausedBounds, surfaceBounds(activity))
+                assertEquals(fullscreenBounds, surfaceBounds(activity))
                 inst.runOnMainSync { app.playbackController.player.pause() }
                 waitFor("audio to pause", 8_000) { !app.playbackController.state.value.isPlaying }
                 compose.mainClock.autoAdvance = true

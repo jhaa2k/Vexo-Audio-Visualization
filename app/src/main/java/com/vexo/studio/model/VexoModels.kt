@@ -1232,7 +1232,10 @@ object VexoTemplates {
 enum class CreativeGradient { NONE, LINEAR, RADIAL, CONIC }
 
 @Serializable
-enum class CreativeDistortion { NONE, WAVE, KALEIDOSCOPE, PIXELATE, ZOOM_PULSE }
+enum class CreativeDistortion {
+    NONE, WAVE, KALEIDOSCOPE, PIXELATE, ZOOM_PULSE,
+    FISHEYE, TWIRL, RIPPLE, SLICE_SHIFT, ECHO, CONTOUR
+}
 
 @Serializable
 data class CreativeImageConfig(

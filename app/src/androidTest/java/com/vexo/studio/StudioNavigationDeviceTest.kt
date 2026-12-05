@@ -48,7 +48,7 @@ class StudioNavigationDeviceTest {
 
                 stage = "Touch Properties"
                 properties.assertIsDisplayed().assertHasClickAction().performTouchInput { click(center) }
-                awaitVisible(caption("Selected layer") or description("Search properties"))
+                awaitVisible(hasTestTag("property_target_layer"))
                 properties.assertIsSelected()
                 compose.onNode(caption("Timeline")).assertDoesNotExist()
 
@@ -64,6 +64,12 @@ class StudioNavigationDeviceTest {
                 compose.onNodeWithTag("default_presets_picker").assertDoesNotExist()
                 compose.onNodeWithTag("open_default_presets").assertIsDisplayed().performClick()
                 awaitVisible(hasTestTag("default_preset_grid"))
+                awaitVisible(caption("Zero Line"))
+                val collection = compose.onNodeWithTag("toggle_preset_collection")
+                collection.performClick()
+                awaitVisible(caption("70 of 70 designs"))
+                collection.performClick()
+                awaitVisible(caption("Zero Line"))
 
                 stage = "Preview a built-in design and return to My Presets"
                 compose.onNodeWithTag("featured_default_preset").assertIsDisplayed().performClick()

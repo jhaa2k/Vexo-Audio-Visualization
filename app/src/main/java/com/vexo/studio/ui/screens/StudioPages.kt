@@ -29,11 +29,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material.icons.filled.ArrowUpward
-import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.ui.draw.clip
-import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Repeat
 import androidx.compose.material.icons.filled.RepeatOne
@@ -107,16 +104,36 @@ fun ProjectsScreen(
         wideTile("file-heading") {
             WorkspaceHeading("PROJECTS", "${uiState.projects.size} saved projects · .VEXO")
         }
-        wideTile("file-new") {
-            WorkspaceTile("NEW PROJECT", "Start a new visualizer", Icons.Default.Add, featured = true) {
-                showNewDialog = true
+        wideTile("file-save") {
+            val hasSavedCopy = uiState.projects.any { it.id == uiState.project.id }
+            val needsSave = uiState.unsaved || !hasSavedCopy
+            WorkspacePanel(
+                modifier = Modifier.testTag("projects_save_current"),
+                featured = needsSave,
+                onClick = { vm.saveCurrentProject() }
+            ) {
+                Row(horizontalArrangement = Arrangement.spacedBy(9.dp), verticalAlignment = Alignment.CenterVertically) {
+                    WorkspaceGlyph(StudioIcons.Save)
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text("SAVE PROJECT", style = MaterialTheme.typography.titleSmall, color = palette.textPrimary)
+                        Text(uiState.project.name, style = MaterialTheme.typography.labelMedium,
+                            color = palette.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                    Text(if (needsSave) "DRAFT" else "SAVED", style = MaterialTheme.typography.labelSmall,
+                        color = if (needsSave) palette.accent else palette.textSecondary,
+                        modifier = Modifier.clip(palette.buttonShape)
+                            .background(palette.panelElevated).padding(horizontal = 7.dp, vertical = 4.dp))
+                }
             }
         }
+        item("file-new") {
+            CompactWorkspaceAction("NEW PROJECT", "Blank scene", Icons.Default.Add) { showNewDialog = true }
+        }
         item("file-import") {
-            WorkspaceTile("IMPORT .VEXO", "Open a project file", StudioIcons.Import, onClick = onImportProject)
+            CompactWorkspaceAction("IMPORT .VEXO", "From device", StudioIcons.Import, onClick = onImportProject)
         }
         item("file-export") {
-            WorkspaceTile("EXPORT CURRENT", "Back up this project", StudioIcons.Export) {
+            CompactWorkspaceAction("EXPORT .VEXO", "Back up project", StudioIcons.Export) {
                 onExportProject(uiState.project.id, uiState.project.name)
             }
         }
@@ -133,11 +150,15 @@ fun ProjectsScreen(
             val current = proj.id == uiState.project.id
             var menuOpen by remember(proj.id) { mutableStateOf(false) }
             WorkspacePanel(selected = current, onClick = { vm.openProject(proj.id) }) {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     WorkspaceGlyph(StudioIcons.Folder)
+                    Box(Modifier.weight(1f).padding(start = 7.dp)) {
+                        if (current) Text("OPEN", style = MaterialTheme.typography.labelSmall, color = palette.accent)
+                    }
                     Box {
                         IconButton(onClick = { menuOpen = true }) {
-                            Icon(Icons.Default.MoreVert, "Project actions", tint = palette.textSecondary)
+                            Icon(Icons.Default.MoreVert, "Project actions", tint = palette.textSecondary,
+                                modifier = Modifier.size(18.dp))
                         }
                         androidx.compose.material3.DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                             androidx.compose.material3.DropdownMenuItem(text = { Text("Export .VEXO") }, onClick = {
@@ -156,13 +177,11 @@ fun ProjectsScreen(
                     }
                 }
                 Text(proj.name, style = MaterialTheme.typography.titleSmall, color = palette.textPrimary,
-                    minLines = 2, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Text("${proj.aspectRatio.label} · ${proj.layerCount} layers",
                     style = MaterialTheme.typography.labelSmall, color = palette.textSecondary)
                 Text(fmt.format(Date(proj.updatedAtMs)), style = MaterialTheme.typography.labelSmall,
                     color = palette.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(if (current) "OPEN" else "PROJECT", style = MaterialTheme.typography.labelSmall,
-                    color = if (current) palette.accent else palette.textSecondary)
             }
         }
     }
@@ -213,8 +232,8 @@ fun AudioLibraryScreen(
     onImportAudio: () -> Unit
 ) {
     val palette = LocalVexoPalette.current
-    var showLibrary by remember { mutableStateOf(false) }
-    var showEffects by remember { mutableStateOf(false) }
+    var showLibrary by rememberSaveable { mutableStateOf(false) }
+    var showEffects by rememberSaveable { mutableStateOf(false) }
     if(showEffects){SoundEffectsPanel(vm){showEffects=false};return}
     if (showLibrary) {
         DeviceLibraryPanel(vm, onBack={showLibrary=false})
@@ -229,23 +248,28 @@ fun AudioLibraryScreen(
         confirmButton = { TextButton(onClick = { vm.clearProjectAudioQueue(); clearQueue = false }) { Text("CLEAR") } },
         dismissButton = { TextButton(onClick = { clearQueue = false }) { Text("CANCEL") } }
     )
-    WorkspaceGrid {
+    WorkspaceGrid(Modifier.testTag("audio_workspace_grid")) {
         wideTile("audio-heading") {
             WorkspaceHeading("AUDIO LIBRARY", "${playback.queue.size} tracks in project queue")
         }
-        wideTile("audio-import") {
-            WorkspaceTile("IMPORT AUDIO", "Add tracks to this project", StudioIcons.Import, featured = true, onClick = onImportAudio)
+        item("audio-import", span = { GridItemSpan(minOf(2, maxLineSpan)) }) {
+            CompactWorkspaceAction("IMPORT AUDIO", "Add music to this project", StudioIcons.Import,
+                modifier = Modifier.testTag("audio_import"), featured = true, onClick = onImportAudio)
         }
-        item("audio-library") { WorkspaceTile("DEVICE LIBRARY", "Browse local music", StudioIcons.Music) { showLibrary = true } }
-        item("audio-effects") { WorkspaceTile("EQ / FX", "Shape your sound", StudioIcons.Sliders) { showEffects = true } }
-        item("audio-palette") { WorkspaceTile("AUTO PALETTE", "Use artwork colors", StudioIcons.Image, onClick = vm::applyArtworkPalette) }
+        item("audio-library") { CompactWorkspaceAction("DEVICE LIBRARY", "Local music", StudioIcons.Music) { showLibrary = true } }
+        item("audio-effects") {
+            CompactWorkspaceAction("EQ / FX", "Tone & space", StudioIcons.Sliders,
+                modifier = Modifier.testTag("audio_eq_fx")) { showEffects = true }
+        }
+        item("audio-palette") { CompactWorkspaceAction("ARTWORK COLORS", "Auto palette", StudioIcons.Image, onClick = vm::applyArtworkPalette) }
         item("audio-options") {
-            WorkspaceTile("PLAYBACK OPTIONS", "Sleep timer and track fade", StudioIcons.Settings, selected = showPlaybackOptions) {
+            CompactWorkspaceAction("PLAY OPTIONS", "Timer & fade", StudioIcons.Settings,
+                modifier = Modifier.testTag("audio_play_options"), selected = showPlaybackOptions) {
                 showPlaybackOptions = !showPlaybackOptions
             }
         }
         if (showPlaybackOptions) wideTile("audio-options-panel") {
-            WorkspacePanel {
+            WorkspacePanel(Modifier.testTag("audio_play_options_panel")) {
                 val sleep by vm.sleepRemaining.collectAsState()
                 StudioChipSelector("Sleep timer" + if (sleep > 0) " · " + formatDuration(sleep * 1000) else "",
                     listOf(0, 15, 30, 60, 120), if (sleep == 0L) 0 else ((sleep + 59) / 60).toInt(),
@@ -265,17 +289,27 @@ fun AudioLibraryScreen(
             wideTile("audio-error") { Text(message, color = palette.danger, style = MaterialTheme.typography.bodySmall) }
         }
         wideTile("audio-volume") {
-            WorkspacePanel {
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(onClick = vm.playbackController::toggleShuffle) {
+            val track = playback.queue.getOrNull(playback.currentIndex)
+            WorkspacePanel(Modifier.testTag("audio_playback_card"), featured = track != null) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                    WorkspaceGlyph(StudioIcons.Music)
+                    Column(Modifier.weight(1f)) {
+                        Text(if (playback.isPlaying) "NOW PLAYING" else "PLAYBACK",
+                            color = if (playback.isPlaying) palette.accent else palette.textSecondary,
+                            style = MaterialTheme.typography.labelSmall)
+                        Text(track?.title ?: "No track selected", color = palette.textPrimary,
+                            style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                    IconButton(onClick = vm.playbackController::toggleShuffle,
+                        modifier = Modifier.semantics { selected = playback.shuffleEnabled }) {
                         Icon(Icons.Default.Shuffle, "Shuffle",
                             tint = if (playback.shuffleEnabled) palette.accent else palette.textSecondary)
                     }
-                    IconButton(onClick = vm.playbackController::cycleRepeatMode) {
+                    IconButton(onClick = vm.playbackController::cycleRepeatMode,
+                        modifier = Modifier.semantics { selected = playback.repeatMode != RepeatModeState.OFF }) {
                         Icon(if (playback.repeatMode == RepeatModeState.ONE) Icons.Default.RepeatOne else Icons.Default.Repeat,
                             "Repeat", tint = if (playback.repeatMode != RepeatModeState.OFF) palette.accent else palette.textSecondary)
                     }
-                    Text("PLAYBACK", color = palette.textPrimary, style = MaterialTheme.typography.labelMedium)
                 }
                 StudioSlider("Volume", playback.volume, 0f, 1f, 1f, step = .05f, showHelpIcon = false,
                     onValueChange = { vm.playbackController.setVolume(it) })
@@ -293,33 +327,48 @@ fun AudioLibraryScreen(
                     style = MaterialTheme.typography.bodyMedium, color = palette.textSecondary)
             }
         }
-        itemsIndexed(playback.queue, key = { _, t -> "track-${t.id}" }) { idx, track ->
+        itemsIndexed(playback.queue, key = { _, t -> "track-${t.id}" },
+            span = { index, _ -> GridItemSpan(if (index == playback.currentIndex) maxLineSpan else minOf(2, maxLineSpan)) }
+        ) { idx, track ->
             val current = idx == playback.currentIndex
-            WorkspacePanel(selected = current, onClick = { vm.playbackController.playIndex(idx) }) {
-                IconButton(onClick = {
-                    if (current) vm.playbackController.togglePlayPause() else vm.playbackController.playIndex(idx)
-                }) {
-                    val playing = current && playback.isPlaying
-                    Icon(if (playing) Icons.Default.Pause else Icons.Default.PlayArrow,
-                        if (playing) "Pause track" else "Play track",
-                        tint = if (current) palette.accent else palette.textSecondary)
-                }
-                Text(track.title, style = MaterialTheme.typography.titleSmall, color = palette.textPrimary,
-                    minLines = 2, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                Text(track.artist, style = MaterialTheme.typography.labelSmall, color = palette.textSecondary,
-                    maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text("${if (current) "ACTIVE" else "${idx + 1}"} · ${formatDuration(track.durationMs)}",
-                    style = MaterialTheme.typography.labelSmall, color = if (current) palette.accent else palette.textSecondary)
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    IconButton(enabled = idx > 0, onClick = { vm.playbackController.moveQueueItem(idx, idx - 1) }, modifier = Modifier.weight(1f)) {
-                        Icon(Icons.Default.ArrowUpward, "Move track up", modifier = Modifier.size(16.dp))
+            val playing = current && playback.isPlaying
+            var trackMenuOpen by remember(track.id) { mutableStateOf(false) }
+            val playTrack: () -> Unit = {
+                if (current) vm.playbackController.togglePlayPause() else vm.playbackController.playIndex(idx)
+            }
+            WorkspacePanel(selected = current, onClick = playTrack) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(onClick = playTrack) {
+                        Icon(if (playing) Icons.Default.Pause else Icons.Default.PlayArrow,
+                            if (playing) "Pause track" else "Play track",
+                            tint = if (current) palette.accent else palette.textSecondary)
                     }
-                    IconButton(enabled = idx < playback.queue.lastIndex,
-                        onClick = { vm.playbackController.moveQueueItem(idx, idx + 1) }, modifier = Modifier.weight(1f)) {
-                        Icon(Icons.Default.ArrowDownward, "Move track down", modifier = Modifier.size(16.dp))
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(track.title, style = MaterialTheme.typography.titleSmall, color = palette.textPrimary,
+                            maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        Text(listOfNotNull(track.artist.takeIf { it.isNotBlank() }, formatDuration(track.durationMs)).joinToString(" · "),
+                            style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                            color = if (current) palette.accent else palette.textSecondary)
                     }
-                    IconButton(onClick = { vm.playbackController.removeFromQueue(idx) }, modifier = Modifier.weight(1f)) {
-                        Icon(Icons.Outlined.Delete, "Remove", tint = palette.danger, modifier = Modifier.size(16.dp))
+                    Box {
+                        IconButton(onClick = { trackMenuOpen = true }) {
+                            Icon(Icons.Default.MoreVert, "Track actions", tint = palette.textSecondary,
+                                modifier = Modifier.size(18.dp))
+                        }
+                        androidx.compose.material3.DropdownMenu(expanded = trackMenuOpen, onDismissRequest = { trackMenuOpen = false }) {
+                            androidx.compose.material3.DropdownMenuItem(
+                                text = { Text("Move track up") }, enabled = idx > 0, onClick = {
+                                    trackMenuOpen = false; vm.playbackController.moveQueueItem(idx, idx - 1)
+                                })
+                            androidx.compose.material3.DropdownMenuItem(
+                                text = { Text("Move track down") }, enabled = idx < playback.queue.lastIndex, onClick = {
+                                    trackMenuOpen = false; vm.playbackController.moveQueueItem(idx, idx + 1)
+                                })
+                            androidx.compose.material3.DropdownMenuItem(
+                                text = { Text("Remove from queue", color = palette.danger) }, onClick = {
+                                    trackMenuOpen = false; vm.playbackController.removeFromQueue(idx)
+                                })
+                        }
                     }
                 }
             }
@@ -590,11 +639,11 @@ fun ExportScreen(
 
 /** Width follows the measured workspace, not the device or orientation label. */
 @Composable
-private fun WorkspaceGrid(content: LazyGridScope.() -> Unit) {
+private fun WorkspaceGrid(modifier: Modifier = Modifier, content: LazyGridScope.() -> Unit) {
     val readableTileWidth = 154.dp * LocalDensity.current.fontScale.coerceAtLeast(1f)
     LazyVerticalGrid(
         columns = GridCells.Adaptive(readableTileWidth),
-        modifier = Modifier.fillMaxSize(),
+        modifier = modifier.fillMaxSize(),
         contentPadding = PaddingValues(12.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -642,6 +691,30 @@ private fun WorkspacePanel(
             .then(action).padding(10.dp),
         verticalArrangement = Arrangement.spacedBy(5.dp)
     ) { content() }
+}
+
+@Composable
+private fun CompactWorkspaceAction(
+    title: String,
+    detail: String,
+    icon: ImageVector,
+    modifier: Modifier = Modifier,
+    featured: Boolean = false,
+    selected: Boolean = false,
+    onClick: () -> Unit
+) {
+    val palette = LocalVexoPalette.current
+    WorkspacePanel(modifier.heightIn(min = 60.dp), featured = featured, selected = selected, onClick = onClick) {
+        Row(horizontalArrangement = Arrangement.spacedBy(7.dp), verticalAlignment = Alignment.CenterVertically) {
+            WorkspaceGlyph(icon)
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(title, style = MaterialTheme.typography.labelMedium, color = palette.textPrimary,
+                    maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(detail, style = MaterialTheme.typography.labelSmall, color = palette.textSecondary,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
+    }
 }
 
 @Composable

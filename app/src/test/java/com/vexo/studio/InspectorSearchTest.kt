@@ -21,4 +21,14 @@ class InspectorSearchTest{
    assertTrue(InspectorSearch.matches("Audio reactive","opacity threshold"))
    assertFalse(InspectorSearch.matches("Wave detail","bloom threshold"))
  }
+ @Test fun findsCompactAndLegacyPropertyNames(){
+   assertTrue(InspectorSearch.matches("General & Transform","pixel position"))
+   assertTrue(InspectorSearch.matches("General & Transform","precision placement"))
+   assertTrue(InspectorSearch.matches("Surface Projection / 3D Perspective","3D surface"))
+   assertTrue(InspectorSearch.matches("Surface Projection / 3D Perspective","3D perspective"))
+   assertTrue(InspectorSearch.matches("Content & typography","text font"))
+   assertTrue(InspectorSearch.matches("RESPONSE & BEAT ENVELOPE","pulse length"))
+   assertTrue(InspectorSearch.matches("RESPONSE & BEAT ENVELOPE","beat pulse duration"))
+   assertFalse(InspectorSearch.matches("RESPONSE & BEAT ENVELOPE","stroke color"))
+ }
 }

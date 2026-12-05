@@ -4,6 +4,8 @@ import android.content.res.Configuration
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -13,6 +15,7 @@ import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material.icons.Icons
@@ -24,6 +27,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -40,7 +45,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
@@ -55,6 +61,8 @@ import com.vexo.studio.model.PauseBehavior
 import com.vexo.studio.playback.PlaybackUiState
 import com.vexo.studio.ui.StudioUiState
 import com.vexo.studio.ui.StudioViewModel
+import com.vexo.studio.ui.components.FullscreenOverlayHolds
+import com.vexo.studio.ui.components.LocalFullscreenOverlayHolds
 import com.vexo.studio.ui.components.StudioIcons
 import com.vexo.studio.ui.theme.LocalVexoPalette
 import com.vexo.studio.ui.theme.StudioText as Text
@@ -84,8 +92,18 @@ internal fun FullscreenPlayback(
     var overlaysShown by remember { mutableStateOf(true) }
     var touchInProgress by remember { mutableStateOf(false) }
     var interactionRevision by remember { mutableIntStateOf(0) }
-    // Dialogs/pickers temporarily take focus away. Do not remove the controls they were opened from.
-    val windowFocused = LocalWindowInfo.current.isWindowFocused
+    // Android/vendor system hints and transient navigation windows may report no
+    // focus throughout playback. Hold the timer only for interaction we own.
+    val overlayHolds = remember { FullscreenOverlayHolds() }
+    val editorOpen = overlayHolds.active || WindowInsets.ime.getBottom(LocalDensity.current) > 0
+    val view = LocalView.current
+    if (playback.isPlaying) {
+        DisposableEffect(view) {
+            val previous = view.keepScreenOn
+            view.keepScreenOn = true
+            onDispose { view.keepScreenOn = previous }
+        }
+    }
     val autoHide = isLandscape && playback.isPlaying
     fun reveal() {
         overlaysShown = true
@@ -93,10 +111,10 @@ internal fun FullscreenPlayback(
     }
 
     FullscreenPreviewOrientation(landscapeRequested, vm::toggleFullscreenPreview)
-    LaunchedEffect(autoHide, interactionRevision, touchInProgress, windowFocused) {
+    LaunchedEffect(autoHide, interactionRevision, touchInProgress, editorOpen) {
         if (!autoHide) {
             overlaysShown = true
-        } else if (overlaysShown && !touchInProgress && windowFocused) {
+        } else if (overlaysShown && !touchInProgress && !editorOpen) {
             delay(FULLSCREEN_OVERLAY_TIMEOUT_MS)
             overlaysShown = false
         }
@@ -106,14 +124,17 @@ internal fun FullscreenPlayback(
         Modifier.fillMaxSize().background(Color.Black)
             .pointerInput(Unit) {
                 // Observe but never consume touches; sliders, text and the preview keep their gestures.
-                awaitPointerEventScope {
-                    while (true) {
-                        val event = awaitPointerEvent(PointerEventPass.Initial)
-                        val down = event.changes.any { it.pressed }
-                        if (down != touchInProgress) {
-                            touchInProgress = down
-                            interactionRevision++
-                        }
+                awaitEachGesture {
+                    awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                    touchInProgress = true
+                    try {
+                        do {
+                            val event = awaitPointerEvent(PointerEventPass.Initial)
+                        } while (event.changes.any { it.pressed })
+                    } finally {
+                        // Also reset after ACTION_CANCEL, e.g. when an inspector opens a dialog.
+                        touchInProgress = false
+                        interactionRevision++
                     }
                 }
             }
@@ -155,7 +176,8 @@ internal fun FullscreenPlayback(
                 Row(
                     Modifier.fillMaxWidth().clip(palette.playerShape)
                         .background(palette.panel.copy(alpha = .93f))
-                        .border(1.dp, palette.border, palette.playerShape),
+                        .border(1.dp, palette.border, palette.playerShape)
+                        .testTag("fullscreen_playback_top_bar"),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
@@ -197,7 +219,11 @@ internal fun FullscreenPlayback(
                                 .background(palette.panel.copy(alpha = .94f))
                                 .border(1.dp, palette.border, palette.shape)
                                 .testTag("fullscreen_playback_properties")
-                        ) { properties() }
+                        ) {
+                            CompositionLocalProvider(LocalFullscreenOverlayHolds provides overlayHolds) {
+                                properties()
+                            }
+                        }
                     }
                 }
 
@@ -205,6 +231,7 @@ internal fun FullscreenPlayback(
                     Modifier.fillMaxWidth().clip(palette.playerShape)
                         .background(palette.panel.copy(alpha = .93f))
                         .border(1.dp, palette.border, palette.playerShape)
+                        .testTag("fullscreen_playback_transport")
                 ) {
                     CompactTransportBar(
                         playback = playback,

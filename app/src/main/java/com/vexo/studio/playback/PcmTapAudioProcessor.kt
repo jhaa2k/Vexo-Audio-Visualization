@@ -8,13 +8,18 @@ import com.vexo.studio.engine.audio.PcmRingBuffer
 import java.nio.ByteBuffer
 
 /**
- * Pass-through Media3 AudioProcessor tapping PCM frames into [PcmRingBuffer]
- * without blocking playback or mutating audio samples.
+ * Taps original PCM into [PcmRingBuffer] before applying optional playback-only
+ * reverb. The original input is not mutated and bypass is bit-exact.
  */
 @UnstableApi
 class PcmTapAudioProcessor(
     private val ringBuffer: PcmRingBuffer
 ) : BaseAudioProcessor() {
+
+    private val reverb = PcmReverb()
+
+    @Volatile
+    internal var reverbPreset: Int = 0
 
     @Volatile
     var channelSelectMode: Int = 0 // 0=mix, 1=left, 2=right
@@ -56,13 +61,17 @@ class PcmTapAudioProcessor(
         val out = replaceOutputBuffer(remaining)
         out.put(inputBuffer)
         out.flip()
+        reverb.process(out, inputAudioFormat.sampleRate, inputAudioFormat.channelCount,
+            inputAudioFormat.encoding == C.ENCODING_PCM_FLOAT, reverbPreset)
     }
 
     override fun onFlush() {
+        reverb.reset()
         ringBuffer.resetGeneration(inputAudioFormat.sampleRate, inputAudioFormat.channelCount)
     }
 
     override fun onReset() {
+        reverb.reset()
         ringBuffer.resetGeneration()
     }
 }
