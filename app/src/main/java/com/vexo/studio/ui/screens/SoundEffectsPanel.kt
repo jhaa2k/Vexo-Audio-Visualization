@@ -6,6 +6,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import com.vexo.studio.ui.theme.StudioText as Text
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.media3.common.util.UnstableApi
@@ -20,8 +21,10 @@ fun SoundEffectsPanel(vm: StudioViewModel, onBack:()->Unit){
     val state by effects.state.collectAsState()
     val palette=LocalVexoPalette.current
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(12.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
-        TextButton(onClick=onBack){Text("BACK")}
-        Text("SOUND STUDIO",style=MaterialTheme.typography.titleLarge,color=palette.accent)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            StudioIconButton(StudioIcons.Back, "Back to audio queue", onBack)
+            Text("Equalizer and effects", style = MaterialTheme.typography.titleMedium)
+        }
         StudioToggleRow("Enable audio effects",state.enabled,effects::enable)
         Text("Equalizer · "+state.bands.size+" device bands",style=MaterialTheme.typography.titleSmall)
         if(state.presets.isNotEmpty()) StudioChipSelector("Preset",state.presets.indices.toList(),state.preset,{state.presets[it]},effects::preset)

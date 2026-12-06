@@ -135,7 +135,7 @@ fun StudioSlider(
                     }
             ) {
                 Text(
-                    text = label.uppercase(),
+                    text = label,
                     style = MaterialTheme.typography.labelSmall,
                     color = palette.textSecondary,
                     maxLines = 1,
@@ -251,7 +251,7 @@ fun StudioSlider(
         val parsed=SliderValuePolicy.parse(input)
         AlertDialog(
             onDismissRequest = { showNumericDialog = false },
-            title = { Text(label.uppercase(), style = MaterialTheme.typography.titleMedium) },
+            title = { Text(label, style = MaterialTheme.typography.titleMedium) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
@@ -286,7 +286,7 @@ fun StudioSlider(
     if (showHelpDialog && !helpText.isNullOrBlank()) {
         AlertDialog(
             onDismissRequest = { showHelpDialog = false },
-            title = { Text(label.uppercase(), style = MaterialTheme.typography.titleMedium) },
+            title = { Text(label, style = MaterialTheme.typography.titleMedium) },
             text = {
                 Text(
                     "$helpText\n\nDefault: $defaultValue $units\nRange: $min – $max\nTip: Double-tap slider to reset.",
@@ -341,7 +341,7 @@ fun StudioToggleRow(
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
         Text(
-            text = label.uppercase(),
+            text = label,
             style = MaterialTheme.typography.labelSmall,
             color = palette.textSecondary
         )
@@ -363,7 +363,7 @@ fun <T> StudioChipSelector(
     val palette = LocalVexoPalette.current
     Column(modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
         Text(
-            text = label.uppercase(),
+            text = label,
             style = MaterialTheme.typography.labelSmall,
             color = palette.textSecondary
         )
@@ -384,7 +384,7 @@ fun <T> StudioChipSelector(
                         .padding(horizontal = 10.dp, vertical = 7.dp)
                 ) {
                     Text(
-                        text = optionLabel(opt).uppercase(),
+                        text = optionLabel(opt),
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
                         color = if (isSelected) palette.accentOn else palette.textPrimary,

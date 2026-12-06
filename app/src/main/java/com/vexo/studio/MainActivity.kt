@@ -16,30 +16,21 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Tune
-import androidx.compose.material.icons.outlined.FolderOpen
-import androidx.compose.material.icons.outlined.LibraryMusic
-import androidx.compose.material.icons.outlined.Dashboard
-import androidx.compose.material.icons.outlined.FileUpload
-import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.outlined.ArrowBack
 import kotlinx.coroutines.delay
-import androidx.compose.material.icons.outlined.Save
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.selected
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -61,7 +52,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
@@ -70,11 +60,8 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.media3.common.util.UnstableApi
 import com.vexo.studio.model.NavDestination
 import com.vexo.studio.model.StudioTab
-import androidx.compose.material.icons.outlined.Layers
-import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -84,11 +71,12 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Surface
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.outlined.Info
-import androidx.compose.material.icons.outlined.Close
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.draw.clip
 import androidx.compose.runtime.DisposableEffect
 import com.vexo.studio.ui.StudioViewModel
+import com.vexo.studio.ui.components.StudioIconButton
+import com.vexo.studio.ui.components.StudioIconTooltip
+import com.vexo.studio.ui.components.StudioIcons
 import com.vexo.studio.ui.screens.AudioLibraryScreen
 import com.vexo.studio.ui.screens.EditorScreen
 import com.vexo.studio.ui.screens.ExportScreen
@@ -228,42 +216,46 @@ private fun VexoRootApp(vm: StudioViewModel, settings:com.vexo.studio.model.AppS
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        modifier = Modifier.weight(1f)
-                    ) {
+                    Column(Modifier.weight(1f).padding(start = 8.dp)) {
+                        val inEditor = uiState.navDestination == NavDestination.STUDIO
                         Text(
-                            text = "VEXO",
+                            if (inEditor) uiState.project.name else uiState.navDestination.label,
                             style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = palette.accent
-                        )
-                        Text(
-                            text = uiState.project.name + if(uiState.unsaved) " *" else "",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = palette.textSecondary,
+                            color = palette.textPrimary,
                             maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.clickable { showRenameProject = true }
+                            overflow = TextOverflow.Ellipsis
                         )
-                    }
-                    Box {
-                        IconButton(onClick = { showAppMenu = true },modifier=Modifier.size(36.dp)) { Icon(Icons.Default.MoreVert, "Studio menu", tint = palette.textSecondary) }
-                        DropdownMenu(expanded = showAppMenu, onDismissRequest = { showAppMenu = false }) {
-                            NavDestination.entries.filter{it!=NavDestination.TEMPLATES}.forEach { dest -> DropdownMenuItem(text = { Text(dest.label) }, onClick = { showAppMenu = false; vm.navigateTo(dest) }) }
+                        if (inEditor) {
+                            Text(
+                                uiState.studioTab.label + if (uiState.unsaved) " · Unsaved" else "",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = palette.textSecondary,
+                                maxLines = 1
+                            )
                         }
                     }
-                    IconButton(onClick = {vm.saveCurrentProject()},modifier=Modifier.size(36.dp)) {
-                        Icon(Icons.Outlined.Save, "Save to project library", tint = if(uiState.unsaved)palette.accent else palette.textSecondary)
-                    }
-                    Box(
-                        modifier = Modifier
-                            .background(palette.accent, palette.shape)
-                            .clickable { vm.navigateTo(NavDestination.EXPORT) }
-                            .padding(horizontal = 16.dp, vertical = 9.dp)
-                    ) {
-                        Text("EXPORT", style = MaterialTheme.typography.labelMedium, color = palette.accentOn)
+                    StudioIconButton(
+                        StudioIcons.Save,
+                        "Save project",
+                        { vm.saveCurrentProject() },
+                        tint = if (uiState.unsaved) palette.accent else palette.textSecondary
+                    )
+                    Box {
+                        StudioIconButton(StudioIcons.More, "Studio menu", { showAppMenu = true })
+                        DropdownMenu(expanded = showAppMenu, onDismissRequest = { showAppMenu = false }) {
+                            DropdownMenuItem(
+                                text = { Text("Rename project") },
+                                leadingIcon = { Icon(StudioIcons.Edit, contentDescription = null) },
+                                onClick = { showAppMenu = false; showRenameProject = true }
+                            )
+                            NavDestination.entries.filter { it != NavDestination.TEMPLATES }.forEach { destination ->
+                                DropdownMenuItem(
+                                    text = { Text(destination.label) },
+                                    leadingIcon = { Icon(destination.icon, contentDescription = null) },
+                                    onClick = { showAppMenu = false; vm.navigateTo(destination) }
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -271,35 +263,55 @@ private fun VexoRootApp(vm: StudioViewModel, settings:com.vexo.studio.model.AppS
         bottomBar = {
             if (!uiState.isFullscreenPreview) {
                 Column(Modifier.navigationBarsPadding()) {
-                if (uiState.navDestination!=NavDestination.STUDIO && playback.queue.isNotEmpty()) {
-                    com.vexo.studio.ui.screens.CompactTransportBar(playback, {vm.playbackController.togglePlayPause()}, {vm.playbackController.previous()}, {vm.playbackController.next()}, {vm.playbackController.seekTo(it)}, {audioPicker.launch(arrayOf("audio/*"))}, Modifier.fillMaxWidth().padding(horizontal=8.dp))
-                }
-                val navState=rememberLazyListState()
-                val destinations=NavDestination.entries.filter{it!=NavDestination.STUDIO&&it!=NavDestination.TEMPLATES}
-                val activeIndex=if(uiState.navDestination==NavDestination.STUDIO)StudioTab.entries.indexOf(uiState.studioTab) else StudioTab.entries.size+destinations.indexOf(uiState.navDestination)
-                LaunchedEffect(activeIndex){if(activeIndex>=0&&navState.layoutInfo.visibleItemsInfo.none{it.index==activeIndex})navState.animateScrollToItem(activeIndex)}
-                Surface(modifier=Modifier.fillMaxWidth().padding(horizontal=6.dp,vertical=4.dp),shape=palette.shape,color=palette.panel,tonalElevation=2.dp,shadowElevation=3.dp){
-                    LazyRow(state=navState,modifier=Modifier.fillMaxWidth().padding(horizontal=4.dp,vertical=3.dp),
-                        horizontalArrangement=Arrangement.spacedBy(2.dp),verticalAlignment=Alignment.CenterVertically){
-                        items(StudioTab.entries.size){i->
-                            val tab=StudioTab.entries[i]
-                            val glyph=when(tab){StudioTab.LAYERS->Icons.Outlined.Layers;StudioTab.PROPERTIES->Icons.Outlined.Tune;StudioTab.ASSETS->Icons.Outlined.Image;StudioTab.PRESETS->Icons.Outlined.Dashboard}
-                            StudioNavItem(tab.label,glyph,uiState.navDestination==NavDestination.STUDIO&&uiState.studioTab==tab){vm.navigateTo(NavDestination.STUDIO);vm.selectStudioTab(tab)}
+                    if (uiState.navDestination!=NavDestination.STUDIO && playback.queue.isNotEmpty()) {
+                        com.vexo.studio.ui.screens.CompactTransportBar(playback, {vm.playbackController.togglePlayPause()}, {vm.playbackController.previous()}, {vm.playbackController.next()}, {vm.playbackController.seekTo(it)}, {audioPicker.launch(arrayOf("audio/*"))}, Modifier.fillMaxWidth().padding(horizontal=8.dp))
+                    }
+                    val navState = rememberLazyListState()
+                    val destinations = NavDestination.entries.filter { it != NavDestination.STUDIO && it != NavDestination.TEMPLATES }
+                    val activeIndex = if (uiState.navDestination == NavDestination.STUDIO) {
+                        uiState.studioTab.ordinal
+                    } else {
+                        StudioTab.entries.size + destinations.indexOf(uiState.navDestination)
+                    }
+                    LaunchedEffect(activeIndex) {
+                        val layout = navState.layoutInfo
+                        val fullyVisible = layout.visibleItemsInfo.any { item ->
+                            item.index == activeIndex && item.offset >= layout.viewportStartOffset &&
+                                item.offset + item.size <= layout.viewportEndOffset
                         }
-                        items(destinations.size){i->
-                            val dest=destinations[i]
-                            val glyph=when(dest){
-                                NavDestination.STUDIO->Icons.Outlined.Tune
-                                NavDestination.PROJECTS->Icons.Outlined.FolderOpen
-                                NavDestination.AUDIO->Icons.Outlined.LibraryMusic
-                                NavDestination.TEMPLATES->Icons.Outlined.Dashboard
-                                NavDestination.EXPORT->Icons.Outlined.FileUpload
-                                NavDestination.SETTINGS->Icons.Outlined.Settings
+                        if (!fullyVisible) navState.animateScrollToItem(activeIndex)
+                    }
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        color = palette.panel
+                    ) {
+                        LazyRow(
+                            state = navState,
+                            modifier = Modifier.fillMaxWidth().selectableGroup(),
+                            horizontalArrangement = Arrangement.Center,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            items(StudioTab.entries.size) { index ->
+                                val tab = StudioTab.entries[index]
+                                val icon = when (tab) {
+                                    StudioTab.LAYERS -> StudioIcons.Layers
+                                    StudioTab.PROPERTIES -> StudioIcons.Sliders
+                                    StudioTab.ASSETS -> StudioIcons.Image
+                                    StudioTab.PRESETS -> StudioIcons.Grid
+                                }
+                                StudioNavItem(tab.label, icon, uiState.navDestination == NavDestination.STUDIO && uiState.studioTab == tab) {
+                                    vm.navigateTo(NavDestination.STUDIO)
+                                    vm.selectStudioTab(tab)
+                                }
                             }
-                            StudioNavItem(dest.label,glyph,uiState.navDestination==dest){vm.navigateTo(dest)}
+                            items(destinations.size) { index ->
+                                val destination = destinations[index]
+                                StudioNavItem(destination.label, destination.icon, uiState.navDestination == destination) {
+                                    vm.navigateTo(destination)
+                                }
+                            }
                         }
                     }
-                }
                 }
             }
         }
@@ -348,7 +360,7 @@ private fun VexoRootApp(vm: StudioViewModel, settings:com.vexo.studio.model.AppS
                     Row(Modifier.padding(start=12.dp,end=4.dp,top=3.dp,bottom=3.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){
                         Icon(if(isError)Icons.Outlined.Info else Icons.Default.CheckCircle,null,tint=tint,modifier=Modifier.size(20.dp))
                         Text(banner,style=MaterialTheme.typography.bodySmall,color=palette.textPrimary,modifier=Modifier.weight(1f,fill=false),maxLines=4,overflow=TextOverflow.Ellipsis)
-                        IconButton(onClick={vm.clearBanner();vm.playbackController.clearError()},modifier=Modifier.size(36.dp)){Icon(Icons.Outlined.Close,"Dismiss message",tint=palette.textSecondary,modifier=Modifier.size(18.dp))}
+                        StudioIconButton(StudioIcons.Close, "Dismiss message", { vm.clearBanner(); vm.playbackController.clearError() })
                     }
                 }
             }
@@ -357,13 +369,13 @@ private fun VexoRootApp(vm: StudioViewModel, settings:com.vexo.studio.model.AppS
 
     }
 
-    uiState.pendingPreset?.let{tpl->AlertDialog(onDismissRequest={vm.resolvePresetSwitch(false,false)},title={Text("UNSAVED EDITS")},text={Text("Apply "+tpl.name+"? Save the current edits first, or discard them. Music and canvas ratio will stay unchanged.")},confirmButton={TextButton(onClick={vm.resolvePresetSwitch(true,false)}){Text("SAVE & APPLY")}},dismissButton={Row{TextButton(onClick={vm.resolvePresetSwitch(false,true)}){Text("DISCARD & APPLY")};TextButton(onClick={vm.resolvePresetSwitch(false,false)}){Text("CANCEL")}}})}
+    uiState.pendingPreset?.let{tpl->AlertDialog(onDismissRequest={vm.resolvePresetSwitch(false,false)},title={Text("Unsaved edits")},text={Text("Apply "+tpl.name+"? Save the current edits first, or discard them. Music and canvas ratio will stay unchanged.")},confirmButton={TextButton(onClick={vm.resolvePresetSwitch(true,false)}){Text("SAVE & APPLY")}},dismissButton={Row{TextButton(onClick={vm.resolvePresetSwitch(false,true)}){Text("DISCARD & APPLY")};TextButton(onClick={vm.resolvePresetSwitch(false,false)}){Text("CANCEL")}}})}
     uiState.pendingProjectSwitch?.let{target->
         val action=when(target){
             is com.vexo.studio.ui.ProjectSwitch.Open->"OPEN PROJECT"
             is com.vexo.studio.ui.ProjectSwitch.Create->"CREATE PROJECT"
         }
-        AlertDialog(onDismissRequest={vm.resolveProjectSwitch(false,false)},title={Text("UNSAVED EDITS")},
+        AlertDialog(onDismissRequest={vm.resolveProjectSwitch(false,false)},title={Text("Unsaved edits")},
             text={Text("Save the current project before switching, discard unsaved changes, or cancel to continue editing.")},
             confirmButton={TextButton(onClick={vm.resolveProjectSwitch(true,false)}){Text("SAVE & "+action)}},
             dismissButton={Column{TextButton(onClick={vm.resolveProjectSwitch(false,true)}){Text("DISCARD & "+action)};TextButton(onClick={vm.resolveProjectSwitch(false,false)}){Text("CANCEL")}}})
@@ -397,7 +409,7 @@ private fun VexoRootApp(vm: StudioViewModel, settings:com.vexo.studio.model.AppS
         var text by remember { mutableStateOf(uiState.project.name) }
         AlertDialog(
             onDismissRequest = { showRenameProject = false },
-            title = { Text("RENAME PROJECT") },
+            title = { Text("Rename project") },
             text = { OutlinedTextField(value = text, onValueChange = { text = it }, singleLine = true) },
             confirmButton = {
                 TextButton(onClick = {
@@ -412,13 +424,32 @@ private fun VexoRootApp(vm: StudioViewModel, settings:com.vexo.studio.model.AppS
     }
 }
 
+private val NavDestination.icon: ImageVector
+    get() = when (this) {
+        NavDestination.STUDIO -> StudioIcons.Layers
+        NavDestination.PROJECTS -> StudioIcons.Folder
+        NavDestination.AUDIO -> StudioIcons.Music
+        NavDestination.TEMPLATES -> StudioIcons.Grid
+        NavDestination.EXPORT -> StudioIcons.Export
+        NavDestination.SETTINGS -> StudioIcons.Settings
+    }
+
 @Composable
-private fun StudioNavItem(label:String,glyph:ImageVector,active:Boolean,onClick:()->Unit){
-    val p=LocalVexoPalette.current
-    Column(Modifier.widthIn(min=76.dp).heightIn(min=64.dp).clip(p.shape).semantics{selected=active}.clickable(onClick=onClick).padding(horizontal=8.dp,vertical=5.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(3.dp)){
-        Box(Modifier.widthIn(min=48.dp).height(32.dp).background(if(active)p.accent else Color.Transparent,p.shape),contentAlignment=Alignment.Center){
-            Icon(glyph,label,tint=if(active)p.accentOn else p.textSecondary,modifier=Modifier.size(23.dp))
+private fun StudioNavItem(label: String, icon: ImageVector, active: Boolean, onClick: () -> Unit) {
+    val palette = LocalVexoPalette.current
+    StudioIconTooltip(label) {
+        Box(
+            modifier = Modifier.size(48.dp).selectable(selected = active, role = Role.Tab, onClick = onClick),
+            contentAlignment = Alignment.Center
+        ) {
+            Box(
+                Modifier.size(width = 40.dp, height = 32.dp)
+                    .background(if (active) palette.accent.copy(alpha = 0.15f) else Color.Transparent, palette.shape),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(icon, label, modifier = Modifier.size(21.dp),
+                    tint = if (active) palette.accent else palette.textSecondary)
+            }
         }
-        Text(label,style=MaterialTheme.typography.labelSmall,fontWeight=if(active)FontWeight.SemiBold else FontWeight.Medium,color=if(active)p.accent else p.textSecondary,maxLines=1)
     }
 }
