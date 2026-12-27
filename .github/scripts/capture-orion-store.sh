@@ -43,20 +43,20 @@ PY
   return 1
 }
 shot() {
-  adb shell dumpsys activity activities | grep -E 'mResumedActivity|topResumedActivity' | grep -F com.vexo.studio
+  adb shell dumpsys window | grep -E 'mCurrentFocus|mFocusedApp' | grep -F com.vexo.studio
   adb exec-out screencap -p > "$dir/$1.png"
   test "$(wc -c < "$dir/$1.png")" -gt 10000
 }
 destination() { tap "Studio menu" desc; tap "$1" text; }
-tap Layers desc
+tap 'Studio Layers' desc
 shot 01-studio-layers
-tap Properties desc
+tap 'Studio Properties' desc
 shot 02-properties
-tap Assets desc
+tap 'Studio Assets' desc
 shot 03-assets
-tap Presets desc
+tap 'Studio Presets' desc
 shot 04-presets
-destination "Export"
+tap "Export video" desc
 shot 05-export
 destination "Audio"
 shot 06-audio
