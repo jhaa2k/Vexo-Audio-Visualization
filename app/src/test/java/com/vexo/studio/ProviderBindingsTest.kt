@@ -19,4 +19,16 @@ class ProviderBindingsTest{
     assertEquals(1,(l.config as LayerConfig.Particles).measureOverallSpeed.providerIndex)
     assertEquals(next,ProviderBindings.remove(next,1))
  }
+ @Test fun removingProviderRepairsImageAnimationAndBothRgbBindings(){
+    val m=MeasureConfig(measureWhat=MeasureWhat.BEAT,amountA=.7f,providerIndex=3)
+    val other=m.copy(providerIndex=5)
+    val image=LayerNode(LayerType.IMAGE,LayerCommon(),LayerConfig.Image(animationSpeedMeasure=m))
+    val rgb=LayerNode(LayerType.RGB_SPLIT_EFFECT,LayerCommon(),LayerConfig.RgbSplitEffect(splitMeasure=other,splitMultiplierMeasure=m))
+    val p=VexoProject(audioProviders=listOf(AudioProviderConfig(index=1),AudioProviderConfig(index=3),AudioProviderConfig(index=5)),compositions=listOf(CompositionNode(index=0,layers=listOf(image,rgb))))
+    val layers=ProviderBindings.remove(p,3).compositions.single().layers
+    assertEquals(m.copy(providerIndex=1),(layers[0].config as LayerConfig.Image).animationSpeedMeasure)
+    val split=layers[1].config as LayerConfig.RgbSplitEffect
+    assertEquals(other,split.splitMeasure)
+    assertEquals(m.copy(providerIndex=1),split.splitMultiplierMeasure)
+ }
 }

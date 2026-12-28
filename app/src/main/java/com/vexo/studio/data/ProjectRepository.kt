@@ -60,17 +60,16 @@ class ProjectRepository(context: Context) {
 
     @Synchronized
     fun recoverAutosaveOrDefault():VexoProject {
-        val active=runCatching{android.util.AtomicFile(activeFile).readFully().toString(Charsets.UTF_8).trim()}.getOrNull()
-        val activeDraft=readValid(autosaveFile)?.takeIf{it.id==active}
-        if(activeDraft!=null)return activeDraft
+        val active=readActiveId()
+        val draft=readValid(autosaveFile)
         val saved=active?.let(::loadProject)
-        if(saved!=null){
-            val draft=readValid(autosaveFile)?.takeIf{it.id==saved.id}
-            return if(draft!=null&&draft.updatedAtMs>saved.updatedAtMs)draft else saved
-        }
+        ProjectRecoveryPolicy.activeVersion(active,draft,saved)?.let{return it}
         // Old installations have no active marker. Only restore a draft for a surviving project.
-        val recovered=readValid(autosaveFile)?.takeIf{validId(it.id)&&loadProject(it.id)!=null}
-        if(recovered!=null)return recovered
+        val recovered=draft?.takeIf{validId(it.id)}
+        if(recovered!=null){
+            val previous=loadProject(recovered.id)
+            if(previous!=null)return ProjectRecoveryPolicy.activeVersion(recovered.id,recovered,previous)?:previous
+        }
         val existing=listProjects().firstOrNull()?.let{loadProject(it.id)}
         if(existing!=null)return existing
         return VexoTemplates.monochromeStudio().also{autosave(it)}
@@ -129,14 +128,19 @@ class ProjectRepository(context: Context) {
         android.util.AtomicFile(f).delete()
         android.util.AtomicFile(backup(f)).delete()
         if(readValid(autosaveFile)?.id==id)android.util.AtomicFile(autosaveFile).delete()
-        val active=runCatching{android.util.AtomicFile(activeFile).readFully().toString(Charsets.UTF_8)}.getOrNull()
+        val active=readActiveId()
         if(active==id)android.util.AtomicFile(activeFile).delete()
     }
 
+    private fun readActiveId():String?=runCatching{
+        android.util.AtomicFile(activeFile).openRead().use{
+            ProjectRecoveryPolicy.readBounded(it,128).toString(Charsets.UTF_8).trim().takeIf(::validId)
+        }
+    }.getOrNull()
+
     private fun readValid(file:File):VexoProject?=runCatching{
         val data=android.util.AtomicFile(file).openRead().use{input->
-            require(file.length()<=NativeVexCodec.MAX_JSON_BYTES){"Project too large"}
-            input.readBytes()
+            ProjectRecoveryPolicy.readBounded(input,NativeVexCodec.MAX_JSON_BYTES)
         }
         require(data.size<=NativeVexCodec.MAX_JSON_BYTES)
         loadText(data.toString(Charsets.UTF_8))

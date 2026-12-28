@@ -10,12 +10,20 @@ class AdaptivePreviewController(maxScale:Float,targetFps:Int){
     private var fast=0
     private var cooldown=0
     val scale:Float get()=levels[index]
-    fun observe(fps:Float,cpuMs:Float,error:Boolean=false):Float{
+    /** Avoid an immediate rebound into a framebuffer-heavy scale. */
+    fun framebufferPressure(bytes:Long,lowRam:Boolean):Boolean=bytes>(if(lowRam)32L else 96L)*1024*1024
+    fun observe(fps:Float,cpuMs:Float,error:Boolean=false,memoryPressure:Boolean=false):Float{
+        // Allocation failures need a recovery path even when no valid FPS sample exists.
+        if(error){
+            if(cooldown>0){cooldown--;return scale}
+            if(index<levels.lastIndex){index++;slow=0;fast=0;cooldown=2}
+            return scale
+        }
         if(!fps.isFinite()||!cpuMs.isFinite()||fps<=0f)return scale
         if(cooldown>0){cooldown--;return scale}
         val budget=1000f/target
-        val overloaded=error||fps<target*.78f||cpuMs>budget*.92f
-        val comfortable=!error&&fps>=target*.9f&&cpuMs<budget*.55f
+        val overloaded=memoryPressure||fps<target*.78f||cpuMs>budget*.92f
+        val comfortable=!memoryPressure&&fps>=target*.9f&&cpuMs<budget*.55f
         slow=if(overloaded)slow+1 else 0
         fast=if(comfortable)fast+1 else 0
         if(slow>=3&&index<levels.lastIndex){index++;slow=0;fast=0;cooldown=4}

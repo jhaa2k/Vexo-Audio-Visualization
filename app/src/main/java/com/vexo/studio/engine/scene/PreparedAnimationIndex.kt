@@ -6,6 +6,7 @@ import com.vexo.studio.model.KeyframeTrack
 /** Immutable per-project animation index. Last valid duplicate timestamp wins;
  * invalid values are ignored, and identical property tracks retain the first track. */
 class PreparedKeyframeTrack private constructor(private val frames:List<Keyframe>){
+    val hasFrames:Boolean get()=frames.isNotEmpty()
     fun evaluate(timeMs:Long,defaultValue:Float):Float{
         if(frames.isEmpty())return defaultValue
         if(timeMs<=frames.first().timeMs)return frames.first().value
@@ -26,7 +27,7 @@ class PreparedKeyframeTrack private constructor(private val frames:List<Keyframe
     companion object{
         fun create(track:KeyframeTrack?):PreparedKeyframeTrack{
             val clean=linkedMapOf<Long,Keyframe>()
-            track?.keyframes?.forEach{if(it.value.isFinite())clean[it.timeMs]=it}
+            track?.keyframes?.forEach{if(it.value.isFinite()&&it.timeMs in 0L..KeyframeTrackEdits.MAX_TIME)clean[it.timeMs]=it}
             return PreparedKeyframeTrack(clean.values.sortedBy{it.timeMs})
         }
     }
@@ -40,7 +41,10 @@ class PreparedLayerTracks private constructor(private val tracks:Map<String,Prep
         fun create(input:List<KeyframeTrack>):PreparedLayerTracks{
             if(input.isEmpty())return EMPTY
             val map=linkedMapOf<String,PreparedKeyframeTrack>()
-            input.forEach{t->if(t.propertyKey !in map)map[t.propertyKey]=PreparedKeyframeTrack.create(t)}
+            input.forEach{t->if(t.propertyKey !in map){
+                val prepared=PreparedKeyframeTrack.create(t)
+                if(prepared.hasFrames)map[t.propertyKey]=prepared
+            }}
             return PreparedLayerTracks(map)
         }
     }

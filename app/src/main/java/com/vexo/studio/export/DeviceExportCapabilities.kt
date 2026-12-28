@@ -18,7 +18,8 @@ object DeviceExportCapabilities {
 
     private fun candidates(s:ExportSettings,infos:List<MediaCodecInfo>):List<Candidate>{
         val (w,h)=ExportEncoderPolicy.dimensions(s.aspectRatio.widthRatio,s.aspectRatio.heightRatio,s.resolution.shortSide)
-        val fps=s.fps.coerceIn(24,60)
+        val fps=s.fps
+        if(fps !in ExportEncoderPolicy.frameRates)return emptyList()
         val target=ExportEncoderPolicy.targetBitrate(s)
         val mimes=if(s.useHevcIfSupported)listOf(MediaFormat.MIMETYPE_VIDEO_HEVC,MediaFormat.MIMETYPE_VIDEO_AVC)
             else listOf(MediaFormat.MIMETYPE_VIDEO_AVC,MediaFormat.MIMETYPE_VIDEO_HEVC)
@@ -32,28 +33,36 @@ object DeviceExportCapabilities {
                     val range=video.bitrateRange
                     val bitrate=ExportEncoderPolicy.fitBitrate(target,range.lower,range.upper,s.adaptiveVideoBitrate)
                         ?:return@runCatching null
+                    val hardware=if(Build.VERSION.SDK_INT>=29)info.isHardwareAccelerated else
+                        !info.name.startsWith("OMX.google.",true)&&!info.name.startsWith("c2.android.",true)
+                    if(s.hardwareOnly&&!hardware)return@runCatching null
+                    val mode=when(s.bitrateMode){
+                        com.vexo.studio.model.ExportBitrateMode.AUTO->null
+                        com.vexo.studio.model.ExportBitrateMode.VBR->MediaCodecInfo.EncoderCapabilities.BITRATE_MODE_VBR
+                        com.vexo.studio.model.ExportBitrateMode.CBR->MediaCodecInfo.EncoderCapabilities.BITRATE_MODE_CBR
+                    }
+                    if(mode!=null&&caps.encoderCapabilities?.isBitrateModeSupported(mode)!=true)return@runCatching null
                     val format=MediaFormat.createVideoFormat(mime,w,h).apply{
                         setInteger(MediaFormat.KEY_COLOR_FORMAT,MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface)
                         setInteger(MediaFormat.KEY_BIT_RATE,bitrate)
                         setInteger(MediaFormat.KEY_FRAME_RATE,fps)
-                        setInteger(MediaFormat.KEY_I_FRAME_INTERVAL,1)
+                        setInteger(MediaFormat.KEY_I_FRAME_INTERVAL,s.keyframeIntervalSec.coerceIn(1,5))
+                        if(mode!=null)setInteger(MediaFormat.KEY_BITRATE_MODE,mode)
                     }
                     if(!caps.isFormatSupported(format))return@runCatching null
-                    val hardware=if(Build.VERSION.SDK_INT>=29)info.isHardwareAccelerated else
-                        !info.name.startsWith("OMX.google.",true)&&!info.name.startsWith("c2.android.",true)
                     Candidate(mime,format,info.name,bitrate,hardware)
                 }.getOrNull()
             }.sortedWith(compareByDescending<Candidate>{it.hardware}.thenBy{kotlin.math.abs(it.bps.toLong()-target)})
         }.sortedByDescending{it.hardware}
     }
 
-    data class Choice(val fps:Int,val codec:String)
+    data class Choice(val fps:Int,val codec:String,val bitrate:Int,val hardware:Boolean)
     fun matrix(s:ExportSettings):Map<VideoResolution,List<Choice>>{
         val infos=codecs()
         return VideoResolution.entries.associateWith{res->
             ExportEncoderPolicy.frameRates.mapNotNull{fps->
                 val c=candidates(s.copy(resolution=res,fps=fps),infos).firstOrNull()?:return@mapNotNull null
-                Choice(fps,if(c.mime==MediaFormat.MIMETYPE_VIDEO_HEVC)"HEVC" else "H.264")
+                Choice(fps,if(c.mime==MediaFormat.MIMETYPE_VIDEO_HEVC)"HEVC" else "H.264",c.bps,c.hardware)
             }
         }
     }

@@ -23,7 +23,7 @@ fun SoundEffectsPanel(vm: StudioViewModel, onBack:()->Unit){
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(12.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
         Row(verticalAlignment = Alignment.CenterVertically) {
             StudioIconButton(StudioIcons.Back, "Back to audio queue", onBack)
-            Text("Equalizer and effects", style = MaterialTheme.typography.titleMedium)
+            Text("Sound Studio", style = MaterialTheme.typography.titleMedium)
         }
         StudioToggleRow("Enable audio effects",state.enabled,effects::enable)
         Text("Equalizer · "+state.bands.size+" device bands",style=MaterialTheme.typography.titleSmall)
@@ -38,6 +38,6 @@ fun SoundEffectsPanel(vm: StudioViewModel, onBack:()->Unit){
         if(state.reverbSupported) StudioChipSelector("Reverb",(0..6).toList(),state.reverb,{listOf("None","Small room","Medium room","Large room","Medium hall","Large hall","Plate")[it]},effects::reverb)
         else Text("Reverb unavailable on this audio session")
         state.message?.let{Text(it,color=palette.danger)}
-        Text("Playback effects depend on your device. Offline exports use original decoded audio.",style=MaterialTheme.typography.bodySmall)
+        Text("Reverb applies to playback. EQ, bass and virtualizer depend on the device. Video exports use original audio.",style=MaterialTheme.typography.bodySmall)
     }
 }

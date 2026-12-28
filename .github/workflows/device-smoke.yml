@@ -2,10 +2,11 @@ name: Android device smoke tests
 
 on:
   push:
-    branches: ["engine/**", "fix/**"]
+    branches: [main, "engine/**", "fix/**"]
     paths:
-      - "app/src/androidTest/**"
+      - "app/**"
       - ".github/workflows/device-smoke.yml"
+      - ".github/scripts/device-smoke.sh"
   workflow_dispatch:
 
 permissions:
@@ -14,7 +15,11 @@ permissions:
 jobs:
   emulator:
     runs-on: ubuntu-latest
-    timeout-minutes: 35
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        api: [30, 35]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -35,23 +40,21 @@ jobs:
       - name: Execute instrumentation tests
         uses: reactivecircus/android-emulator-runner@v2
         with:
-          api-level: 30
+          api-level: ${{ matrix.api }}
           target: google_apis
           arch: x86_64
           profile: pixel_2
           disable-animations: true
           emulator-options: -no-window -no-snapshot -noaudio -no-boot-anim -gpu swiftshader_indirect
-          script: ./gradlew connectedDebugAndroidTest --stacktrace
-      - name: Collect emulator logs
-        if: always()
-        run: adb logcat -d > emulator-logcat.txt || true
+          script: bash .github/scripts/device-smoke.sh
       - name: Upload device test reports
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: vexo-device-smoke-reports
+          name: vexo-device-smoke-reports-api-${{ matrix.api }}
           path: |
             app/build/reports/androidTests/
             app/build/outputs/androidTest-results/
             emulator-logcat.txt
+            instrumentation-output.txt
           if-no-files-found: ignore

@@ -39,4 +39,10 @@ class Phase56SpectrumDynamicsTest {
             assertTrue(s.bars.indices.all{i->s.peakBars[i]>=s.bars[i]})
         }
     }
+    @Test fun invalidResponseInputsAreFinite(){
+        assertEquals(0f,SpectrumDynamics.responseCoefficient(Float.NaN,.3f,16f),0f)
+        assertEquals(0f,SpectrumDynamics.responseCoefficient(1f,0f,0f),0f)
+        assertEquals(0f,SpectrumDynamics.responseCoefficient(.5f,.2f,Float.NaN),0f)
+        assertTrue(SpectrumDynamics.responseCoefficient(.5f,Float.NaN,16f) in 0f..1f)
+    }
 }

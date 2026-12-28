@@ -33,6 +33,7 @@ class Phase66EffectCompatibilityTest {
         assertTrue(s.contains("gc=g*uColor1.a"))
         assertTrue(s.contains("b*=uColor2.a"))
         assertTrue(s.contains("max(r.a,max(gc.a,b.a))"))
-        assertTrue(s.contains("mix(g,vec4(rgb,a)"))
+        assertTrue(s.contains("vec4 original=texture2D(uTex,vUv)"))
+        assertTrue(s.contains("mix(original,vec4(rgb,a)"))
     }
 }

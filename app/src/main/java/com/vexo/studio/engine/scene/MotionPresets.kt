@@ -10,7 +10,8 @@ enum class MotionRecipe(val label:String){
 @Serializable data class SavedMotionPreset(val name:String,val durationMs:Long,val tracks:List<RelativeMotionTrack>)
 object MotionPresets {
     fun builtin(recipe:MotionRecipe,layer:LayerCommon,start:Long,duration:Long,strength:Float):List<KeyframeTrack>{
-        val s=strength.coerceIn(0f,2f);val d=duration.coerceIn(100,60000);val at=start.coerceIn(0,86400000)
+        val s=(strength.takeIf{it.isFinite()}?:1f).coerceIn(0f,2f);val at=start.coerceIn(0L,86400000L);val d=duration.coerceIn(100L,60000L).coerceAtMost(86400000L-at)
+        if(d<=0L)return emptyList()
         val ease=InterpolationType.EASE_OUT
         fun track(key:String,points:List<Triple<Float,Float,InterpolationType>>):KeyframeTrack{
             val frames=points.map{(p,v,m)->Keyframe(at+(p*d).roundToLong(),v,m)}
@@ -43,7 +44,8 @@ object MotionPresets {
     }
     fun applySaved(p:SavedMotionPreset,layer:LayerCommon,start:Long,duration:Long):List<KeyframeTrack>{
         val at=start.coerceIn(0,86400000)
-        val span=duration.coerceIn(100,60000)
+        val span=duration.coerceIn(100L,60000L).coerceAtMost(86400000L-at)
+        if(span<=0L)return emptyList()
         return p.tracks.filter{it.propertyKey.startsWith("transform.")&&it.propertyKey.removePrefix("transform.") in TransformAnimation.keys}.take(6).mapNotNull{t->
             val frames=t.keys.filter{it.value.isFinite()}.take(500).map{f->f.copy(timeMs=at+(f.timeMs.coerceIn(0,p.durationMs.coerceAtLeast(1)).toDouble()/p.durationMs.coerceAtLeast(1)*span).roundToLong())}
             if(frames.isEmpty())null else KeyframeTrack(layer.id,t.propertyKey,((if(at>0)listOf(Keyframe(0,TransformAnimation.value(layer,t.propertyKey.removePrefix("transform.")),InterpolationType.HOLD))else emptyList())+frames).distinctBy{it.timeMs}.sortedBy{it.timeMs}.take(500))

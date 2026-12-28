@@ -74,6 +74,12 @@ object AveeJsonCodec {
             error("No valid Avee or Vexo objects found in JSON")
         }
 
+        val effectTypes=setOf("BlurEffect","RgbSplitEffect","MotionBlurEffect","MirrorEffect")
+        if(objects.none{(it["objType"]?.primitiveString()?:it["v"]?.primitiveString()) in effectTypes}){
+            val comp=buildJsonObject{put("elements",JsonArray(objects))}
+            val metadata=if(root is JsonObject)root.filterValues{it !is JsonArray&&it !is JsonObject} else emptyMap()
+            return decodeAveeRoot(JsonObject(metadata),JsonArray(listOf(comp)),fallbackName)
+        }
         val providers = mutableListOf<AudioProviderConfig>()
         val layers = mutableListOf<LayerNode>()
 
@@ -81,14 +87,7 @@ object AveeJsonCodec {
             val objType = obj["objType"]?.primitiveString() ?: obj["v"]?.primitiveString() ?: continue
             when (objType) {
                 "AudioProvider" -> providers.add(parseAudioProvider(obj, providers.size + 1))
-                "Image" -> layers.add(parseImageLayer(obj))
-                "Bars" -> layers.add(parseBarsLayer(obj))
-                "Text" -> layers.add(parseTextLayer(obj))
-                "Particles" -> layers.add(parseParticlesLayer(obj))
-                "BlurEffect" -> layers.add(parseBlurEffect(obj))
-                "RgbSplitEffect" -> layers.add(parseRgbSplitEffect(obj))
-                "MotionBlurEffect" -> layers.add(parseMotionBlurEffect(obj))
-                "MirrorEffect" -> layers.add(parseMirrorEffect(obj))
+                else -> decodeLayerByObjType(obj)?.let{layers.add(it)}
             }
         }
 
@@ -134,7 +133,7 @@ object AveeJsonCodec {
             elements.forEachIndexed { position, el ->
                 val obj = el as? JsonObject
                 if (obj == null) preserved[position] = el.toString()
-                else if (obj["objType"]?.primitiveString() == "AudioProvider") {
+                else if ((obj["objType"]?.primitiveString() ?: obj["v"]?.primitiveString()) == "AudioProvider") {
                     val providerIndex = providers.size + 1
                     providers.add(parseAudioProvider(obj, providerIndex))
                     providerIndices.add(providerIndex)
@@ -295,10 +294,12 @@ object AveeJsonCodec {
         }
     }
 
+    private fun decodeLayerTypeName(name:String?):Boolean = name=="AppLogo" || LayerType.entries.any{it.aveeObjType==name}
+
     private fun collectAveeObjects(el: JsonElement, out: MutableList<JsonObject>) {
         when (el) {
             is JsonObject -> {
-                if (el.containsKey("objType")) {
+                if (el.containsKey("objType") || (el["v"] is JsonPrimitive && (el["v"]?.primitiveString()=="AudioProvider" || decodeLayerTypeName(el["v"]?.primitiveString())))) {
                     out.add(el)
                 } else {
                     for ((_, child) in el) {

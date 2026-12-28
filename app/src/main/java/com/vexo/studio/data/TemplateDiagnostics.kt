@@ -50,6 +50,8 @@ object TemplateDiagnostics {
         val graph=SceneGraph.resolve(project)
         if(rootGraph.hasCycle)issues.add(Issue("CYCLE",null,null,rootGraph.cycleDetails?:"Active composition cycle",true))
         else if(graph.hasCycle)issues.add(Issue("CYCLE",null,null,graph.cycleDetails?:"Draft composition cycle",false))
+        val camera=project.canvas.camera
+        if(camera.enabled&&camera.providerIndex !in enabledProviders)issues.add(Issue(if(camera.providerIndex in providerIndices)"DISABLED_PROVIDER" else "MISSING_PROVIDER",0,null,"Camera: unavailable audio provider "+camera.providerIndex,true))
         val layerIds=project.compositions.flatMap{it.layers}.map{it.common.id}.toSet()
         for(comp in project.compositions){
             for(layer in comp.layers){
@@ -78,7 +80,7 @@ object TemplateDiagnostics {
                     is LayerConfig.Image->{measure(cfg.measureColorBlend);measure(cfg.creative.audio);measure(cfg.animationSpeedMeasure)}
                     is LayerConfig.Text->measure(cfg.animationAudio)
                     is LayerConfig.Shape->{measure(cfg.pulse);measure(cfg.strokePulse)}
-                    is LayerConfig.Particles->{measure(cfg.measureOverallSpeed);if(cfg.burstCount>0||cfg.reactiveEmission!=0f)used.add(cfg.burstProvider)}
+                    is LayerConfig.Particles->{measure(cfg.measureOverallSpeed);if(cfg.burstCount>0||cfg.reactiveEmission!=0f||cfg.reactiveSize!=0f||cfg.reactiveOpacity!=0f)used.add(cfg.burstProvider)}
                     is LayerConfig.BlurEffect->measure(cfg.measureBlur)
                     is LayerConfig.MotionBlurEffect->measure(cfg.blurAmountMeasure)
                     is LayerConfig.RgbSplitEffect->{measure(cfg.splitMeasure);measure(cfg.splitMultiplierMeasure)}

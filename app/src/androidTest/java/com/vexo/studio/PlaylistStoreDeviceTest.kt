@@ -30,6 +30,14 @@ class PlaylistStoreDeviceTest {
             assertTrue(store.save("Road trip", original))
             assertFalse(store.save(" Road trip ", listOf("content://test/replacement")))
             assertEquals(mapOf("Road trip" to original), PlaylistStore(isolated).read())
+            assertTrue(store.save("Favorites", listOf("content://test/third", "content://test/third")))
+            assertFalse(store.rename("Road trip", " Favorites "))
+            assertEquals(original, store.read()["Road trip"])
+            assertEquals(listOf("content://test/third"), store.read()["Favorites"])
+            assertTrue(store.rename("Road trip", "New trip"))
+            assertFalse(store.save(" ", original))
+            store.delete("New trip")
+            assertEquals(mapOf("Favorites" to listOf("content://test/third")), PlaylistStore(isolated).read())
         } finally {
             context.deleteSharedPreferences(preferencesName)
         }

@@ -18,6 +18,7 @@ object ExportEncoderPolicy {
         if(!smooth||width.toLong()*height>1920L*1080||fps>=50)listOf(0)else samplePreferences(true)
 
     val frameRates=listOf(24,25,30,50,60)
+    fun requireFrameRate(fps:Int):Int {require(fps in frameRates){"Unsupported export frame rate: $fps. Select a supported rate."};return fps}
     fun preferredRate(available:List<Int>,requested:Int):Int? =
         available.takeIf{requested in it}?.let{requested}
             ?:available.filter{it<=requested}.maxOrNull()?:available.minOrNull()

@@ -27,4 +27,18 @@ class SpectrumStudioMeshTest{
         assertTrue(count(c.copy(mirror=false))>count(c.copy(mirror=false,creativeStyle=CreativeSpectrumStyle.LINE)))
         assertTrue(count(c)>count(c.copy(pathGap=.2f)))
     }
+    @Test fun circularFillFollowsTheArcBetweenSparseSamples() {
+        val config = LayerConfig.Bars(
+            creativeStyle = CreativeSpectrumStyle.FILL,
+            creativePath = CreativeSpectrumPath.CIRCLE,
+            circleRadius = .25f,
+            mirror = false
+        )
+        val radii = mutableListOf<Float>()
+        SpectrumStudioMesh.emit(config, FloatArray(4) { .1f }, null, 720, 1280) { x, y, _ ->
+            radii += kotlin.math.hypot(x - 360f, y - 640f)
+        }
+        assertTrue(radii.size > 48)
+        assertEquals(180f, radii.min(), .001f)
+    }
 }

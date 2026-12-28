@@ -62,14 +62,16 @@ class FftProcessor(
         var dc = 0.0
         for (i in 0 until size) {
             val s = input[i]
-            if (s.isFinite()) dc += s
+            if (s.isFinite()) dc += s.coerceIn(-1f, 1f)
         }
         dc /= size
 
         imag.fill(0.0)
         for (i in 0 until size) {
             val s = input[i]
-            val clean = if (s.isFinite()) (s - dc).coerceIn(-1.0, 1.0) else 0.0
+            // Clamp the source, not the DC-corrected signal: asymmetric waveforms
+            // may legitimately exceed unity after subtracting their mean.
+            val clean = (if (s.isFinite()) s.coerceIn(-1f, 1f).toDouble() else 0.0) - dc
             real[bitReversed[i]] = clean * window[i] * coherentGain
         }
 

@@ -9,7 +9,7 @@ object MotionSampling {
     /** Relative transform deltas describe motion over a 60 Hz reference exposure.
      * Manual displacement and absolute transforms are already frame-independent. */
     fun evaluate(c:LayerConfig.MotionBlurEffect,pose:MotionPose,previous:MotionPose?,deltaSec:Float=1f/60f):MotionSample{
-        val gain=c.blurAmountMultiplier.coerceIn(0f,3f)
+        val gain=EffectPropertyTools.finite(c.blurAmountMultiplier,0f,0f,3f)*EffectPropertyTools.finite(c.shutterAngle,180f,0f,360f)/180f
         val manual=c.motionSource==MotionSource.MANUAL
         val old=previous?:pose
         val x=if(manual)c.manualMotionX else if(c.relativeMotionMode)pose.x-old.x else pose.x-.5f

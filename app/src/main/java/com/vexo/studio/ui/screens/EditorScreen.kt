@@ -1,14 +1,14 @@
 package com.vexo.studio.ui.screens
 
 import android.content.res.Configuration
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.semantics.ProgressBarRangeInfo
-import androidx.compose.ui.semantics.progressBarRangeInfo
-import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.geometry.Offset
@@ -18,6 +18,15 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.stateDescription
+import com.vexo.studio.ui.components.LocalCompactInspectorLabels
+import com.vexo.studio.ui.components.StudioLayoutPolicy
+import com.vexo.studio.ui.components.LandscapeTransportMode
+import com.vexo.studio.ui.components.HoldFullscreenOverlay
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -35,21 +44,18 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Layers
-import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material.icons.outlined.Image
-import androidx.compose.material.icons.outlined.Dashboard
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.ArrowUpward
-import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.CropFree
 import androidx.compose.material.icons.outlined.Delete
-import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Fullscreen
-import androidx.compose.material.icons.outlined.FullscreenExit
 import androidx.compose.material.icons.outlined.GridOn
 import androidx.compose.material.icons.outlined.Lock
-import androidx.compose.material.icons.outlined.LockOpen
+import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.outlined.Redo
+import androidx.compose.material.icons.outlined.Undo
 import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material3.DropdownMenu
@@ -57,16 +63,16 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material.icons.outlined.Refresh
-import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
 import com.vexo.studio.ui.theme.StudioText as Text
 import androidx.compose.material3.TextButton
+import com.vexo.studio.ui.theme.StudioText as PanelText
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.key
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.DisposableEffect
@@ -78,21 +84,27 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.listSaver
+import androidx.compose.runtime.snapshots.SnapshotStateMap
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.compose.runtime.saveable.SaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.media3.common.util.UnstableApi
 import com.vexo.studio.engine.gl.RenderSceneSnapshot
+import com.vexo.studio.engine.scene.BatchLayerAction
 import com.vexo.studio.engine.gl.VexoPreviewSurface
 import com.vexo.studio.model.AppSettings
 import com.vexo.studio.model.AspectRatioPreset
-import com.vexo.studio.model.AudioProviderConfig
 import com.vexo.studio.model.BarsSegmentType
 import com.vexo.studio.model.BarsShapePath
 import com.vexo.studio.model.BlendMode
@@ -111,19 +123,22 @@ import com.vexo.studio.model.ShapeKind
 import com.vexo.studio.model.SpawnAreaType
 import com.vexo.studio.model.StudioTab
 import com.vexo.studio.model.VexoProject
-import com.vexo.studio.model.VexoTemplates
 import com.vexo.studio.model.WindowType
 import com.vexo.studio.playback.PlaybackUiState
 import com.vexo.studio.ui.StudioUiState
 import com.vexo.studio.ui.StudioViewModel
+import com.vexo.studio.ui.components.CompactStudioSlider
 import com.vexo.studio.ui.components.StudioIconButton
 import com.vexo.studio.ui.components.StudioIcons
 import com.vexo.studio.ui.components.RegisteredSlider
 import com.vexo.studio.ui.components.StudioChipSelector
 import com.vexo.studio.ui.components.StudioColorPickerRow
+import com.vexo.studio.ui.components.studioPaneEnter
 import com.vexo.studio.ui.components.StudioSlider
 import com.vexo.studio.ui.components.StudioToggleRow
 import com.vexo.studio.ui.theme.LocalVexoPalette
+import com.vexo.studio.ui.theme.gridTileBorder
+import com.vexo.studio.ui.theme.gridTileBrush
 
 @UnstableApi
 @Composable
@@ -136,132 +151,114 @@ fun EditorScreen(
     onPickAudio: () -> Unit,
     onPickImage: () -> Unit,
     onImportPreset: () -> Unit,
-    onExportPreset: () -> Unit
+    onExportPreset: () -> Unit,
+    onSceneGlass:((android.graphics.Bitmap?)->Unit)?=null,
+    landscapeInspectorVisible:Boolean=true
 ) {
     val palette = LocalVexoPalette.current
     val configuration = LocalConfiguration.current
-    val isLandscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE || configuration.screenWidthDp >= 720
-    val previewShare = settings.previewShare.takeIf{it.isFinite()}?.coerceIn(0.30f, 0.65f)?:.41f
+    val landscapeOrientation = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+    val toggleStudioPlayback = { vm.toggleStudioPlayback(landscapeOrientation) }
+    val isLandscape=StudioLayoutPolicy.splitWorkspace(configuration.screenWidthDp.toFloat(),landscapeOrientation)
+    val landscapeEditor=StudioLayoutPolicy.landscapeEditor(configuration.screenWidthDp.toFloat(),configuration.orientation==Configuration.ORIENTATION_LANDSCAPE)
+    val requestedShare=settings.previewShare.takeIf{it.isFinite()}?.coerceIn(.30f,.65f)?: AppSettings.DEFAULT_PREVIEW_SHARE
+    val previewShare = requestedShare
+    val layerTabState = key(uiState.project.id, uiState.selectedCompositionIndex) { rememberSaveableStateHolder() }
 
     if (uiState.isFullscreenPreview) {
-        val aspect=uiState.project.canvas.aspectRatio
-        var landscapePreview by rememberSaveable(aspect){mutableStateOf(aspect.widthRatio>aspect.heightRatio)}
-        FullscreenPreviewOrientation(landscapePreview,vm::toggleFullscreenPreview)
-        Box(modifier = Modifier.fillMaxSize().background(Color.Black)) {
-            VexoPreviewSurface(
-                aspectRatio = uiState.project.canvas.aspectRatio,
-                sceneSnapshot = sceneSnapshot.collectAsState().value,
-                onTransformGesture = vm::updatePreviewTransform,
-                modifier = Modifier.fillMaxSize(),
-                fillBounds = false,
-                targetFps = settings.previewFps,
-                renderScale = settings.previewScale,
-                showDiagnostics = settings.showPreviewDiagnostics,
-                adaptiveQuality = settings.adaptivePreview,
-                continuousRendering = playback.isPlaying || settings.pauseBehavior != PauseBehavior.FREEZE
-            )
-            Row(
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .padding(6.dp)
-                    .background(palette.panel.copy(alpha = 0.85f))
-                    .border(1.dp, palette.border, palette.shape),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                IconButton(onClick = vm::resetPreviewCamera) {
-                    Icon(Icons.Outlined.CropFree, "Reset camera", tint = palette.textPrimary)
-                }
-                IconButton(onClick = vm::toggleSafeAreaGuides) {
-                    Icon(
-                        Icons.Outlined.GridOn,
-                        "Safe area",
-                        tint = if (uiState.project.canvas.showSafeAreaGuides) palette.accent else palette.textSecondary
-                    )
-                }
-                IconButton(onClick = {landscapePreview=!landscapePreview}) {
-                    Icon(Icons.Outlined.Refresh, "Rotate fullscreen", tint = palette.textPrimary)
-                }
-                IconButton(onClick = vm::toggleFullscreenPreview) {
-                    Icon(Icons.Outlined.FullscreenExit, "Exit fullscreen", tint = palette.accent)
-                }
+        FullscreenPlayback(
+            vm = vm,
+            uiState = uiState,
+            playback = playback,
+            sceneSnapshot = sceneSnapshot,
+            settings = settings,
+            onPickAudio = onPickAudio
+        ) {
+            layerTabState.SaveableStateProvider("fullscreen-properties") {
+                PropertiesTab(vm, uiState, settings, compactLandscape = true)
             }
-            CompactTransportBar(
-                playback = playback,
-                onTogglePlay = { vm.playbackController.togglePlayPause() },
-                onPrev = { vm.playbackController.previous() },
-                onNext = { vm.playbackController.next() },
-                onSeek = { vm.playbackController.seekTo(it) },
-                onPickAudio = onPickAudio,
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .fillMaxWidth()
-                    .background(palette.bg.copy(alpha = 0.86f))
-            )
         }
         return
     }
 
     if (isLandscape) {
-        Row(modifier = Modifier.fillMaxSize()) {
-            Column(modifier = Modifier.weight(previewShare).fillMaxHeight()) {
-                PreviewBlock(
-                    vm = vm,
-                    uiState = uiState,
-                    sceneSnapshot = sceneSnapshot,
-                    targetFps = settings.previewFps,
-                    renderScale = settings.previewScale,
-                showDiagnostics = settings.showPreviewDiagnostics,
-                adaptiveQuality = settings.adaptivePreview,
-                    continuousRendering = playback.isPlaying || settings.pauseBehavior != PauseBehavior.FREEZE,
-                    modifier = Modifier.weight(1f).fillMaxWidth()
-                )
-                CompactTransportBar(
-                    playback = playback,
-                    onTogglePlay = { vm.playbackController.togglePlayPause() },
-                    onPrev = { vm.playbackController.previous() },
-                    onNext = { vm.playbackController.next() },
-                    onSeek = { vm.playbackController.seekTo(it) },
-                    onPickAudio = onPickAudio,
-                    modifier = Modifier.fillMaxWidth()
-                )
+        BoxWithConstraints(Modifier.fillMaxSize()) {
+            // MainActivity already consumes the rail and system insets before measuring this pane.
+            val paneShare = if (landscapeEditor) {
+                StudioLayoutPolicy.landscapePreviewShare((maxWidth.value - 1f).coerceAtLeast(0f))
+            } else {
+                StudioLayoutPolicy.splitPreviewShare(maxWidth.value, requestedShare)
             }
-            Box(
-                modifier = Modifier
-                    .width(1.dp)
-                    .fillMaxHeight()
-                    .background(palette.border)
-            )
-            StudioWorkspacePanel(
-                vm = vm,
-                uiState = uiState,
-                settings = settings,
-                onPickImage = onPickImage,
-                onImportPreset = onImportPreset,
-                onExportPreset = onExportPreset,
-                modifier = Modifier.weight(1f - previewShare).fillMaxHeight()
-            )
+            Row(modifier = Modifier.fillMaxSize()) {
+                Column(modifier = Modifier.weight(if(landscapeEditor&&!landscapeInspectorVisible)1f else paneShare).fillMaxHeight()) {
+                    PreviewBlock(
+                        vm = vm,
+                        uiState = uiState,
+                        sceneSnapshot = sceneSnapshot,
+                        targetFps = settings.previewFps,
+                        renderScale = settings.previewScale,
+                        showDiagnostics = settings.showPreviewDiagnostics,
+                        adaptiveQuality = settings.adaptivePreview,
+                        continuousRendering = playback.isPlaying || settings.pauseBehavior != PauseBehavior.FREEZE,
+                        glassBlurDp=if(settings.glassEnabled)settings.backdropBlurDp else null,onGlassFrame=onSceneGlass,
+                        modifier = Modifier.weight(1f).fillMaxWidth()
+                    )
+                    CompactTransportBar(
+                        playback = playback,
+                        onTogglePlay = toggleStudioPlayback,
+                        onPrev = { vm.playbackController.previous() },
+                        onNext = { vm.playbackController.next() },
+                        onSeek = { vm.playbackController.seekTo(it) },
+                        onPickAudio = onPickAudio,
+                        modifier = Modifier.fillMaxWidth(),
+                        landscapeSingleRow=landscapeEditor
+                    )
+                }
+                if (!landscapeEditor || landscapeInspectorVisible) {
+                    Box(
+                        modifier = Modifier.width(1.dp).fillMaxHeight().background(palette.border)
+                    )
+                    StudioWorkspacePanel(
+                        vm = vm,
+                        uiState = uiState,
+                        settings = settings,
+                        onPickImage = onPickImage,
+                        onImportPreset = onImportPreset,
+                        onExportPreset = onExportPreset,
+                        modifier = Modifier.weight(1f - paneShare).fillMaxHeight(),
+                        compactLandscape = landscapeEditor,
+                        layerTabState = layerTabState
+                    )
+                }
+            }
         }
     } else if (settings.portraitOverlay && uiState.project.canvas.aspectRatio.heightRatio > uiState.project.canvas.aspectRatio.widthRatio) {
+        var glassFrame by remember { mutableStateOf<android.graphics.Bitmap?>(null) }
         Box(Modifier.fillMaxSize()) {
             PreviewBlock(vm, uiState, sceneSnapshot, settings.previewFps,
                 playback.isPlaying || settings.pauseBehavior != PauseBehavior.FREEZE,
-                modifier = Modifier.fillMaxSize(),renderScale=settings.previewScale,showDiagnostics=settings.showPreviewDiagnostics,adaptiveQuality=settings.adaptivePreview)
-            Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().fillMaxHeight(1f - previewShare).background(palette.panel).clipToBounds()) {
-                CompactTransportBar(playback, { vm.playbackController.togglePlayPause() }, { vm.playbackController.previous() }, { vm.playbackController.next() }, { vm.playbackController.seekTo(it) }, onPickAudio, Modifier.fillMaxWidth())
-                StudioWorkspacePanel(vm, uiState, settings, onPickImage, onImportPreset, onExportPreset, Modifier.weight(1f).fillMaxWidth())
+                modifier = Modifier.fillMaxSize(),renderScale=settings.previewScale,showDiagnostics=settings.showPreviewDiagnostics,adaptiveQuality=settings.adaptivePreview,glassBlurDp=if(settings.glassEnabled)settings.backdropBlurDp else null,onGlassFrame={glassFrame=it;onSceneGlass?.invoke(it)})
+            com.vexo.studio.ui.components.SceneGlass(glassFrame,Modifier.align(Alignment.BottomCenter).fillMaxWidth().fillMaxHeight(1f - previewShare).padding(horizontal=4.dp)) {
+            Column(Modifier.fillMaxSize().clipToBounds()) {
+                CompactTransportBar(playback, toggleStudioPlayback, { vm.playbackController.previous() }, { vm.playbackController.next() }, { vm.playbackController.seekTo(it) }, onPickAudio, Modifier.fillMaxWidth(),glassBacked=true)
+                StudioWorkspacePanel(vm, uiState, settings, onPickImage, onImportPreset, onExportPreset, Modifier.weight(1f).fillMaxWidth(),glassBacked=true,layerTabState=layerTabState)
+            }
             }
         }
     } else {
-        Column(modifier = Modifier.fillMaxSize().background(palette.bg).clipToBounds()) {
+        Column(modifier = Modifier.fillMaxSize().clipToBounds()) {
+            PreviewToolbar(vm, uiState)
             PreviewBlock(
                 vm = vm,
                 uiState = uiState,
                 sceneSnapshot = sceneSnapshot,
                 targetFps = settings.previewFps,
+                showToolbar = false,
                 renderScale = settings.previewScale,
                 showDiagnostics = settings.showPreviewDiagnostics,
                 adaptiveQuality = settings.adaptivePreview,
                 continuousRendering = playback.isPlaying || settings.pauseBehavior != PauseBehavior.FREEZE,
+                glassBlurDp=if(settings.glassEnabled)settings.backdropBlurDp else null,onGlassFrame=onSceneGlass,
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(previewShare)
@@ -269,7 +266,7 @@ fun EditorScreen(
             )
             CompactTransportBar(
                 playback = playback,
-                onTogglePlay = { vm.playbackController.togglePlayPause() },
+                onTogglePlay = toggleStudioPlayback,
                 onPrev = { vm.playbackController.previous() },
                 onNext = { vm.playbackController.next() },
                 onSeek = { vm.playbackController.seekTo(it) },
@@ -283,7 +280,8 @@ fun EditorScreen(
                 onPickImage = onPickImage,
                 onImportPreset = onImportPreset,
                 onExportPreset = onExportPreset,
-                modifier = Modifier.weight(1f - previewShare).fillMaxWidth()
+                modifier = Modifier.weight(1f - previewShare).fillMaxWidth(),
+                layerTabState = layerTabState
             )
         }
     }
@@ -299,55 +297,66 @@ private fun PreviewBlock(
     continuousRendering: Boolean,
     modifier: Modifier = Modifier,
     renderScale: Float = 1f,
+    showToolbar: Boolean = true,
     showDiagnostics:Boolean=false,
-    adaptiveQuality:Boolean=false
+    adaptiveQuality:Boolean=false,
+    glassBlurDp:Float?=null,
+    onGlassFrame:((android.graphics.Bitmap?)->Unit)?=null
 ) {
+    Column(modifier = modifier.clipToBounds()) {
+        if (showToolbar) PreviewToolbar(vm, uiState)
+        VexoPreviewSurface(aspectRatio=uiState.project.canvas.aspectRatio,sceneSnapshot=sceneSnapshot.collectAsState().value,onTransformGesture=vm::updatePreviewTransform,modifier=Modifier.weight(1f).fillMaxWidth().clipToBounds(),targetFps=targetFps,continuousRendering=continuousRendering,renderScale=renderScale,showDiagnostics=showDiagnostics,adaptiveQuality=adaptiveQuality,glassBlurDp=glassBlurDp,onGlassFrame=onGlassFrame)
+    }
+}
+
+@UnstableApi
+@Composable
+private fun PreviewToolbar(vm: StudioViewModel, uiState: StudioUiState) {
     val palette = LocalVexoPalette.current
-    Column(modifier=modifier.background(palette.panel).clipToBounds()){
-        Row(
-            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 4.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            StudioIconButton(StudioIcons.Undo, "Undo", vm::undo, enabled = uiState.canUndo)
-            StudioIconButton(StudioIcons.Redo, "Redo", vm::redo, enabled = uiState.canRedo)
-            var aspectMenu by remember { mutableStateOf(false) }
-            Box {
-                TextButton(onClick = { aspectMenu = true }) {
-                    Text(uiState.project.canvas.aspectRatio.label, color = palette.textPrimary)
-                    Icon(StudioIcons.ChevronDown, "Aspect ratio", modifier = Modifier.size(16.dp), tint = palette.textSecondary)
+    BoxWithConstraints(Modifier.fillMaxWidth().background(palette.glassPanel)){
+        val fontScale=LocalDensity.current.fontScale
+        val compact=StudioLayoutPolicy.compactToolbar(maxWidth.value,fontScale)
+        val overflowHistory=StudioLayoutPolicy.overflowHistory(maxWidth.value,fontScale)
+        var ratios by remember{mutableStateOf(false)}
+        var more by remember{mutableStateOf(false)}
+        val selectedPreview=uiState.previewSelectedComposition&&uiState.selectedCompositionIndex!=0
+        Row(Modifier.fillMaxWidth().padding(horizontal=2.dp),verticalAlignment=Alignment.CenterVertically){
+            if(!overflowHistory){
+                IconButton(onClick=vm::undo,enabled=uiState.canUndo,modifier=Modifier.size(40.dp)){Icon(Icons.Outlined.Undo,"Undo",modifier=Modifier.size(18.dp),tint=if(uiState.canUndo)palette.textPrimary else palette.border)}
+                IconButton(onClick=vm::redo,enabled=uiState.canRedo,modifier=Modifier.size(40.dp)){Icon(Icons.Outlined.Redo,"Redo",modifier=Modifier.size(18.dp),tint=if(uiState.canRedo)palette.textPrimary else palette.border)}
+            }
+            Box(Modifier.weight(1f)){
+                Row(Modifier.fillMaxWidth().clip(palette.buttonShape).background(palette.panelElevated).clickable{ratios=true}.padding(horizontal=6.dp,vertical=10.dp),verticalAlignment=Alignment.CenterVertically){
+                    Text(uiState.project.canvas.aspectRatio.label,style=MaterialTheme.typography.labelSmall,color=palette.accent,maxLines=1,overflow=TextOverflow.Ellipsis,modifier=Modifier.weight(1f))
+                    Icon(Icons.Default.ExpandMore,"Aspect ratio",modifier=Modifier.size(16.dp),tint=palette.textSecondary)
                 }
-                DropdownMenu(expanded = aspectMenu, onDismissRequest = { aspectMenu = false }) {
-                    AspectRatioPreset.entries.forEach { ratio ->
-                        DropdownMenuItem(
-                            text = { Text(ratio.label) },
-                            trailingIcon = if (ratio == uiState.project.canvas.aspectRatio) {
-                                { Icon(StudioIcons.Check, "Selected aspect ratio", tint = palette.accent) }
-                            } else null,
-                            onClick = { vm.setAspectRatio(ratio); aspectMenu = false }
-                        )
+                DropdownMenu(expanded=ratios,onDismissRequest={ratios=false}){
+                    AspectRatioPreset.entries.forEach{ratio->
+                        DropdownMenuItem(text={Text(ratio.label,color=if(ratio==uiState.project.canvas.aspectRatio)palette.accent else palette.textPrimary)},onClick={vm.setAspectRatio(ratio);ratios=false})
                     }
                 }
             }
-            if (uiState.selectedCompositionIndex != 0) {
-                val selectedPreview = uiState.previewSelectedComposition
-                StudioIconButton(
-                    StudioIcons.Layers,
-                    if (selectedPreview) "Preview final composition" else "Preview selected composition",
-                    vm::toggleCompositionPreview,
-                    tint = if (selectedPreview) palette.accent else palette.textSecondary
-                )
+            if(!compact){
+                Text(if(selectedPreview)"C${uiState.selectedCompositionIndex}" else "FINAL",style=MaterialTheme.typography.labelSmall,color=if(selectedPreview)palette.accent else palette.textSecondary,
+                    modifier=Modifier.clickable(enabled=uiState.selectedCompositionIndex!=0){vm.toggleCompositionPreview()}.padding(horizontal=6.dp,vertical=12.dp))
+                IconButton(onClick=vm::toggleSafeAreaGuides,modifier=Modifier.size(40.dp)){Icon(Icons.Outlined.GridOn,"Safe area",tint=if(uiState.project.canvas.showSafeAreaGuides)palette.accent else palette.textSecondary,modifier=Modifier.size(18.dp))}
+                IconButton(onClick=vm::resetPreviewCamera,modifier=Modifier.size(40.dp)){Icon(Icons.Outlined.CropFree,"Reset zoom",tint=palette.textSecondary,modifier=Modifier.size(18.dp))}
+            }else{
+                Box{
+                    IconButton(onClick={more=true},modifier=Modifier.size(40.dp)){Icon(Icons.Default.MoreVert,"Preview actions",tint=palette.textSecondary)}
+                    DropdownMenu(expanded=more,onDismissRequest={more=false}){
+                        if(overflowHistory){
+                            DropdownMenuItem(enabled=uiState.canUndo,text={Text("Undo")},onClick={vm.undo();more=false})
+                            DropdownMenuItem(enabled=uiState.canRedo,text={Text("Redo")},onClick={vm.redo();more=false})
+                        }
+                        DropdownMenuItem(enabled=uiState.selectedCompositionIndex!=0,text={Text(if(selectedPreview)"Preview final composition" else "Preview selected composition")},onClick={vm.toggleCompositionPreview();more=false})
+                        DropdownMenuItem(text={Text(if(uiState.project.canvas.showSafeAreaGuides)"Hide safe area" else "Show safe area")},onClick={vm.toggleSafeAreaGuides();more=false})
+                        DropdownMenuItem(text={Text("Reset preview zoom")},onClick={vm.resetPreviewCamera();more=false})
+                    }
+                }
             }
-            val guidesVisible = uiState.project.canvas.showSafeAreaGuides
-            StudioIconButton(
-                StudioIcons.Grid,
-                if (guidesVisible) "Hide safe area guides" else "Show safe area guides",
-                vm::toggleSafeAreaGuides,
-                tint = if (guidesVisible) palette.accent else palette.textSecondary
-            )
-            StudioIconButton(StudioIcons.Center, "Reset preview zoom", vm::resetPreviewCamera)
-            StudioIconButton(StudioIcons.Expand, "Fullscreen preview", vm::toggleFullscreenPreview)
+            IconButton(onClick=vm::toggleFullscreenPreview,modifier=Modifier.size(44.dp)){Icon(Icons.Outlined.Fullscreen,"Fullscreen",tint=palette.textPrimary,modifier=Modifier.size(21.dp))}
         }
-        VexoPreviewSurface(aspectRatio=uiState.project.canvas.aspectRatio,sceneSnapshot=sceneSnapshot.collectAsState().value,onTransformGesture=vm::updatePreviewTransform,modifier=Modifier.weight(1f).fillMaxWidth().clipToBounds(),targetFps=targetFps,continuousRendering=continuousRendering,renderScale=renderScale,showDiagnostics=showDiagnostics,adaptiveQuality=adaptiveQuality)
     }
 }
 
@@ -359,63 +368,72 @@ fun CompactTransportBar(
     onNext: () -> Unit,
     onSeek: (Long) -> Unit,
     onPickAudio: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    glassBacked:Boolean=false,
+    landscapeSingleRow:Boolean=false
 ) {
     val palette=LocalVexoPalette.current
     val maxDur=playback.durationMs.coerceAtLeast(1L).toFloat()
-    var scrub by remember(playback.currentIndex){mutableStateOf<Float?>(null)}
+    var scrub by remember(playback.queue.getOrNull(playback.currentIndex)?.id){mutableStateOf<Float?>(null)}
     val pos=(scrub?:playback.positionMs.toFloat()).coerceIn(0f,maxDur)
     val enabled=playback.durationMs>0
     val seek by rememberUpdatedState(onSeek)
-    Column(modifier.background(palette.panel).clipToBounds().padding(horizontal=10.dp,vertical=3.dp)){
-        Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
-            Column(Modifier.weight(1f)) {
-                Text(
-                    when {
-                        playback.importTotal > 0 -> "Importing ${playback.importCompleted}/${playback.importTotal}"
-                        playback.queue.isEmpty() -> "No track selected"
-                        else -> playback.trackMeta.title
-                    },
-                    style = MaterialTheme.typography.bodySmall,
-                    fontWeight = FontWeight.SemiBold,
-                    color = palette.textPrimary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                if (playback.queue.isNotEmpty() && playback.trackMeta.artist.isNotBlank()) {
-                    Text(playback.trackMeta.artist, style = MaterialTheme.typography.labelSmall,
-                        color = palette.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
+    val shortWorkspace=StudioLayoutPolicy.compactVerticalWorkspace(LocalConfiguration.current.screenHeightDp.toFloat())
+    BoxWithConstraints(modifier){
+    val transportWidth=maxWidth.value
+    val compact=StudioLayoutPolicy.compactTransport(transportWidth)||shortWorkspace
+    val landscapeMode = if (landscapeSingleRow) {
+        StudioLayoutPolicy.landscapeTransport(transportWidth, LocalDensity.current.fontScale)
+    } else LandscapeTransportMode.STACKED
+    if (landscapeMode != LandscapeTransportMode.STACKED) {
+        Row(Modifier.fillMaxWidth().background(palette.panel).padding(horizontal=3.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(2.dp)){
+            val hasTracks=playback.queue.isNotEmpty()
+            StudioIconButton(StudioIcons.Import,"Import audio",onPickAudio,tint=palette.accent)
+            StudioIconButton(StudioIcons.Previous,"Previous track",onPrev,enabled=hasTracks)
+            StudioIconButton(if(playback.isPlaying)StudioIcons.Pause else StudioIcons.Play,if(playback.isPlaying)"Pause" else "Play",onTogglePlay,enabled=hasTracks,tint=palette.accent)
+            StudioIconButton(StudioIcons.Next,"Next track",onNext,enabled=hasTracks)
+            if (landscapeMode == LandscapeTransportMode.SINGLE_ELAPSED || landscapeMode == LandscapeTransportMode.SINGLE_BOTH) {
+                Text(formatDuration(pos.toLong()), style = MaterialTheme.typography.labelSmall, color = palette.accent, maxLines = 1)
             }
-            val hasQueue = playback.queue.isNotEmpty()
+            key(playback.queue.getOrNull(playback.currentIndex)?.id){
+                CompactStudioSlider(label="Playback position",value=pos,onChange={scrub=it},modifier=Modifier.weight(1f).height(40.dp),max=maxDur,enabled=enabled,onCommit={scrub?.let{seek(it.toLong())};scrub=null},onCancel={scrub=null})
+            }
+            if (landscapeMode == LandscapeTransportMode.SINGLE_BOTH) {
+                Text(formatDuration(playback.durationMs), style = MaterialTheme.typography.labelSmall, color = palette.textSecondary, maxLines = 1)
+            }
+        }
+    }else{
+    Column(Modifier.fillMaxWidth().padding(horizontal=3.dp,vertical=if(compact)1.dp else 3.dp).clip(palette.playerShape).background(if(glassBacked)Color.Transparent else palette.glassPanel,palette.playerShape).border(1.dp,palette.border.copy(alpha=.8f),palette.playerShape).padding(horizontal=if(compact)5.dp else 10.dp,vertical=if(compact)1.dp else 4.dp)){
+        Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
+            Column(Modifier.weight(1f)){
+                Text(if(playback.importTotal>0)"Importing ${playback.importCompleted}/${playback.importTotal}" else if(playback.queue.isEmpty())"Import music" else playback.trackMeta.title,style=MaterialTheme.typography.bodySmall,fontWeight=FontWeight.SemiBold,color=palette.textPrimary,maxLines=1,overflow=TextOverflow.Ellipsis)
+                if(!compact)Text(if(playback.queue.isEmpty())"Select audio" else playback.trackMeta.artist,style=MaterialTheme.typography.labelSmall,color=palette.textSecondary,maxLines=1,overflow=TextOverflow.Ellipsis)
+            }
+            val hasTracks = playback.queue.isNotEmpty()
             StudioIconButton(StudioIcons.Import, "Import audio", onPickAudio, tint = palette.accent)
-            StudioIconButton(StudioIcons.Previous, "Previous track", onPrev, enabled = hasQueue)
-            StudioIconButton(
-                if (playback.isPlaying) StudioIcons.Pause else StudioIcons.Play,
-                if (playback.isPlaying) "Pause" else "Play",
-                onTogglePlay,
-                enabled = hasQueue,
-                tint = palette.accent
-            )
-            StudioIconButton(StudioIcons.Next, "Next track", onNext, enabled = hasQueue)
+            StudioIconButton(StudioIcons.Previous, "Previous track", onPrev, enabled = hasTracks)
+            StudioIconButton(if (playback.isPlaying) StudioIcons.Pause else StudioIcons.Play,
+                if (playback.isPlaying) "Pause" else "Play", onTogglePlay, enabled = hasTracks, tint = palette.accent)
+            StudioIconButton(StudioIcons.Next, "Next track", onNext, enabled = hasTracks)
         }
         Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){
             Text(formatDuration(pos.toLong()),style=MaterialTheme.typography.labelSmall,color=palette.accent)
-            Canvas(Modifier.weight(1f).height(24.dp).semantics{
-                progressBarRangeInfo=ProgressBarRangeInfo(pos,0f..maxDur)
-                if(enabled)setProgress{v->seek(v.coerceIn(0f,maxDur).toLong());true}
-            }.pointerInput(enabled,maxDur){
-                if(enabled)detectTapGestures{point->val p=((point.x-5.dp.toPx())/(size.width-10.dp.toPx()).coerceAtLeast(1f)).coerceIn(0f,1f)*maxDur;seek(p.toLong())}
-            }.pointerInput(enabled,maxDur){
-                if(enabled)detectHorizontalDragGestures(onDragStart={point->scrub=((point.x-5.dp.toPx())/(size.width-10.dp.toPx()).coerceAtLeast(1f)).coerceIn(0f,1f)*maxDur},onDragEnd={scrub?.let{seek(it.toLong())};scrub=null},onDragCancel={scrub=null}){change,_->change.consume();scrub=((change.position.x-5.dp.toPx())/(size.width-10.dp.toPx()).coerceAtLeast(1f)).coerceIn(0f,1f)*maxDur}
-            }){
-                val pad=5.dp.toPx();val y=size.height*.5f;val end=(size.width-pad).coerceAtLeast(pad);val thumb=pad+(end-pad)*(pos/maxDur)
-                drawLine(palette.border,Offset(pad,y),Offset(end,y),4.dp.toPx(),cap=androidx.compose.ui.graphics.StrokeCap.Round)
-                drawLine(palette.accent,Offset(pad,y),Offset(thumb,y),4.dp.toPx(),cap=androidx.compose.ui.graphics.StrokeCap.Round)
-                if(enabled){drawCircle(palette.accent.copy(alpha=.22f),8.dp.toPx(),Offset(thumb,y));drawCircle(palette.accent,5.dp.toPx(),Offset(thumb,y));drawCircle(palette.accentOn,2.dp.toPx(),Offset(thumb,y))}
+            key(playback.queue.getOrNull(playback.currentIndex)?.id) {
+                CompactStudioSlider(
+                    label = "Playback position",
+                    value = pos,
+                    onChange = { scrub = it },
+                    modifier = Modifier.weight(1f).height(if (compact) 28.dp else 32.dp),
+                    max = maxDur,
+                    enabled = enabled,
+                    onCommit = { scrub?.let { seek(it.toLong()) }; scrub = null },
+                    onCancel = { scrub = null }
+                )
             }
             Text(formatDuration(playback.durationMs),style=MaterialTheme.typography.labelSmall,color=palette.textSecondary)
         }
+    }
+    }
     }
 }
 
@@ -428,14 +446,21 @@ private fun StudioWorkspacePanel(
     onPickImage: () -> Unit,
     onImportPreset: () -> Unit,
     onExportPreset: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    glassBacked:Boolean=false,
+    compactLandscape:Boolean=false,
+    layerTabState: SaveableStateHolder
 ) {
     val palette = LocalVexoPalette.current
-    Column(modifier = modifier.background(if(palette.wallpaperActive)palette.panel.copy(alpha=.65f) else palette.panel).clipToBounds()) {
-        Box(Modifier.weight(1f).fillMaxWidth().clipToBounds().background(if(palette.wallpaperActive)Color.Transparent else palette.bg)) {
+    Column(modifier = modifier.background(if(glassBacked)Color.Transparent else palette.glassPanel).clipToBounds()) {
+        Box(Modifier.weight(1f).fillMaxWidth().clipToBounds().studioPaneEnter(
+            uiState.studioTab, enabled = uiState.studioTab != StudioTab.PRESETS
+        )) {
         when (uiState.studioTab) {
-            StudioTab.LAYERS -> LayersTab(vm = vm, uiState = uiState)
-            StudioTab.PROPERTIES -> PropertiesTab(vm = vm, uiState = uiState, settings = settings)
+            StudioTab.LAYERS -> layerTabState.SaveableStateProvider("layer-tab") {
+                LayersTab(vm = vm, uiState = uiState)
+            }
+            StudioTab.PROPERTIES -> PropertiesTab(vm = vm, uiState = uiState, settings = settings,compactLandscape=compactLandscape)
             StudioTab.ASSETS -> AssetsTab(vm = vm, uiState = uiState, onPickImage = onPickImage)
             StudioTab.PRESETS -> PresetsTab(vm = vm, onImportPreset = onImportPreset, onExportPreset = onExportPreset)
         }
@@ -461,8 +486,15 @@ private fun LayersTab(
     var layerQuery by remember { mutableStateOf("") }
     var timeline by rememberSaveable(uiState.project.id){mutableStateOf(false)}
     var multi by rememberSaveable(uiState.project.id,uiState.selectedCompositionIndex){mutableStateOf(false)}
-    var selectedIds by remember(uiState.project.id,uiState.selectedCompositionIndex){mutableStateOf(setOf<String>())}
+    var selectedIds by rememberSaveable(
+        uiState.project.id, uiState.selectedCompositionIndex,
+        stateSaver = listSaver<Set<String>, String>(save = { it.toList() }, restore = { it.toSet() })
+    ) { mutableStateOf(emptySet<String>()) }
     var confirmBatchDelete by remember{mutableStateOf(false)}
+    var batchGroup by remember{mutableStateOf(false)}
+    var batchMove by remember{mutableStateOf(false)}
+    var batchPrecompose by remember{mutableStateOf(false)}
+    var batchSurface by rememberSaveable(uiState.project.id, uiState.selectedCompositionIndex) { mutableStateOf(false) }
 
     val activeComp = uiState.project.compositions.firstOrNull { it.index == uiState.selectedCompositionIndex }
         ?: uiState.project.compositions.first()
@@ -470,13 +502,35 @@ private fun LayersTab(
     val validIds=selectedIds.intersect(activeComp.layers.map{it.common.id}.toSet())
     val visibleLayers=activeComp.layers.filter{layerQuery.isBlank()||it.common.name.contains(layerQuery,true)||it.common.groupName.contains(layerQuery,true)||it.type.label.contains(layerQuery,true)}
     Column(modifier = Modifier.fillMaxSize()) {
+        if (multi) {
+            LayerSelectionScreen(
+                layers = activeComp.layers,
+                initialQuery = layerQuery,
+                selectedIds = validIds,
+                onSelectionChange = { selectedIds = it },
+                canMove = uiState.project.compositions.size > 1,
+                onGroup = { batchGroup = true },
+                onMove = { batchMove = true },
+                onPrecompose = { batchPrecompose = true },
+                onProjectSurface = { if (vm.createSurfaceLayer(validIds)) { multi = false; selectedIds = emptySet() } },
+                onApplySurface = { batchSurface = true },
+                onAction = { action ->
+                    if (action == BatchLayerAction.DELETE) confirmBatchDelete = true
+                    else vm.batchEditLayers(validIds, action)
+                },
+                onClose = { multi = false; selectedIds = emptySet() }
+            )
+            return@Column
+        }
         var compositionMenu by remember { mutableStateOf(false) }
         var showDependencies by remember{mutableStateOf(false)}
-        Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
             Box(Modifier.weight(1f)) {
-                Row(Modifier.fillMaxWidth().clickable { compositionMenu = true }.padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text(activeComp.name, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium)
-                    Icon(Icons.Default.ExpandMore, "Select composition", tint = palette.textSecondary)
+                Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(palette.buttonShape)
+                    .clickable(role = Role.Button, onClickLabel = "Choose composition") { compositionMenu = true }
+                    .padding(start = 8.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    PanelText(activeComp.name, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium)
+                    Icon(StudioIcons.ChevronDown, null, tint = palette.textSecondary, modifier = Modifier.size(18.dp))
                 }
                 DropdownMenu(expanded = compositionMenu, onDismissRequest = { compositionMenu = false }) {
                     uiState.project.compositions.forEach { comp -> DropdownMenuItem(text = { Text(comp.name) }, onClick = { vm.selectComposition(comp.index); compositionMenu = false }) }
@@ -487,13 +541,17 @@ private fun LayersTab(
                     if(activeComp.index!=0)DropdownMenuItem(text={Text("Delete composition",color=palette.danger)},onClick={compositionMenu=false;deleteComp=true})
                 }
             }
-            StudioIconButton(
-                if (searchOpen) StudioIcons.Close else StudioIcons.Search,
-                if (searchOpen) "Close layer search" else "Search layers",
-                { searchOpen = !searchOpen; if (!searchOpen) layerQuery = "" }
-            )
-            if (uiState.clipboardLayerType != null) StudioIconButton(StudioIcons.Paste, "Paste layer", vm::pasteLayer)
-            StudioIconButton(StudioIcons.Add, "Add layer", { showAddLayerDialog = true }, tint = palette.accent)
+            TextButton(onClick = { searchOpen = !searchOpen; if (!searchOpen) layerQuery = "" }) {
+                PanelText(if (searchOpen) "Close" else "Find", color = palette.textSecondary)
+            }
+            if (uiState.clipboardLayerType != null) {
+                TextButton(onClick = vm::pasteLayer) { PanelText("Paste", color = palette.textSecondary) }
+            }
+            TextButton(onClick = { showAddLayerDialog = true }) {
+                Icon(Icons.Default.Add, null, tint = palette.accent, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(4.dp))
+                PanelText("Layer", color = palette.accent)
+            }
         }
         if(showDependencies){
             val nodes=uiState.project.compositions.associateBy{it.index}
@@ -513,36 +571,61 @@ private fun LayersTab(
                 }
             },confirmButton={TextButton(onClick={showDependencies=false}){Text("CLOSE")}})
         }
-        Row(Modifier.fillMaxWidth().height(38.dp).horizontalScroll(rememberScrollState()),verticalAlignment=Alignment.CenterVertically){
-            TextButton(onClick={timeline=false}){Text("LAYERS",color=if(!timeline)palette.accent else palette.textSecondary)}
-            TextButton(onClick={timeline=true;multi=false;selectedIds=emptySet()}){Text("TIMELINE",color=if(timeline)palette.accent else palette.textSecondary)}
-            if(!timeline)TextButton(onClick={multi=!multi;selectedIds=emptySet()}){Text(if(multi)"DONE" else "MULTI SELECT")}
+        var canvasOpen by rememberSaveable(uiState.project.id) { mutableStateOf(false) }
+        var cameraOpen by rememberSaveable(uiState.project.id) { mutableStateOf(false) }
+        val showProjectControls = activeComp.index == 0
+        Row(
+            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(2.dp)
+        ) {
+            Row(Modifier.selectableGroup(), verticalAlignment = Alignment.CenterVertically) {
+                LayerViewTab("Layers", !timeline) { timeline = false }
+                LayerViewTab("Timeline", timeline) { timeline = true }
+            }
+            if (!timeline) {
+                TextButton(onClick = { multi = true; selectedIds = emptySet() }) {
+                    PanelText("Multi-select", color = palette.accent)
+                }
+            }
+            if (showProjectControls) {
+                TextButton(onClick = { canvasOpen = !canvasOpen }) {
+                    PanelText("Canvas background", color = palette.textPrimary)
+                }
+                TextButton(onClick = { cameraOpen = true }) {
+                    val enabled = uiState.project.canvas.camera.enabled
+                    PanelText("Project camera", color = palette.textPrimary)
+                    Spacer(Modifier.width(6.dp))
+                    PanelText(
+                        if (enabled) "On" else "Off", style = MaterialTheme.typography.labelSmall,
+                        color = if (enabled) palette.accent else palette.textSecondary
+                    )
+                }
+            }
         }
-        if(timeline){
-            LayerTimelinePanel(vm,uiState,activeComp)
+        if (showProjectControls && canvasOpen) {
+            CanvasBackgroundDialog(
+                uiState.project.id, uiState.project.canvas,
+                onDismiss = { canvasOpen = false },
+                onApply = { vm.setCanvasBackground(it); canvasOpen = false }
+            )
+        }
+        if (showProjectControls && cameraOpen) {
+            ProjectCameraDialog(
+                uiState.project.canvas.camera,
+                uiState.project.audioProviders.map { it.index },
+                onDismiss = { cameraOpen = false },
+                onApply = { vm.setProjectCamera(it); cameraOpen = false }
+            )
+        }
+        if (timeline) {
+            LayerTimelinePanel(vm, uiState, activeComp)
             return@Column
         }
-        if(multi){
-            val actions=com.vexo.studio.engine.scene.BatchLayerAction.entries
-            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),verticalAlignment=Alignment.CenterVertically){
-                TextButton(onClick={selectedIds=visibleLayers.map{it.common.id}.toSet()}){Text("ALL SHOWN")}
-                TextButton(onClick={selectedIds=emptySet()}){Text("CLEAR")}
-                Text("SELECTED "+validIds.size,style=MaterialTheme.typography.labelSmall,color=palette.accent)
-            }
-            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())){
-                actions.forEach{action->TextButton(enabled=validIds.isNotEmpty(),onClick={if(action==com.vexo.studio.engine.scene.BatchLayerAction.DELETE)confirmBatchDelete=true else vm.batchEditLayers(validIds,action)}){Text(action.label)}}
-            }
-        }
-        if(searchOpen)CompactStudioSearch(layerQuery,{layerQuery=it.take(80)},"Search layers",Modifier.fillMaxWidth().padding(horizontal=6.dp))
-        var canvasOpen by remember{mutableStateOf(false)}
-        if(activeComp.index==0)ExpandableSectionHeader("Canvas background",canvasOpen,{canvasOpen=!canvasOpen}){StudioColorPickerRow("Background",uiState.project.canvas.backgroundColorArgb,vm::setCanvasColor)}
-        if(activeComp.index==0){
-            var cameraOpen by remember(uiState.project.id){mutableStateOf(false)}
-            TextButton(onClick={cameraOpen=true},modifier=Modifier.fillMaxWidth()){
-                Text(if(uiState.project.canvas.camera.enabled)"PROJECT CAMERA • ON" else "PROJECT CAMERA • OFF",color=if(uiState.project.canvas.camera.enabled)palette.accent else palette.textSecondary)
-            }
-            if(cameraOpen)ProjectCameraDialog(uiState.project.canvas.camera,uiState.project.audioProviders.map{it.index},onDismiss={cameraOpen=false},onApply={vm.setProjectCamera(it);cameraOpen=false})
-        }
+        if (searchOpen) CompactStudioSearch(
+            layerQuery, { layerQuery = it.take(80) }, "Search layers",
+            Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 6.dp)
+        )
         LazyColumn(
             modifier = Modifier
                 .weight(1f).fillMaxWidth()
@@ -550,17 +633,17 @@ private fun LayersTab(
             verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             items(visibleLayers, key = { it.common.id }) { layer ->
-                val isSelected = if(multi)layer.common.id in validIds else layer.common.id == uiState.selectedLayerId
+                val isSelected = layer.common.id == uiState.selectedLayerId
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .clip(palette.shape)
+                        .background(if (isSelected) palette.glassElevated else palette.glassPanel,palette.shape)
                         .border(1.dp, if (isSelected) palette.accent else palette.border, palette.shape)
-                        .background(if (isSelected) palette.panelElevated else palette.panel)
-                        .clickable { if(multi)selectedIds=if(layer.common.id in selectedIds)selectedIds-layer.common.id else selectedIds+layer.common.id else {vm.selectLayer(layer.common.id); vm.selectStudioTab(StudioTab.PROPERTIES)} }
+                        .clickable { vm.selectLayer(layer.common.id); vm.selectStudioTab(StudioTab.PROPERTIES) }
                         .padding(horizontal = 8.dp, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    if(multi) androidx.compose.material3.Checkbox(checked=isSelected,onCheckedChange={checked->selectedIds=if(checked)selectedIds+layer.common.id else selectedIds-layer.common.id})
                     IconButton(
                         onClick = {
                             vm.updateLayer(layer.common.id) {
@@ -623,6 +706,40 @@ private fun LayersTab(
     }
 
     if(confirmBatchDelete)AlertDialog(onDismissRequest={confirmBatchDelete=false},title={Text("DELETE SELECTED LAYERS?")},text={Text("Locked layers are kept. Keyframes belonging to deleted layers will be removed.")},confirmButton={TextButton(onClick={vm.batchEditLayers(validIds,com.vexo.studio.engine.scene.BatchLayerAction.DELETE);selectedIds=emptySet();confirmBatchDelete=false}){Text("DELETE")}},dismissButton={TextButton(onClick={confirmBatchDelete=false}){Text("CANCEL")}})
+    if (batchSurface) {
+        var surface by rememberSaveable(stateSaver = SurfaceProjectionDraftSaver) { mutableStateOf(WallPerspective) }
+        AlertDialog(
+            onDismissRequest = { batchSurface = false },
+            title = { Text("APPLY PERSPECTIVE TO LAYERS") },
+            text = {
+                Column(Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState())) {
+                    Text("Applies one perspective to unlocked selected layers without changing their order. The preview updates on Apply.")
+                    SurfaceProjectionControls(surface, onChange = { next, _ -> surface = next }, canvasAspect = uiState.project.canvas.aspectRatio.widthRatio.toFloat() / uiState.project.canvas.aspectRatio.heightRatio)
+                }
+            },
+            confirmButton = { TextButton(onClick = { vm.applySurfaceToLayers(validIds, surface); batchSurface = false }) { Text("APPLY") } },
+            dismissButton = {
+                Row {
+                    TextButton(onClick = { vm.applySurfaceToLayers(validIds, null); batchSurface = false }) { Text("CLEAR") }
+                    TextButton(onClick = { batchSurface = false }) { Text("CANCEL") }
+                }
+            }
+        )
+    }
+    if(batchGroup||batchPrecompose){
+        var name by remember(batchPrecompose){mutableStateOf("")}
+        AlertDialog(onDismissRequest={batchGroup=false;batchPrecompose=false},title={Text(if(batchPrecompose)"PRECOMPOSE LAYERS" else "GROUP SELECTED LAYERS")},text={
+            Column{
+                Text(if(batchPrecompose)"Consecutive unlocked normal-alpha layers become a nested composition. Backdrop blending and preview resolution can change; undo is available." else "Apply a shared group label to unlocked selected layers.",style=MaterialTheme.typography.bodySmall)
+                OutlinedTextField(name,{name=it.take(80)},singleLine=true,label={Text("Name")})
+            }
+        },confirmButton={TextButton(onClick={if(batchPrecompose)vm.precomposeLayers(validIds,name)else vm.labelLayers(validIds,name);batchGroup=false;batchPrecompose=false}){Text("APPLY")}},dismissButton={TextButton(onClick={batchGroup=false;batchPrecompose=false}){Text("CANCEL")}})
+    }
+    if(batchMove)AlertDialog(onDismissRequest={batchMove=false},title={Text("MOVE SELECTED LAYERS")},text={
+        Column(Modifier.heightIn(max=320.dp).verticalScroll(rememberScrollState())){
+            uiState.project.compositions.filter{it.index!=activeComp.index}.forEach{comp->TextButton(onClick={vm.moveSelectedLayers(validIds,comp.index);batchMove=false}){Text(comp.name)}}
+        }
+    },confirmButton={TextButton(onClick={batchMove=false}){Text("CANCEL")}})
     groupTarget?.let{layer->
         var name by remember(layer.common.id){mutableStateOf(layer.common.groupName)}
         AlertDialog(onDismissRequest={groupTarget=null},title={Text("GROUP LABEL")},text={OutlinedTextField(name,{name=it.take(80)},label={Text("Group (blank to clear)")},singleLine=true)},confirmButton={TextButton(onClick={vm.updateLayer(layer.common.id){it.copy(common=it.common.copy(groupName=name.trim()))};groupTarget=null}){Text("SAVE")}},dismissButton={TextButton(onClick={groupTarget=null}){Text("CANCEL")}})
@@ -636,30 +753,62 @@ private fun LayersTab(
     }
     if(deleteComp)AlertDialog(onDismissRequest={deleteComp=false},title={Text("DELETE COMPOSITION?")},text={Text("Referenced compositions are protected from deletion.")},confirmButton={TextButton(onClick={vm.deleteComposition(activeComp.index);deleteComp=false}){Text("DELETE")}},dismissButton={TextButton(onClick={deleteComp=false}){Text("CANCEL")}})
     if (showAddLayerDialog) {
+        var showEffects by rememberSaveable { mutableStateOf(false) }
+        var effectWarning by remember { mutableStateOf(false) }
+        val effectTarget = activeComp.layers.firstOrNull {
+            it.common.id == uiState.selectedLayerId && it.common.visible && !it.common.locked
+        }
         AlertDialog(
             onDismissRequest = { showAddLayerDialog = false },
             title = { Text("ADD LAYER OR EFFECT", style = MaterialTheme.typography.titleMedium) },
             text = {
-                Column(Modifier.heightIn(max = 400.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("LAYERS",style=MaterialTheme.typography.labelMedium,color=palette.accent)
-                    LayerType.entries.forEach { type ->
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .border(1.dp, palette.border, palette.shape)
-                                .background(palette.glassPanel, palette.shape)
-                                .clickable {
-                                    vm.addLayer(type)
-                                    vm.selectStudioTab(StudioTab.PROPERTIES)
-                                    showAddLayerDialog = false
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(Modifier.fillMaxWidth().selectableGroup(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        FilterChip(
+                            selected = !showEffects, onClick = { showEffects = false },
+                            label = { Text("Layers") }, modifier = Modifier.weight(1f)
+                        )
+                        FilterChip(
+                            selected = showEffects, onClick = { showEffects = true },
+                            label = { Text("Creative FX") }, modifier = Modifier.weight(1f)
+                        )
+                    }
+                    key(showEffects) {
+                        Column(Modifier.heightIn(max = 300.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            if (showEffects) {
+                                if (effectTarget == null) {
+                                    Text("Select a visible, unlocked layer first.", style = MaterialTheme.typography.bodySmall, color = palette.textSecondary)
+                                } else {
+                                    Text("Apply to ${effectTarget.common.name}", style = MaterialTheme.typography.labelMedium,
+                                        color = palette.accent, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    CreativeLayerEffectRows {
+                                        if (vm.addCreativeLayerEffect(it)) showAddLayerDialog = false
+                                        else effectWarning = true
+                                    }
+                                    if (effectWarning) {
+                                        Text("Cannot apply to this layer. Check its blend mode and composition space.",
+                                            style = MaterialTheme.typography.labelSmall, color = palette.danger)
+                                    }
+                                    Box(Modifier.fillMaxWidth().background(palette.panelElevated, palette.shape)
+                                        .border(1.dp, palette.border, palette.shape)
+                                        .clickable { vm.addGlowLayer(); showAddLayerDialog = false }.padding(12.dp)) {
+                                        Text("Glow", style = MaterialTheme.typography.labelMedium, color = palette.textPrimary)
+                                    }
                                 }
-                                .padding(horizontal = 12.dp, vertical = 10.dp)
-                        ) {
-                            Text(type.label.uppercase(), style = MaterialTheme.typography.labelMedium)
+                            } else {
+                                LayerType.entries.forEach { type ->
+                                    Box(Modifier.fillMaxWidth().border(1.dp, palette.border, palette.shape)
+                                        .background(palette.glassPanel, palette.shape).clickable {
+                                            vm.addLayer(type)
+                                            vm.selectStudioTab(StudioTab.PROPERTIES)
+                                            showAddLayerDialog = false
+                                        }.padding(horizontal = 12.dp, vertical = 10.dp)) {
+                                        Text(type.label.uppercase(), style = MaterialTheme.typography.labelMedium)
+                                    }
+                                }
+                            }
                         }
                     }
-                    Text("CREATIVE EFFECTS",style=MaterialTheme.typography.labelMedium,color=palette.accent)
-                    Box(Modifier.fillMaxWidth().background(palette.panelElevated,palette.shape).border(1.dp,palette.border,palette.shape).clickable{vm.addGlowLayer();showAddLayerDialog=false}.padding(12.dp)){Text("GLOW • SELECTED LAYER",style=MaterialTheme.typography.labelMedium,color=palette.textPrimary)}
                 }
             },
             confirmButton = {
@@ -710,31 +859,67 @@ private fun LayersTab(
     }
 }
 
+@Composable
+private fun LayerViewTab(label: String, selected: Boolean, onClick: () -> Unit) {
+    val palette = LocalVexoPalette.current
+    Box(
+        Modifier.heightIn(min = 48.dp).clip(palette.buttonShape)
+            .selectable(selected, role = Role.Tab, onClick = onClick).padding(horizontal = 8.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        PanelText(
+            label, color = if (selected) palette.accent else palette.textSecondary,
+            style = MaterialTheme.typography.labelLarge,
+            modifier = Modifier.clip(palette.buttonShape)
+                .background(if (selected) palette.accent.copy(alpha = .12f) else Color.Transparent)
+                .padding(horizontal = 8.dp, vertical = 5.dp)
+        )
+    }
+}
+
 @UnstableApi
 @Composable
 private fun PropertiesTab(
     vm: StudioViewModel,
     uiState: StudioUiState,
-    settings: AppSettings
+    settings: AppSettings,
+    compactLandscape:Boolean=false
 ) {
     val palette = LocalVexoPalette.current
     var editTarget by rememberSaveable(uiState.selectedLayerId) { mutableStateOf("LAYER") } // LAYER or PROVIDER
-    val expandedSections = remember(uiState.project.id,uiState.selectedLayerId,editTarget) { mutableStateMapOf<String, Boolean>() }
+    val sectionSaver = remember {
+        listSaver<SnapshotStateMap<String, Boolean>, String>(
+            save = { state -> state.filterValues { it }.keys.toList() },
+            restore = { open -> mutableStateMapOf(*open.map { it to true }.toTypedArray()) }
+        )
+    }
+    val expandedSections = rememberSaveable(uiState.project.id, uiState.selectedLayerId, editTarget, saver = sectionSaver) {
+        mutableStateMapOf<String, Boolean>()
+    }
     var propertyQuery by rememberSaveable(uiState.project.id,editTarget){mutableStateOf("")}
-    var undoAnchor by remember { mutableStateOf<VexoProject?>(null) }
+    var landscapeSearchOpen by rememberSaveable{mutableStateOf(false)}
+    val anchorState=remember(uiState.project.id,uiState.selectedLayerId,uiState.selectedProviderIndex,editTarget){mutableStateOf<VexoProject?>(null)}
 
     fun beginDrag() {
-        if (undoAnchor == null) undoAnchor = uiState.project
+        if(anchorState.value==null)anchorState.value=uiState.project
     }
 
     fun endDrag() {
-        undoAnchor?.let { vm.commitUndoSnapshot(it) }
-        undoAnchor = null
+        val previous=anchorState.value
+        anchorState.value=null
+        previous?.let{vm.commitUndoSnapshot(it)}
     }
 
-    val latestAnchor by rememberUpdatedState(undoAnchor)
-    DisposableEffect(uiState.project.id,uiState.selectedLayerId,editTarget){onDispose{latestAnchor?.let{vm.commitUndoSnapshot(it)}}}
-    CompositionLocalProvider(LocalInspectorQuery provides propertyQuery){
+    // Share the same anchor with disposal, so a completed drag cannot commit twice.
+    DisposableEffect(anchorState){onDispose{
+        val previous=anchorState.value
+        anchorState.value=null
+        previous?.let{vm.commitUndoSnapshot(it)}
+    }}
+    CompositionLocalProvider(
+        LocalInspectorQuery provides propertyQuery,
+        LocalCompactInspectorLabels provides true
+    ){
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -742,31 +927,35 @@ private fun PropertiesTab(
             .padding(6.dp),
         verticalArrangement = Arrangement.spacedBy(5.dp)
     ) {
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(Modifier.fillMaxWidth(),horizontalArrangement = Arrangement.spacedBy(4.dp),verticalAlignment=Alignment.CenterVertically) {
             listOf("LAYER", "PROVIDER").forEach { mode ->
                 val active = editTarget == mode
                 Box(
                     modifier = Modifier
                         .weight(1f)
+                        .testTag("property_target_${mode.lowercase()}")
                         .border(1.dp, if (active) palette.accent else palette.border, palette.shape)
                         .background(if (active) palette.accent else palette.glassPanel, palette.shape)
                         .clickable { editTarget = mode }
-                        .padding(vertical = 8.dp),
+                        .padding(vertical = if(compactLandscape)10.dp else 8.dp),
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
-                        text = if (mode == "LAYER") "SELECTED LAYER" else "AUDIO PROVIDER",
+                        text = if (mode == "LAYER") "LAYER" else "AUDIO",
                         style = MaterialTheme.typography.labelSmall,
                         color = if (active) palette.accentOn else palette.textPrimary
                     )
                 }
             }
+            if(compactLandscape)IconButton(onClick={landscapeSearchOpen=!landscapeSearchOpen;if(!landscapeSearchOpen)propertyQuery=""},modifier=Modifier.size(44.dp)){
+                Icon(StudioIcons.Search,"Search properties",tint=if(landscapeSearchOpen)palette.accent else palette.textSecondary,modifier=Modifier.size(18.dp))
+            }
         }
 
-        Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
-            CompactStudioSearch(propertyQuery,{propertyQuery=it.take(80)},"Find property / section",Modifier.weight(1f))
+        if(!compactLandscape||landscapeSearchOpen||propertyQuery.isNotBlank())Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
+            CompactStudioSearch(propertyQuery,{propertyQuery=it.take(80)},"Find a control",Modifier.weight(1f))
         }
-        if(propertyQuery.isNotBlank())Text("Matching sections only. Open one section at a time.",style=MaterialTheme.typography.labelSmall,color=palette.textSecondary)
+        if(propertyQuery.isNotBlank())Text("Matching sections",style=MaterialTheme.typography.labelSmall,color=palette.textSecondary)
         if (editTarget == "PROVIDER") {
             AudioProviderEditorSection(
                 vm = vm,
@@ -774,7 +963,8 @@ private fun PropertiesTab(
                 settings = settings,
                 expandedSections = expandedSections,
                 onBeginDrag = ::beginDrag,
-                onEndDrag = ::endDrag
+                onEndDrag = ::endDrag,
+                compactLandscape=compactLandscape
             )
             return@Column
         }
@@ -808,13 +998,39 @@ private fun PropertiesTab(
                 Text(layer.common.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(layer.type.label, style = MaterialTheme.typography.bodySmall, color = palette.textSecondary)
             }
-            StudioIconButton(StudioIcons.Layers, "Show layers", { vm.selectStudioTab(StudioTab.LAYERS) })
+            TextButton(onClick = { vm.selectStudioTab(StudioTab.LAYERS) }) { Text("Layers") }
+        }
+        val sections = mutableListOf<InspectorSection>()
+        fun addSection(title: String, expanded: Boolean, onToggle: () -> Unit, content: @Composable () -> Unit) {
+            sections.add(InspectorSection(title, expanded, onToggle, content))
+        }
+        addSection(
+            title = "Surface Projection / 3D Perspective",
+            expanded = expandedSections["surfaceProjection"] ?: (expandedSections.isEmpty() && layer.common.surfaceProjection != null),
+            onToggle = {
+                if (expandedSections.isEmpty() && layer.common.surfaceProjection != null) expandedSections["surfaceProjection"] = true
+                toggleAccordion(expandedSections, "surfaceProjection")
+            }
+        ) {
+            val projection = layer.common.surfaceProjection
+            StudioToggleRow("Surface Projection", projection != null) { enabled ->
+                vm.applySurfaceToLayers(setOf(layer.common.id), if (enabled) com.vexo.studio.model.SurfaceProjection() else null)
+            }
+            if (projection != null) {
+                SurfaceProjectionControls(projection, onChange = { next, immediate ->
+                    if (immediate) endDrag() else beginDrag()
+                    vm.updateLayer(layer.common.id, immediate) { it.copy(common = it.common.copy(surfaceProjection = next)) }
+                }, onCommit = ::endDrag, canvasAspect = uiState.project.canvas.aspectRatio.widthRatio.toFloat() / uiState.project.canvas.aspectRatio.heightRatio)
+            }
         }
         // Section 1: Transform & Blend
-        ExpandableSectionHeader(
+        addSection(
             title = "General & Transform",
-            expanded = expandedSections["transform"] ?: expandedSections.isEmpty(),
-            onToggle = { toggleAccordion(expandedSections, "transform") }
+            expanded = expandedSections["transform"] ?: (expandedSections.isEmpty() && layer.common.surfaceProjection == null),
+            onToggle = {
+                if (expandedSections.isEmpty() && layer.common.surfaceProjection != null) expandedSections["transform"] = false
+                toggleAccordion(expandedSections, "transform")
+            }
         ) {
             StudioToggleRow(
                 label = "Visible",
@@ -835,6 +1051,16 @@ private fun PropertiesTab(
             RegisteredSlider("opacity", layer.common.opacity, settings.showPropertyHelpHints, { v ->
                 beginDrag(); vm.updateLayer(layer.common.id, false) { it.copy(common = it.common.copy(opacity = v)) }
             }, ::endDrag)
+            PreciseLayerPlacement(layer.common, uiState.project) { x, y ->
+                endDrag()
+                vm.updateLayer(layer.common.id) { current ->
+                    if (current.common.locked) current else current.copy(common = current.common.copy(
+                        posX = x?.invoke(current.common.posX) ?: current.common.posX,
+                        posY = y?.invoke(current.common.posY) ?: current.common.posY
+                    ))
+                }
+            }
+            // Preserve normalized position editing and its existing keyframe/measure units.
             RegisteredSlider("posX", layer.common.posX, settings.showPropertyHelpHints, { v ->
                 beginDrag(); vm.updateLayer(layer.common.id, false) { it.copy(common = it.common.copy(posX = v)) }
             }, ::endDrag)
@@ -859,7 +1085,7 @@ private fun PropertiesTab(
         }
 
         // Section 2: Audio-Reactive Measures
-        ExpandableSectionHeader(
+        addSection(
             title = "Audio reactive",
             expanded = expandedSections["measures"] ?: false,
             onToggle = { toggleAccordion(expandedSections, "measures") }
@@ -889,7 +1115,7 @@ private fun PropertiesTab(
             }
         }
 
-        ExpandableSectionHeader("Quick layer tools",expandedSections["quick_tools"]==true,{toggleAccordion(expandedSections,"quick_tools")}){
+        addSection("Quick layer tools",expandedSections["quick_tools"]==true,{toggleAccordion(expandedSections,"quick_tools")}){
             LayerPresetSavePanel(vm,layer)
             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())){
                 TextButton(onClick={vm.copyLayer(layer.common.id)}){Text("COPY")}
@@ -901,7 +1127,7 @@ private fun PropertiesTab(
             StudioChipSelector("Vertical anchor",listOf(0f,.5f,1f),layer.common.posY,{when(it){0f->"Top";1f->"Bottom";else->"Center"}}){vm.alignLayer(layer.common.id,null,it)}
             Text("Positions align the layer pivot, not its visible bounds.",style=MaterialTheme.typography.labelSmall)
         }
-        ExpandableSectionHeader("Layer timing & fades",expandedSections["timing"]==true,{toggleAccordion(expandedSections,"timing")}){
+        addSection("Layer timing & fades",expandedSections["timing"]==true,{toggleAccordion(expandedSections,"timing")}){
             val playback by vm.playbackState.collectAsState()
             val t=layer.common.timing
             fun timing(edit:(com.vexo.studio.model.LayerTiming)->com.vexo.studio.model.LayerTiming){vm.updateLayer(layer.common.id){l->l.copy(common=l.common.copy(timing=edit(l.common.timing)))}}
@@ -917,17 +1143,17 @@ private fun PropertiesTab(
             }
             if(t.endMs>0&&t.endMs<=t.startMs)Text("End must be after start",color=palette.danger)
         }
-        ExpandableSectionHeader("Keyframe animation",expandedSections["keyframes"]==true,{toggleAccordion(expandedSections,"keyframes")}){
+        addSection("Keyframe animation",expandedSections["keyframes"]==true,{toggleAccordion(expandedSections,"keyframes")}){
             MotionPresetPanel(vm,layer)
             TransformKeyframePanel(vm,uiState,layer)
         }
 
         when (val cfg = layer.config) {
             is LayerConfig.Bars -> {
-                ExpandableSectionHeader("Creative spectrum",expandedSections["creative_bars"]==true,{toggleAccordion(expandedSections,"creative_bars")}){
+                addSection("Creative spectrum",expandedSections["creative_bars"]==true,{toggleAccordion(expandedSections,"creative_bars")}){
                     SpectrumStyleGallery(layer.common.id,cfg){next->vm.updateLayer(layer.common.id){it.copy(config=next)}}
                     StudioChipSelector("Creative path",com.vexo.studio.model.CreativeSpectrumPath.entries,cfg.creativePath,{it.name}){v->vm.updateLayer(layer.common.id){l->l.copy(config=(l.config as LayerConfig.Bars).copy(creativePath=v,customPathEnabled=false))}}
-                    StudioChipSelector("Creative style",com.vexo.studio.model.CreativeSpectrumStyle.entries,cfg.creativeStyle,{it.name}){v->vm.updateLayer(layer.common.id){l->l.copy(config=(l.config as LayerConfig.Bars).copy(creativeStyle=v,segment1=BarsSegmentType.BARS))}}
+                    StudioChipSelector("Creative style",com.vexo.studio.model.CreativeSpectrumStyle.entries,cfg.creativeStyle,{it.name.replace('_',' ')}){v->vm.updateLayer(layer.common.id){l->l.copy(config=(l.config as LayerConfig.Bars).copy(creativeStyle=v,segment1=BarsSegmentType.BARS))}}
                     StudioSlider("Line / Outline Width",cfg.creativeStrokeWidth,.25f,24f,2f,"px",.25f,onValueChange={v->beginDrag();vm.updateLayer(layer.common.id,false){l->l.copy(config=(l.config as LayerConfig.Bars).copy(creativeStrokeWidth=v))}},onCommit=::endDrag)
                     StudioSlider("Fill Opacity",cfg.creativeFillAlpha,0f,1f,.65f,"",.01f,onValueChange={v->beginDrag();vm.updateLayer(layer.common.id,false){l->l.copy(config=(l.config as LayerConfig.Bars).copy(creativeFillAlpha=v))}},onCommit=::endDrag)
                     StudioSlider("Dot / Tip Size",cfg.creativeTipSize,.25f,3f,1f,"x",.05f,onValueChange={v->beginDrag();vm.updateLayer(layer.common.id,false){l->l.copy(config=(l.config as LayerConfig.Bars).copy(creativeTipSize=v))}},onCommit=::endDrag)
@@ -946,7 +1172,7 @@ private fun PropertiesTab(
                     StudioSlider("Baseline Offset",cfg.baselineOffset,-1f,1f,0f,"",.01f,onValueChange={v->beginDrag();vm.updateLayer(layer.common.id,false){l->l.copy(config=(l.config as LayerConfig.Bars).copy(baselineOffset=v))}},onCommit=::endDrag)
                     StudioSlider("Steps",cfg.stepCount.toFloat(),2.0f,16.0f,8.0f,"",1.0f,onValueChange={v->beginDrag();vm.updateLayer(layer.common.id,false){l->l.copy(config=(l.config as LayerConfig.Bars).copy(stepCount=v.toInt()))}},onCommit=::endDrag)
                 }
-                ExpandableSectionHeader("Bar fill & stroke",expandedSections["bar_paint"]==true,{toggleAccordion(expandedSections,"bar_paint")}){
+                addSection("Bar fill & stroke",expandedSections["bar_paint"]==true,{toggleAccordion(expandedSections,"bar_paint")}){
                     Text("Stroke and fill apply to solid bars, capsules, steps, dots and polygon segments.",style=MaterialTheme.typography.labelSmall,color=palette.textSecondary)
                     StudioSlider("Bar Stroke Width",cfg.barStrokeWidth,0f,24f,0f,"px",.25f,onValueChange={v->beginDrag();vm.updateLayer(layer.common.id,false){it.copy(config=(it.config as LayerConfig.Bars).copy(barStrokeWidth=v))}},onCommit=::endDrag)
                     StudioColorPickerRow("Bar Stroke Color",cfg.barStrokeColorArgb){v->vm.updateLayer(layer.common.id){it.copy(config=(it.config as LayerConfig.Bars).copy(barStrokeColorArgb=v))}}
@@ -954,17 +1180,19 @@ private fun PropertiesTab(
                     StudioSlider("Bar Tip Width",cfg.barTipWidth,.05f,2f,1f,"x",.01f,onValueChange={v->beginDrag();vm.updateLayer(layer.common.id,false){it.copy(config=(it.config as LayerConfig.Bars).copy(barTipWidth=v))}},onCommit=::endDrag)
                     StudioChipSelector("Gradient Mode",com.vexo.studio.model.SpectrumGradientMode.entries,cfg.barGradientMode,{it.name.replace('_',' ')}){v->vm.updateLayer(layer.common.id){it.copy(config=(it.config as LayerConfig.Bars).copy(barGradientMode=v))}}
                 }
-                ExpandableSectionHeader("Dynamic spectrum",expandedSections["dynamic_spectrum"]==true,{toggleAccordion(expandedSections,"dynamic_spectrum")}){
+                addSection("Dynamic spectrum",expandedSections["dynamic_spectrum"]==true,{toggleAccordion(expandedSections,"dynamic_spectrum")}){
+                    TextButton(onClick={vm.updateLayer(layer.common.id){it.copy(config=com.vexo.studio.engine.scene.SpectrumCreativeControls.resetDynamics(it.config as LayerConfig.Bars))}}){Text("RESET DYNAMIC RESPONSE")}
                     Text("Gradient animation follows the audio playhead. Reactive controls use the selected spectrum provider.",style=MaterialTheme.typography.labelSmall,color=palette.textSecondary)
                     StudioSlider("Gradient Speed",cfg.gradientSpeed,-2f,2f,0f,"/s",.05f,onValueChange={v->beginDrag();vm.updateLayer(layer.common.id,false){it.copy(config=(it.config as LayerConfig.Bars).copy(gradientSpeed=v))}},onCommit=::endDrag)
                     StudioToggleRow("Cycle Gradient",cfg.gradientCycle){v->vm.updateLayer(layer.common.id){it.copy(config=(it.config as LayerConfig.Bars).copy(gradientCycle=v))}}
                     MeasureBindingControls("Gradient Audio Binding",cfg.colorBlendMeasure,uiState.project.audioProviders.map{it.index},::beginDrag,::endDrag){v,undo->vm.updateLayer(layer.common.id,undo){it.copy(config=(it.config as LayerConfig.Bars).copy(colorBlendMeasure=v))}}
                     StudioChipSelector("Reactive Source",com.vexo.studio.model.SpectrumReactiveSource.entries,cfg.reactiveSource,{it.name}){v->vm.updateLayer(layer.common.id){it.copy(config=(it.config as LayerConfig.Bars).copy(reactiveSource=v))}}
+                    StudioSlider("Reactive Height",cfg.reactiveHeight,-1f,3f,0f,"x",.05f,onValueChange={v->beginDrag();vm.updateLayer(layer.common.id,false){it.copy(config=(it.config as LayerConfig.Bars).copy(reactiveHeight=v))}},onCommit=::endDrag)
                     StudioSlider("Reactive Stroke",cfg.reactiveStroke,0f,16f,0f,"px",.25f,onValueChange={v->beginDrag();vm.updateLayer(layer.common.id,false){it.copy(config=(it.config as LayerConfig.Bars).copy(reactiveStroke=v))}},onCommit=::endDrag)
                     StudioSlider("Reactive Color Mix",cfg.reactiveColorMix,0f,1f,0f,"",.01f,onValueChange={v->beginDrag();vm.updateLayer(layer.common.id,false){it.copy(config=(it.config as LayerConfig.Bars).copy(reactiveColorMix=v))}},onCommit=::endDrag)
                     StudioColorPickerRow("Reactive Color",cfg.reactiveColorArgb){v->vm.updateLayer(layer.common.id){it.copy(config=(it.config as LayerConfig.Bars).copy(reactiveColorArgb=v))}}
                 }
-                ExpandableSectionHeader("Peak marker detail",expandedSections["peak_detail"]==true,{toggleAccordion(expandedSections,"peak_detail")}){
+                addSection("Peak marker detail",expandedSections["peak_detail"]==true,{toggleAccordion(expandedSections,"peak_detail")}){
                     StudioToggleRow("Peak Hold Markers",cfg.showPeaks){v->vm.updateLayer(layer.common.id){it.copy(config=(it.config as LayerConfig.Bars).copy(showPeaks=v))}}
                     StudioChipSelector("Peak Shape",com.vexo.studio.model.SpectrumPeakStyle.entries,cfg.peakMarkerStyle,{it.name}){v->vm.updateLayer(layer.common.id){it.copy(config=(it.config as LayerConfig.Bars).copy(peakMarkerStyle=v))}}
                     StudioSlider("Peak Width",cfg.peakMarkerWidth,.2f,3f,1f,"x",.05f,onValueChange={v->beginDrag();vm.updateLayer(layer.common.id,false){it.copy(config=(it.config as LayerConfig.Bars).copy(peakMarkerWidth=v))}},onCommit=::endDrag)
@@ -973,7 +1201,10 @@ private fun PropertiesTab(
                     StudioColorPickerRow("Peak Color",cfg.peakMarkerColorArgb?:cfg.colorToArgb){v->vm.updateLayer(layer.common.id){it.copy(config=(it.config as LayerConfig.Bars).copy(peakMarkerColorArgb=v))}}
                     TextButton(onClick={vm.updateLayer(layer.common.id){it.copy(config=(it.config as LayerConfig.Bars).copy(peakMarkerColorArgb=null))}}){Text("USE GRADIENT COLOR")}
                 }
-                ExpandableSectionHeader("Wave detail",expandedSections["wave_detail"]==true,{toggleAccordion(expandedSections,"wave_detail")}){
+                addSection("Wave detail",expandedSections["wave_detail"]==true,{toggleAccordion(expandedSections,"wave_detail")}){
+                    TextButton(onClick={vm.updateLayer(layer.common.id){it.copy(config=com.vexo.studio.engine.scene.SpectrumCreativeControls.resetWave(it.config as LayerConfig.Bars))}}){Text("RESET WAVE DETAIL")}
+                    StudioToggleRow("Limit Wave Overshoot",cfg.limitWaveOvershoot){v->vm.updateLayer(layer.common.id){it.copy(config=(it.config as LayerConfig.Bars).copy(limitWaveOvershoot=v,curveSubdivisions=if(v)maxOf(2,(it.config as LayerConfig.Bars).curveSubdivisions)else (it.config as LayerConfig.Bars).curveSubdivisions))}}
+                    if(cfg.signedWaveform)StudioToggleRow("Preserve Wave Peaks",cfg.preserveWavePeaks){v->vm.updateLayer(layer.common.id){it.copy(config=(it.config as LayerConfig.Bars).copy(preserveWavePeaks=v))}}
                     Text("Use line, double line, ribbon or fill to customize connected waves.",style=MaterialTheme.typography.labelSmall,color=palette.textSecondary)
                     StudioToggleRow("Smooth Wave Joins",cfg.waveSmoothJoins){v->vm.updateLayer(layer.common.id){it.copy(config=(it.config as LayerConfig.Bars).copy(waveSmoothJoins=v))}}
                     StudioSlider("Curve Tension",cfg.waveCurveTension,0f,1f,.5f,"",.01f,onValueChange={v->beginDrag();vm.updateLayer(layer.common.id,false){it.copy(config=(it.config as LayerConfig.Bars).copy(waveCurveTension=v,curveSubdivisions=maxOf(2,(it.config as LayerConfig.Bars).curveSubdivisions)))}},onCommit=::endDrag)
@@ -981,96 +1212,101 @@ private fun PropertiesTab(
                     StudioSlider("Ribbon Thickness",cfg.waveRibbonWidth,.1f,5f,1f,"x",.05f,onValueChange={v->beginDrag();vm.updateLayer(layer.common.id,false){it.copy(config=(it.config as LayerConfig.Bars).copy(waveRibbonWidth=v))}},onCommit=::endDrag)
                     StudioSlider("Wave Dash Coverage",cfg.waveDashRatio,.05f,1f,1f,"",.01f,onValueChange={v->beginDrag();vm.updateLayer(layer.common.id,false){it.copy(config=(it.config as LayerConfig.Bars).copy(waveDashRatio=v))}},onCommit=::endDrag)
                     if(cfg.waveDashRatio<.999f)StudioSlider("Wave Dash Count",cfg.waveDashCount.toFloat(),1f,64f,12f,"",1f,onValueChange={v->beginDrag();vm.updateLayer(layer.common.id,false){it.copy(config=(it.config as LayerConfig.Bars).copy(waveDashCount=v.toInt()))}},onCommit=::endDrag)
+                    if(cfg.waveDashRatio<.999f){
+                        StudioSlider("Dash Phase",cfg.waveDashPhase,0f,1f,0f,"",.01f,onValueChange={v->beginDrag();vm.updateLayer(layer.common.id,false){it.copy(config=(it.config as LayerConfig.Bars).copy(waveDashPhase=v))}},onCommit=::endDrag)
+                        StudioSlider("Dash Speed",cfg.waveDashSpeed,-4f,4f,0f,"/s",.05f,onValueChange={v->beginDrag();vm.updateLayer(layer.common.id,false){it.copy(config=(it.config as LayerConfig.Bars).copy(waveDashSpeed=v))}},onCommit=::endDrag)
+                    }
                 }
-                ExpandableSectionHeader("Path & geometry", expandedSections["Bars_Pathgeometry"] == true, { toggleAccordion(expandedSections, "Bars_Pathgeometry") }) {
+                addSection("Path & geometry", expandedSections["Bars_Pathgeometry"] == true, { toggleAccordion(expandedSections, "Bars_Pathgeometry") }) {
                     StudioSlider("Polygon Sides", cfg.polygonSides.toFloat(), 3f, 24f, 6f, "", 1f, onValueChange = { v ->
-                        beginDrag(); vm.updateLayer(layer.common.id, false) { it.copy(config = cfg.copy(polygonSides = v.toInt())) }
+                        beginDrag(); vm.updateLayer(layer.common.id, false) { it.copy(config = (it.config as LayerConfig.Bars).copy(polygonSides = v.toInt())) }
                     }, onCommit = ::endDrag)
                     StudioSlider("Path Angle", cfg.pathAngleDeg, -360f, 360f, 0f, "deg", 1f, onValueChange = { v ->
-                        beginDrag(); vm.updateLayer(layer.common.id, false) { it.copy(config = cfg.copy(pathAngleDeg = v)) }
+                        beginDrag(); vm.updateLayer(layer.common.id, false) { it.copy(config = (it.config as LayerConfig.Bars).copy(pathAngleDeg = v)) }
                     }, onCommit = ::endDrag)
                     StudioChipSelector("Path Shape", BarsShapePath.entries, cfg.shapePath, { it.label }) { path ->
-                        vm.updateLayer(layer.common.id) { it.copy(config = cfg.copy(shapePath = path,creativePath=com.vexo.studio.model.CreativeSpectrumPath.LEGACY,customPathEnabled=false)) }
+                        vm.updateLayer(layer.common.id) { it.copy(config = (it.config as LayerConfig.Bars).copy(shapePath = path,creativePath=com.vexo.studio.model.CreativeSpectrumPath.LEGACY,customPathEnabled=false)) }
                     }
-                    StudioSlider("Circular Path Gap", cfg.pathGap, 0f, 0.9f, 0f, "", 0.01f, onValueChange = { v -> beginDrag(); vm.updateLayer(layer.common.id, false) { it.copy(config = cfg.copy(pathGap = v)) } }, onCommit = ::endDrag)
+                    StudioSlider("Circular Path Gap", cfg.pathGap, 0f, 0.9f, 0f, "", 0.01f, onValueChange = { v -> beginDrag(); vm.updateLayer(layer.common.id, false) { it.copy(config = (it.config as LayerConfig.Bars).copy(pathGap = v)) } }, onCommit = ::endDrag)
                     if (cfg.shapePath == BarsShapePath.CIRCLE || cfg.shapePath == BarsShapePath.SIDED_POLYGON) {
                         RegisteredSlider("circleRadius", cfg.circleRadius, settings.showPropertyHelpHints, { v ->
-                            beginDrag(); vm.updateLayer(layer.common.id, false) { it.copy(config = cfg.copy(circleRadius = v)) }
+                            beginDrag(); vm.updateLayer(layer.common.id, false) { it.copy(config = (it.config as LayerConfig.Bars).copy(circleRadius = v)) }
                         }, ::endDrag)
                     }
                 }
-                ExpandableSectionHeader("Primary segment", expandedSections["Bars_Primarysegment"] == true, { toggleAccordion(expandedSections, "Bars_Primarysegment") }) {
+                addSection("Primary segment", expandedSections["Bars_Primarysegment"] == true, { toggleAccordion(expandedSections, "Bars_Primarysegment") }) {
                     StudioSlider("Bar Height Multiplier", cfg.barHeightMultiplier, -2f, 2f, 1f, "x", 0.05f, onValueChange = { v ->
-                        beginDrag(); vm.updateLayer(layer.common.id, false) { it.copy(config = cfg.copy(barHeightMultiplier = v)) }
+                        beginDrag(); vm.updateLayer(layer.common.id, false) { it.copy(config = (it.config as LayerConfig.Bars).copy(barHeightMultiplier = v)) }
                     }, onCommit = ::endDrag)
                     StudioSlider("Fixed Height", cfg.fixedHeight, -50f, 50f, 0f, "", 0.5f, onValueChange = { v ->
-                        beginDrag(); vm.updateLayer(layer.common.id, false) { it.copy(config = cfg.copy(fixedHeight = v)) }
+                        beginDrag(); vm.updateLayer(layer.common.id, false) { it.copy(config = (it.config as LayerConfig.Bars).copy(fixedHeight = v)) }
                     }, onCommit = ::endDrag)
                     StudioChipSelector("Segment Style", BarsSegmentType.entries, cfg.segment1, { it.label }) { seg ->
-                        vm.updateLayer(layer.common.id) { it.copy(config = cfg.copy(segment1 = seg,creativeStyle=com.vexo.studio.model.CreativeSpectrumStyle.BARS)) }
+                        vm.updateLayer(layer.common.id) { it.copy(config = (it.config as LayerConfig.Bars).copy(segment1 = seg,creativeStyle=com.vexo.studio.model.CreativeSpectrumStyle.BARS)) }
                     }
                     StudioToggleRow("Mirror Symmetry", cfg.mirror) { m ->
-                        vm.updateLayer(layer.common.id) { it.copy(config = cfg.copy(mirror = m)) }
+                        vm.updateLayer(layer.common.id) { it.copy(config = (it.config as LayerConfig.Bars).copy(mirror = m)) }
                     }
                     StudioToggleRow("Flip Input", cfg.flipInput) { f ->
-                        vm.updateLayer(layer.common.id) { it.copy(config = cfg.copy(flipInput = f)) }
+                        vm.updateLayer(layer.common.id) { it.copy(config = (it.config as LayerConfig.Bars).copy(flipInput = f)) }
                     }
                     StudioChipSelector("Bar Width Mode",listOf("AUTO","PATH","FIXED"),when(cfg.barWidthAffectedByShape){true->"PATH";false->"FIXED";null->"AUTO"},{it}){v->vm.updateLayer(layer.common.id){it.copy(config=(it.config as LayerConfig.Bars).copy(barWidthAffectedByShape=when(v){"PATH"->true;"FIXED"->false;else->null}))}}
                     StudioToggleRow("Alternating Dir", cfg.alternatingDirection) { a ->
-                        vm.updateLayer(layer.common.id) { it.copy(config = cfg.copy(alternatingDirection = a)) }
+                        vm.updateLayer(layer.common.id) { it.copy(config = (it.config as LayerConfig.Bars).copy(alternatingDirection = a)) }
                     }
+                    if(!cfg.signedWaveform)StudioChipSelector("Spectrum Sampling",com.vexo.studio.model.SpectrumSampling.entries,cfg.spectrumSampling,{it.name}){v->vm.updateLayer(layer.common.id){it.copy(config=(it.config as LayerConfig.Bars).copy(spectrumSampling=v))}}
                     StudioSlider("Bar Count (0 = Provider)", cfg.barCount.toFloat(), 0f, 512f, 0f, "", 1f, onValueChange={v -> beginDrag(); vm.updateLayer(layer.common.id,false){it.copy(config=(it.config as LayerConfig.Bars).copy(barCount=v.toInt()))}}, onCommit=::endDrag)
                     StudioSlider("Bar Spacing", cfg.barSpacing, 0f, .95f, 0f, "", .01f, onValueChange={v -> beginDrag(); vm.updateLayer(layer.common.id,false){it.copy(config=(it.config as LayerConfig.Bars).copy(barSpacing=v))}}, onCommit=::endDrag)
                     if (cfg.segment1 == BarsSegmentType.ROUND_BARS || cfg.creativeStyle==com.vexo.studio.model.CreativeSpectrumStyle.CAPSULE) StudioSlider("Roundness", cfg.roundness, 0f, 1f, 1f, "", .01f, onValueChange={v -> beginDrag(); vm.updateLayer(layer.common.id,false){it.copy(config=(it.config as LayerConfig.Bars).copy(roundness=v))}}, onCommit=::endDrag)
                     StudioSlider("Spectrum Softness",cfg.softness.toFloat(),0f,20f,2f,"",1f,onValueChange={v->beginDrag();vm.updateLayer(layer.common.id,false){it.copy(config=(it.config as LayerConfig.Bars).copy(softness=v.toInt()))}},onCommit=::endDrag)
                     if(cfg.segment1!=BarsSegmentType.LINE || cfg.creativePath!=com.vexo.studio.model.CreativeSpectrumPath.LEGACY || cfg.creativeStyle!=com.vexo.studio.model.CreativeSpectrumStyle.BARS) StudioToggleRow("Peak Hold Markers",cfg.showPeaks){v->vm.updateLayer(layer.common.id){it.copy(config=(it.config as LayerConfig.Bars).copy(showPeaks=v))}}
                     RegisteredSlider("barWidth", cfg.barWidth, settings.showPropertyHelpHints, { v ->
-                        beginDrag(); vm.updateLayer(layer.common.id, false) { it.copy(config = cfg.copy(barWidth = v)) }
+                        beginDrag(); vm.updateLayer(layer.common.id, false) { it.copy(config = (it.config as LayerConfig.Bars).copy(barWidth = v)) }
                     }, ::endDrag)
                     RegisteredSlider("heightScale", cfg.heightScale, settings.showPropertyHelpHints, { v ->
-                        beginDrag(); vm.updateLayer(layer.common.id, false) { it.copy(config = cfg.copy(heightScale = v)) }
+                        beginDrag(); vm.updateLayer(layer.common.id, false) { it.copy(config = (it.config as LayerConfig.Bars).copy(heightScale = v)) }
                     }, ::endDrag)
                     RegisteredSlider("minHeightScale", cfg.minHeightScale, settings.showPropertyHelpHints, { v ->
-                        beginDrag(); vm.updateLayer(layer.common.id, false) { it.copy(config = cfg.copy(minHeightScale = v)) }
+                        beginDrag(); vm.updateLayer(layer.common.id, false) { it.copy(config = (it.config as LayerConfig.Bars).copy(minHeightScale = v)) }
                     }, ::endDrag)
                     RegisteredSlider("maxHeightScale", cfg.maxHeightScale, settings.showPropertyHelpHints, { v ->
-                        beginDrag(); vm.updateLayer(layer.common.id, false) { it.copy(config = cfg.copy(maxHeightScale = v)) }
+                        beginDrag(); vm.updateLayer(layer.common.id, false) { it.copy(config = (it.config as LayerConfig.Bars).copy(maxHeightScale = v)) }
                     }, ::endDrag)
                 }
-                ExpandableSectionHeader("Secondary segment", expandedSections["Bars_Secondarysegment"] == true, { toggleAccordion(expandedSections, "Bars_Secondarysegment") }) {
-                    StudioChipSelector("Secondary Segment", BarsSegmentType.entries, cfg.segment2, { it.label }) { v -> vm.updateLayer(layer.common.id) { it.copy(config = cfg.copy(segment2 = v)) } }
+                addSection("Secondary segment", expandedSections["Bars_Secondarysegment"] == true, { toggleAccordion(expandedSections, "Bars_Secondarysegment") }) {
+                    StudioChipSelector("Secondary Segment", BarsSegmentType.entries, cfg.segment2, { it.label }) { v -> vm.updateLayer(layer.common.id) { it.copy(config = (it.config as LayerConfig.Bars).copy(segment2 = v)) } }
                     if (cfg.segment2 != BarsSegmentType.NONE) {
                     StudioChipSelector("Secondary Creative Style",com.vexo.studio.model.CreativeSpectrumStyle.entries,cfg.secondaryCreativeStyle,{it.name.replace('_',' ')}){v->vm.updateLayer(layer.common.id){it.copy(config=(it.config as LayerConfig.Bars).copy(secondaryCreativeStyle=v))}}
-                    StudioSlider("Segment 2 Width", cfg.segment2Width, 0.05f, 1.5f, 0.72f, "", 0.01f, onValueChange = { v -> beginDrag(); vm.updateLayer(layer.common.id, false) { it.copy(config = cfg.copy(segment2Width = v)) } }, onCommit = ::endDrag)
-                    StudioSlider("Segment 2 Height", cfg.segment2HeightMultiplier, -2f, 2f, 1f, "", 0.05f, onValueChange = { v -> beginDrag(); vm.updateLayer(layer.common.id, false) { it.copy(config = cfg.copy(segment2HeightMultiplier = v)) } }, onCommit = ::endDrag)
-                    StudioSlider("Segment 2 Fixed Height", cfg.segment2FixedHeight, -50f, 50f, 0f, "", 0.5f, onValueChange = { v -> beginDrag(); vm.updateLayer(layer.common.id, false) { it.copy(config = cfg.copy(segment2FixedHeight = v)) } }, onCommit = ::endDrag)
+                    StudioSlider("Segment 2 Width", cfg.segment2Width, 0.05f, 1.5f, 0.72f, "", 0.01f, onValueChange = { v -> beginDrag(); vm.updateLayer(layer.common.id, false) { it.copy(config = (it.config as LayerConfig.Bars).copy(segment2Width = v)) } }, onCommit = ::endDrag)
+                    StudioSlider("Segment 2 Height", cfg.segment2HeightMultiplier, -2f, 2f, 1f, "", 0.05f, onValueChange = { v -> beginDrag(); vm.updateLayer(layer.common.id, false) { it.copy(config = (it.config as LayerConfig.Bars).copy(segment2HeightMultiplier = v)) } }, onCommit = ::endDrag)
+                    StudioSlider("Segment 2 Fixed Height", cfg.segment2FixedHeight, -50f, 50f, 0f, "", 0.5f, onValueChange = { v -> beginDrag(); vm.updateLayer(layer.common.id, false) { it.copy(config = (it.config as LayerConfig.Bars).copy(segment2FixedHeight = v)) } }, onCommit = ::endDrag)
                         StudioSlider("Segment 2 Stroke Width",cfg.segment2StrokeWidth,0f,24f,0f,"px",.25f,onValueChange={v->beginDrag();vm.updateLayer(layer.common.id,false){it.copy(config=(it.config as LayerConfig.Bars).copy(segment2StrokeWidth=v))}},onCommit=::endDrag)
                         StudioColorPickerRow("Segment 2 Stroke Color",cfg.segment2StrokeColorArgb){v->vm.updateLayer(layer.common.id){it.copy(config=(it.config as LayerConfig.Bars).copy(segment2StrokeColorArgb=v))}}
                         StudioSlider("Segment 2 Fill Opacity",cfg.segment2FillOpacity,0f,1f,1f,"",.01f,onValueChange={v->beginDrag();vm.updateLayer(layer.common.id,false){it.copy(config=(it.config as LayerConfig.Bars).copy(segment2FillOpacity=v))}},onCommit=::endDrag)
-                        StudioToggleRow("Segment 2 Mirror", cfg.segment2Mirror) { v -> vm.updateLayer(layer.common.id) { it.copy(config = cfg.copy(segment2Mirror = v)) } }
+                        StudioToggleRow("Segment 2 Mirror", cfg.segment2Mirror) { v -> vm.updateLayer(layer.common.id) { it.copy(config = (it.config as LayerConfig.Bars).copy(segment2Mirror = v)) } }
                         StudioChipSelector("Segment 2 Width Mode",listOf("AUTO","PATH","FIXED"),when(cfg.segment2WidthAffectedByShape){true->"PATH";false->"FIXED";null->"AUTO"},{it}){v->vm.updateLayer(layer.common.id){it.copy(config=(it.config as LayerConfig.Bars).copy(segment2WidthAffectedByShape=when(v){"PATH"->true;"FIXED"->false;else->null}))}}
                         StudioToggleRow("Segment 2 Alternating Direction",cfg.segment2AlternatingDirection?:cfg.alternatingDirection){v->vm.updateLayer(layer.common.id){it.copy(config=(it.config as LayerConfig.Bars).copy(segment2AlternatingDirection=v))}}
                         if(cfg.segment2AlternatingDirection!=null)TextButton(onClick={vm.updateLayer(layer.common.id){it.copy(config=(it.config as LayerConfig.Bars).copy(segment2AlternatingDirection=null))}}){Text("INHERIT PRIMARY DIRECTION")}
-                        StudioColorPickerRow("Segment 2 Color From", cfg.segment2ColorFrom) { v -> vm.updateLayer(layer.common.id) { it.copy(config = cfg.copy(segment2ColorFrom = v)) } }
-                        StudioColorPickerRow("Segment 2 Color To", cfg.segment2ColorTo) { v -> vm.updateLayer(layer.common.id) { it.copy(config = cfg.copy(segment2ColorTo = v)) } }
+                        StudioColorPickerRow("Segment 2 Color From", cfg.segment2ColorFrom) { v -> vm.updateLayer(layer.common.id) { it.copy(config = (it.config as LayerConfig.Bars).copy(segment2ColorFrom = v)) } }
+                        StudioColorPickerRow("Segment 2 Color To", cfg.segment2ColorTo) { v -> vm.updateLayer(layer.common.id) { it.copy(config = (it.config as LayerConfig.Bars).copy(segment2ColorTo = v)) } }
                     }
                 }
-                ExpandableSectionHeader("Colors", expandedSections["Bars_Colors"] == true, { toggleAccordion(expandedSections, "Bars_Colors") }) {
+                addSection("Colors", expandedSections["Bars_Colors"] == true, { toggleAccordion(expandedSections, "Bars_Colors") }) {
                     StudioSlider("Gradient Offset", cfg.colorBlendOffset, 0f, 1f, 0f, "", 0.01f, onValueChange = { v ->
-                        beginDrag(); vm.updateLayer(layer.common.id, false) { it.copy(config = cfg.copy(colorBlendOffset = v)) }
+                        beginDrag(); vm.updateLayer(layer.common.id, false) { it.copy(config = (it.config as LayerConfig.Bars).copy(colorBlendOffset = v)) }
                     }, onCommit = ::endDrag)
                     StudioColorPickerRow("Color From", cfg.colorFromArgb) { col ->
-                        vm.updateLayer(layer.common.id) { it.copy(config = cfg.copy(colorFromArgb = col)) }
+                        vm.updateLayer(layer.common.id) { it.copy(config = (it.config as LayerConfig.Bars).copy(colorFromArgb = col)) }
                     }
                     StudioColorPickerRow("Color To", cfg.colorToArgb) { col ->
-                        vm.updateLayer(layer.common.id) { it.copy(config = cfg.copy(colorToArgb = col)) }
+                        vm.updateLayer(layer.common.id) { it.copy(config = (it.config as LayerConfig.Bars).copy(colorToArgb = col)) }
                     }
                 }
-                ExpandableSectionHeader("Audio response", expandedSections["Bars_Audioresponse"] == true, { toggleAccordion(expandedSections, "Bars_Audioresponse") }) {
-                    StudioChipSelector("Audio Provider", uiState.project.audioProviders.map { it.index }, cfg.audioProviderIndex, { "Provider $it" }) { v -> vm.updateLayer(layer.common.id) { it.copy(config = cfg.copy(audioProviderIndex = v)) } }
+                addSection("Audio response", expandedSections["Bars_Audioresponse"] == true, { toggleAccordion(expandedSections, "Bars_Audioresponse") }) {
+                    StudioChipSelector("Audio Provider", uiState.project.audioProviders.map { it.index }, cfg.audioProviderIndex, { "Provider $it" }) { v -> vm.updateLayer(layer.common.id) { it.copy(config = (it.config as LayerConfig.Bars).copy(audioProviderIndex = v)) } }
                     StudioSlider("Accumulated Delay",cfg.reactionAccumulatedDelay.toFloat(),0f,9f,0f,"",1f,onValueChange={v->beginDrag();vm.updateLayer(layer.common.id,false){it.copy(config=(it.config as LayerConfig.Bars).copy(reactionAccumulatedDelay=v.toInt()))}},onCommit=::endDrag)
                     StudioSlider("Reaction Delay", cfg.reactionDelay.toFloat(), 0f, 9f, 0f, "frames", 1f, onValueChange = { v ->
-                        beginDrag(); vm.updateLayer(layer.common.id, false) { it.copy(config = cfg.copy(reactionDelay = v.toInt())) }
+                        beginDrag(); vm.updateLayer(layer.common.id, false) { it.copy(config = (it.config as LayerConfig.Bars).copy(reactionDelay = v.toInt())) }
                     }, onCommit = ::endDrag)
                 }
             }
@@ -1079,7 +1315,7 @@ private fun PropertiesTab(
                 fun change(undo:Boolean=true,edit:(com.vexo.studio.model.CreativeImageConfig)->com.vexo.studio.model.CreativeImageConfig){
                     vm.updateLayer(layer.common.id,undo){l->val image=l.config as LayerConfig.Image;l.copy(config=image.copy(creative=edit(image.creative)))}
                 }
-                ExpandableSectionHeader("Procedural backgrounds",expandedSections["patterns"]==true,{toggleAccordion(expandedSections,"patterns")}){
+                addSection("Procedural backgrounds",expandedSections["patterns"]==true,{toggleAccordion(expandedSections,"patterns")}){
                     StudioChipSelector("Pattern",com.vexo.studio.model.ProceduralPattern.entries,c.pattern,{it.name}){v->change{it.copy(pattern=v)}}
                     if(c.pattern!=com.vexo.studio.model.ProceduralPattern.NONE){
                         StudioColorPickerRow("Pattern dark",c.gradientFrom){v->change{it.copy(gradientFrom=v)}}
@@ -1089,17 +1325,20 @@ private fun PropertiesTab(
                         StudioSlider("Motion speed",c.patternSpeed,-4.0f,4.0f,0.25f,"",0.05f,onValueChange={v->beginDrag();change(false){it.copy(patternSpeed=v)}},onCommit=::endDrag)
                     }
                 }
-                ExpandableSectionHeader("Feathered aperture",expandedSections["aperture"]==true,{toggleAccordion(expandedSections,"aperture")}){
+                addSection("Feathered aperture",expandedSections["aperture"]==true,{toggleAccordion(expandedSections,"aperture")}){
+                    TextButton(onClick={change{com.vexo.studio.engine.scene.ImageEffectTools.resetAperture(it)}}){Text("RESET APERTURE")}
                     StudioChipSelector("Mask shape",com.vexo.studio.model.Aperture.entries,c.aperture,{it.name}){v->change{it.copy(aperture=v)}}
                     if(c.aperture!=com.vexo.studio.model.Aperture.NONE){
                         StudioToggleRow("Invert",c.apertureInvert){v->change{it.copy(apertureInvert=v)}}
+                        StudioSlider("Aperture Aspect",c.apertureAspect,.1f,4f,1f,"x",.05f,onValueChange={v->beginDrag();change(false){it.copy(apertureAspect=v)}},onCommit=::endDrag)
+                        StudioSlider("Aperture Rotation",c.apertureRotation,-180f,180f,0f,"°",1f,onValueChange={v->beginDrag();change(false){it.copy(apertureRotation=v)}},onCommit=::endDrag)
                         StudioSlider("Size",c.apertureSize,0.01f,2.0f,0.75f,"",0.01f,onValueChange={v->beginDrag();change(false){it.copy(apertureSize=v)}},onCommit=::endDrag)
                         StudioSlider("Feather",c.apertureFeather,0.001f,0.5f,0.05f,"",0.005f,onValueChange={v->beginDrag();change(false){it.copy(apertureFeather=v)}},onCommit=::endDrag)
                         StudioSlider("Center X",c.apertureX,0.0f,1.0f,0.5f,"",0.01f,onValueChange={v->beginDrag();change(false){it.copy(apertureX=v)}},onCommit=::endDrag)
                         StudioSlider("Center Y",c.apertureY,0.0f,1.0f,0.5f,"",0.01f,onValueChange={v->beginDrag();change(false){it.copy(apertureY=v)}},onCommit=::endDrag)
                     }
                 }
-                ExpandableSectionHeader("Creative gradients",expandedSections["Image_gradient"]==true,{toggleAccordion(expandedSections,"Image_gradient")}){
+                addSection("Creative gradients",expandedSections["Image_gradient"]==true,{toggleAccordion(expandedSections,"Image_gradient")}){
                     StudioChipSelector("Gradient",com.vexo.studio.model.CreativeGradient.entries,c.gradient,{it.name}){v->change{it.copy(gradient=v)}}
                     if(c.gradient!=com.vexo.studio.model.CreativeGradient.NONE){
                         StudioColorPickerRow("Gradient Start",c.gradientFrom){v->change{it.copy(gradientFrom=v)}}
@@ -1111,7 +1350,11 @@ private fun PropertiesTab(
                         StudioSlider("Gradient Mix",c.gradientMix,0.0f,1.0f,1.0f,"",0.01f,onValueChange={v->beginDrag();change(false){it.copy(gradientMix=v)}},onCommit=::endDrag)
                     }
                 }
-                ExpandableSectionHeader("Creative distortion",expandedSections["Image_distortion"]==true,{toggleAccordion(expandedSections,"Image_distortion")}){
+                addSection("Creative distortion",expandedSections["Image_distortion"]==true,{toggleAccordion(expandedSections,"Image_distortion")}){
+                    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())){
+                        com.vexo.studio.engine.scene.ImageMotionStyle.entries.forEach{style->TextButton(onClick={change{style.apply(it)}}){Text(style.label)}}
+                    }
+                    TextButton(onClick={change{com.vexo.studio.engine.scene.ImageEffectTools.resetDistortion(it)}}){Text("RESET DISTORTION")}
                     StudioChipSelector("Effect",com.vexo.studio.model.CreativeDistortion.entries,c.distortion,{it.name.replace('_',' ')}){v->change{it.copy(distortion=v)}}
                     if(c.distortion!=com.vexo.studio.model.CreativeDistortion.NONE){
                         StudioSlider("Intensity",c.amount,0.0f,1.0f,0.15f,"",0.01f,onValueChange={v->beginDrag();change(false){it.copy(amount=v)}},onCommit=::endDrag)
@@ -1120,7 +1363,10 @@ private fun PropertiesTab(
                         MeasureBindingControls("Effect audio reactivity",c.audio,uiState.project.audioProviders.map{it.index},::beginDrag,::endDrag){v,undo->change(undo){it.copy(audio=v)}}
                     }
                 }
-                ExpandableSectionHeader("Color grading & film",expandedSections["Image_grade"]==true,{toggleAccordion(expandedSections,"Image_grade")}){
+                addSection("Color grading & film",expandedSections["Image_grade"]==true,{toggleAccordion(expandedSections,"Image_grade")}){
+                    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())){
+                        com.vexo.studio.engine.scene.ImageGradeStyle.entries.forEach{style->TextButton(onClick={change{style.apply(it)}}){Text(style.label)}}
+                    }
                     StudioSlider("Brightness",c.brightness,-1.0f,1.0f,0.0f,"",0.01f,onValueChange={v->beginDrag();change(false){it.copy(brightness=v)}},onCommit=::endDrag)
                     StudioSlider("Contrast",c.contrast,0.0f,3.0f,1.0f,"x",0.01f,onValueChange={v->beginDrag();change(false){it.copy(contrast=v)}},onCommit=::endDrag)
                     StudioSlider("Temperature",c.temperature,-1.0f,1.0f,0.0f,"",0.01f,onValueChange={v->beginDrag();change(false){it.copy(temperature=v)}},onCommit=::endDrag)
@@ -1128,14 +1374,14 @@ private fun PropertiesTab(
                     StudioSlider("Vignette",c.vignette,0.0f,1.0f,0.0f,"",0.01f,onValueChange={v->beginDrag();change(false){it.copy(vignette=v)}},onCommit=::endDrag)
                     StudioSlider("Scanlines",c.scanlines,0.0f,1.0f,0.0f,"",0.01f,onValueChange={v->beginDrag();change(false){it.copy(scanlines=v)}},onCommit=::endDrag)
                     StudioSlider("Film Grain",c.grain,0.0f,1.0f,0.0f,"",0.01f,onValueChange={v->beginDrag();change(false){it.copy(grain=v)}},onCommit=::endDrag)
-                    TextButton(onClick={change{it.copy(brightness=0f,contrast=1f,temperature=0f,hue=0f,vignette=0f,scanlines=0f,grain=0f)}}){Text("RESET GRADING")}
+                    TextButton(onClick={change{com.vexo.studio.engine.scene.ImageEffectTools.resetGrading(it)}}){Text("RESET GRADING")}
                 }
-                ExpandableSectionHeader("Source & fitting", expandedSections["Image_Sourcefitting"] == true, { toggleAccordion(expandedSections, "Image_Sourcefitting") }) {
+                addSection("Source & fitting", expandedSections["Image_Sourcefitting"] == true, { toggleAccordion(expandedSections, "Image_Sourcefitting") }) {
                     StudioChipSelector("Source", ImageSourceType.entries, cfg.sourceType, { it.label }) { src ->
-                        vm.updateLayer(layer.common.id) { it.copy(config = cfg.copy(sourceType = src)) }
+                        vm.updateLayer(layer.common.id) { it.copy(config = (it.config as LayerConfig.Image).copy(sourceType = src)) }
                     }
                     if (cfg.sourceType == ImageSourceType.COMPOSITION) {
-                    StudioChipSelector("Source Composition", uiState.project.compositions.map { it.index }.filter { it != uiState.selectedCompositionIndex }, cfg.sourceCompositionIndex, { "Composition $it" }) { v -> vm.updateLayer(layer.common.id) { it.copy(config = cfg.copy(sourceCompositionIndex = v)) } }
+                    StudioChipSelector("Source Composition", uiState.project.compositions.map { it.index }.filter { it != uiState.selectedCompositionIndex }, cfg.sourceCompositionIndex, { "Composition $it" }) { v -> vm.updateLayer(layer.common.id) { it.copy(config = (it.config as LayerConfig.Image).copy(sourceCompositionIndex = v)) } }
                     }
                     if(cfg.sourceType == ImageSourceType.IMPORTED) {
                         StudioToggleRow("Video source",cfg.videoEnabled){v->vm.updateLayer(layer.common.id){it.copy(config=(it.config as LayerConfig.Image).copy(videoEnabled=v))}}
@@ -1149,31 +1395,31 @@ private fun PropertiesTab(
                         }
                     }
                     StudioChipSelector("Shape Mask", ImageShape.entries, cfg.shape, { it.label }) { sh ->
-                        vm.updateLayer(layer.common.id) { it.copy(config = cfg.copy(shape = sh)) }
+                        vm.updateLayer(layer.common.id) { it.copy(config = (it.config as LayerConfig.Image).copy(shape = sh)) }
                     }
                     StudioToggleRow("Keep Aspect Ratio", cfg.keepAspectRatio) { k ->
-                        vm.updateLayer(layer.common.id) { it.copy(config = cfg.copy(keepAspectRatio = k)) }
+                        vm.updateLayer(layer.common.id) { it.copy(config = (it.config as LayerConfig.Image).copy(keepAspectRatio = k)) }
                     }
                     StudioToggleRow("Crop To Fit", cfg.keepAspectRatioAndCropToFit) { k ->
-                        vm.updateLayer(layer.common.id) { it.copy(config = cfg.copy(keepAspectRatioAndCropToFit = k)) }
+                        vm.updateLayer(layer.common.id) { it.copy(config = (it.config as LayerConfig.Image).copy(keepAspectRatioAndCropToFit = k)) }
                     }
-                    StudioToggleRow("Flip Horizontal", cfg.flipU) { v -> vm.updateLayer(layer.common.id) { it.copy(config = cfg.copy(flipU = v)) } }
-                    StudioToggleRow("Flip Vertical", cfg.flipV) { v -> vm.updateLayer(layer.common.id) { it.copy(config = cfg.copy(flipV = v)) } }
+                    StudioToggleRow("Flip Horizontal", cfg.flipU) { v -> vm.updateLayer(layer.common.id) { it.copy(config = (it.config as LayerConfig.Image).copy(flipU = v)) } }
+                    StudioToggleRow("Flip Vertical", cfg.flipV) { v -> vm.updateLayer(layer.common.id) { it.copy(config = (it.config as LayerConfig.Image).copy(flipV = v)) } }
                 }
                 if(cfg.sourceType==ImageSourceType.IMPORTED&&!cfg.videoEnabled){
-                    ExpandableSectionHeader("Image animation",expandedSections["Image_animation"]==true,{toggleAccordion(expandedSections,"Image_animation")}){
+                    addSection("Image animation",expandedSections["Image_animation"]==true,{toggleAccordion(expandedSections,"Image_animation")}){
                         Text("Applies to supported animated GIF images.",style=MaterialTheme.typography.bodySmall)
                         StudioSlider("GIF Speed",cfg.imageAnimationSpeed,0f,8f,1f,"x",.05f,onValueChange={v->beginDrag();vm.updateLayer(layer.common.id,false){it.copy(config=(it.config as LayerConfig.Image).copy(imageAnimationSpeed=v))}},onCommit=::endDrag)
                         MeasureBindingControls("Image Animation Audio Binding",cfg.animationSpeedMeasure,uiState.project.audioProviders.map{it.index},::beginDrag,::endDrag){v,undo->vm.updateLayer(layer.common.id,undo){it.copy(config=(it.config as LayerConfig.Image).copy(animationSpeedMeasure=v))}}
                     }
                 }
-                ExpandableSectionHeader("Mask & chroma key", expandedSections["Image_Maskchromakey"] == true, { toggleAccordion(expandedSections, "Image_Maskchromakey") }) {
+                addSection("Mask & chroma key", expandedSections["Image_Maskchromakey"] == true, { toggleAccordion(expandedSections, "Image_Maskchromakey") }) {
                     MediaAssetButton("IMPORT MASK") { uri -> vm.attachLayerAsset(layer.common.id,uri,"mask") }
                     val maskChoices = listOf("") + uiState.project.compositions.filter { it.index != uiState.selectedCompositionIndex }.map { "composition:${it.index}" } + listOf("internalres:white", "internalres:black", "internalres:vignette80")
-                    StudioChipSelector("Mask Source", (maskChoices + cfg.maskImage).distinct(), cfg.maskImage, { it.ifBlank { "None" } }) { v -> vm.updateLayer(layer.common.id) { it.copy(config = cfg.copy(maskImage = v)) } }
-                    StudioChipSelector("Mask Mode", com.vexo.studio.model.MaskMode.entries, cfg.maskMode, { it.label }) { v -> vm.updateLayer(layer.common.id) { it.copy(config = cfg.copy(maskMode = v)) } }
+                    StudioChipSelector("Mask Source", (maskChoices + cfg.maskImage).distinct(), cfg.maskImage, { it.ifBlank { "None" } }) { v -> vm.updateLayer(layer.common.id) { it.copy(config = (it.config as LayerConfig.Image).copy(maskImage = v)) } }
+                    StudioChipSelector("Mask Mode", com.vexo.studio.model.MaskMode.entries, cfg.maskMode, { it.label }) { v -> vm.updateLayer(layer.common.id) { it.copy(config = (it.config as LayerConfig.Image).copy(maskMode = v)) } }
                     StudioToggleRow("Color Key Chroma", cfg.colorKeyEnabled) { k ->
-                        vm.updateLayer(layer.common.id) { it.copy(config = cfg.copy(colorKeyEnabled = k)) }
+                        vm.updateLayer(layer.common.id) { it.copy(config = (it.config as LayerConfig.Image).copy(colorKeyEnabled = k)) }
                     }
                     if(cfg.colorKeyEnabled){
                         StudioToggleRow("Auto Key (image corner)",cfg.autoDetectColorKey){v->vm.updateLayer(layer.common.id){it.copy(config=(it.config as LayerConfig.Image).copy(autoDetectColorKey=v))}}
@@ -1181,42 +1427,46 @@ private fun PropertiesTab(
                         StudioSlider("Key Strength",cfg.transparencyStrength,0f,1f,1f,"",.01f,onValueChange={v->beginDrag();vm.updateLayer(layer.common.id,false){it.copy(config=(it.config as LayerConfig.Image).copy(transparencyStrength=v))}},onCommit=::endDrag)
                     }
                 }
-                ExpandableSectionHeader("Color & opacity", expandedSections["Image_Coloropacity"] == true, { toggleAccordion(expandedSections, "Image_Coloropacity") }) {
+                addSection("Color & opacity", expandedSections["Image_Coloropacity"] == true, { toggleAccordion(expandedSections, "Image_Coloropacity") }) {
                     MeasureBindingControls("Color Blend",cfg.measureColorBlend,uiState.project.audioProviders.map{it.index},::beginDrag,::endDrag){v,undo->vm.updateLayer(layer.common.id,undo){it.copy(config=(it.config as LayerConfig.Image).copy(measureColorBlend=v))}}
                     StudioSlider("Image Opacity Strength", cfg.opacityStrength, 0f, 1f, 1f, "x", 0.01f, onValueChange = { v ->
-                        beginDrag(); vm.updateLayer(layer.common.id, false) { it.copy(config = cfg.copy(opacityStrength = v)) }
+                        beginDrag(); vm.updateLayer(layer.common.id, false) { it.copy(config = (it.config as LayerConfig.Image).copy(opacityStrength = v)) }
                     }, onCommit = ::endDrag)
                     StudioSlider("Saturation", cfg.saturation, 0f, 2f, 1f, "", 0.02f, onValueChange = { v ->
-                        beginDrag(); vm.updateLayer(layer.common.id, false) { it.copy(config = cfg.copy(saturation = v)) }
+                        beginDrag(); vm.updateLayer(layer.common.id, false) { it.copy(config = (it.config as LayerConfig.Image).copy(saturation = v)) }
                     }, onCommit = ::endDrag)
                     StudioColorPickerRow("Secondary Tint", cfg.colorToArgb) { col ->
-                        vm.updateLayer(layer.common.id) { it.copy(config = cfg.copy(colorToArgb = col)) }
+                        vm.updateLayer(layer.common.id) { it.copy(config = (it.config as LayerConfig.Image).copy(colorToArgb = col)) }
                     }
                     StudioColorPickerRow("Tint Color", cfg.colorArgb) { col ->
-                        vm.updateLayer(layer.common.id) { it.copy(config = cfg.copy(colorArgb = col)) }
+                        vm.updateLayer(layer.common.id) { it.copy(config = (it.config as LayerConfig.Image).copy(colorArgb = col)) }
                     }
                 }
-                ExpandableSectionHeader("Blur", expandedSections["Image_Blur"] == true, { toggleAccordion(expandedSections, "Image_Blur") }) {
+                addSection("Blur", expandedSections["Image_Blur"] == true, { toggleAccordion(expandedSections, "Image_Blur") }) {
                     StudioToggleRow("Blurred Border (fit mode)",cfg.blurredBorder){v->vm.updateLayer(layer.common.id){it.copy(config=(it.config as LayerConfig.Image).copy(blurredBorder=v))}}
-                    StudioToggleRow("Image Blur", cfg.blurEnabled) { v -> vm.updateLayer(layer.common.id) { it.copy(config = cfg.copy(blurEnabled = v)) } }
+                    StudioToggleRow("Image Blur", cfg.blurEnabled) { v -> vm.updateLayer(layer.common.id) { it.copy(config = (it.config as LayerConfig.Image).copy(blurEnabled = v)) } }
                     if (cfg.blurEnabled) {
                         StudioChipSelector("Blur Quality",com.vexo.studio.model.BlurQuality.entries,cfg.blurQuality,{it.name}){v->vm.updateLayer(layer.common.id){it.copy(config=(it.config as LayerConfig.Image).copy(blurQuality=v))}}
-                        StudioSlider("Image Blur Radius", cfg.blurRadius.toFloat(), 0f, 64f, 7f, "px", 1f, onValueChange = { v -> beginDrag(); vm.updateLayer(layer.common.id, false) { it.copy(config = cfg.copy(blurRadius = v.toInt())) } }, onCommit = ::endDrag)
-                        StudioSlider("Blur Divider", cfg.blurDivider.toFloat(), 1f, 12f, 5f, "", 1f, onValueChange = { v -> beginDrag(); vm.updateLayer(layer.common.id, false) { it.copy(config = cfg.copy(blurDivider = v.toInt())) } }, onCommit = ::endDrag)
+                        StudioSlider("Image Blur Radius", cfg.blurRadius.toFloat(), 0f, 64f, 7f, "px", 1f, onValueChange = { v -> beginDrag(); vm.updateLayer(layer.common.id, false) { it.copy(config = (it.config as LayerConfig.Image).copy(blurRadius = v.toInt())) } }, onCommit = ::endDrag)
+                        StudioSlider("Blur Divider", cfg.blurDivider.toFloat(), 1f, 12f, 5f, "", 1f, onValueChange = { v -> beginDrag(); vm.updateLayer(layer.common.id, false) { it.copy(config = (it.config as LayerConfig.Image).copy(blurDivider = v.toInt())) } }, onCommit = ::endDrag)
                     }
                 }
             }
             is LayerConfig.Text -> {
-                ExpandableSectionHeader("Text animation",expandedSections["text_motion"]==true,{toggleAccordion(expandedSections,"text_motion")}){
+                addSection("Text animation",expandedSections["text_motion"]==true,{toggleAccordion(expandedSections,"text_motion")}){
                     StudioChipSelector("Motion",com.vexo.studio.model.TextMotion.entries,cfg.animation,{it.name}){v->vm.updateLayer(layer.common.id){l->l.copy(config=(l.config as LayerConfig.Text).copy(animation=v))}}
+                    StudioChipSelector("Easing",com.vexo.studio.model.TextEasing.entries,cfg.animationEasing,{it.name.replace('_',' ')}){v->vm.updateLayer(layer.common.id){it.copy(config=(it.config as LayerConfig.Text).copy(animationEasing=v))}}
+                    TextButton(onClick={vm.updateLayer(layer.common.id){it.copy(config=com.vexo.studio.engine.scene.TextCreativeTools.resetMotion(it.config as LayerConfig.Text))}}){Text("RESET MOTION")}
                     StudioToggleRow("Loop",cfg.animationLoop){v->vm.updateLayer(layer.common.id){l->l.copy(config=(l.config as LayerConfig.Text).copy(animationLoop=v))}}
                     StudioSlider("Duration (s)",cfg.animationDuration,0.1f,20.0f,2.0f,"",0.1f,onValueChange={v->beginDrag();vm.updateLayer(layer.common.id,false){l->l.copy(config=(l.config as LayerConfig.Text).copy(animationDuration=v))}},onCommit=::endDrag)
                     StudioSlider("Delay (s)",cfg.animationDelay,0.0f,60.0f,0.0f,"",0.1f,onValueChange={v->beginDrag();vm.updateLayer(layer.common.id,false){l->l.copy(config=(l.config as LayerConfig.Text).copy(animationDelay=v))}},onCommit=::endDrag)
                     StudioSlider("Amount",cfg.animationAmount,0.0f,1.0f,0.2f,"",0.01f,onValueChange={v->beginDrag();vm.updateLayer(layer.common.id,false){l->l.copy(config=(l.config as LayerConfig.Text).copy(animationAmount=v))}},onCommit=::endDrag)
-                    MeasureBindingControls("Text beat scale",cfg.animationAudio,uiState.project.audioProviders.map{it.index},::beginDrag,::endDrag){v,undo->vm.updateLayer(layer.common.id,undo){l->l.copy(config=(l.config as LayerConfig.Text).copy(animationAudio=v))}}
+                    MeasureBindingControls("Text audio response",cfg.animationAudio,uiState.project.audioProviders.map{it.index},::beginDrag,::endDrag){v,undo->vm.updateLayer(layer.common.id,undo){l->l.copy(config=(l.config as LayerConfig.Text).copy(animationAudio=v))}}
                     StudioColorPickerRow("Shadow color",cfg.shadowColorArgb){v->vm.updateLayer(layer.common.id){l->l.copy(config=(l.config as LayerConfig.Text).copy(shadowColorArgb=v))}}
                 }
-                ExpandableSectionHeader("Content & typography", expandedSections["Text_Contenttypography"] == true, { toggleAccordion(expandedSections, "Text_Contenttypography") }) {
+                addSection("Content & typography", expandedSections["Text_Contenttypography"] == true, { toggleAccordion(expandedSections, "Text_Contenttypography") }) {
+                    StudioChipSelector("Text Case",com.vexo.studio.model.TextCase.entries,cfg.textCase,{it.name}){v->vm.updateLayer(layer.common.id){it.copy(config=(it.config as LayerConfig.Text).copy(textCase=v))}}
+                    StudioToggleRow("Auto Fit Text",cfg.autoFit){v->vm.updateLayer(layer.common.id){it.copy(config=(it.config as LayerConfig.Text).copy(autoFit=v))}}
                     OutlinedTextField(
                         value = cfg.text,
                         onValueChange = { text -> vm.updateLayer(layer.common.id) { l -> l.copy(config = (l.config as LayerConfig.Text).copy(text = text)) } },
@@ -1224,17 +1474,17 @@ private fun PropertiesTab(
                         modifier = Modifier.fillMaxWidth()
                     )
                     RegisteredSlider("fontSize", cfg.fontSize.toFloat(), settings.showPropertyHelpHints, { v ->
-                        beginDrag(); vm.updateLayer(layer.common.id, false) { it.copy(config = cfg.copy(fontSize = v.toInt())) }
+                        beginDrag(); vm.updateLayer(layer.common.id, false) { it.copy(config = (it.config as LayerConfig.Text).copy(fontSize = v.toInt())) }
                     }, ::endDrag)
                     val fontOptions=com.vexo.studio.engine.scene.StudioFonts.families.map{it.name}
-                    StudioChipSelector("Font Family",fontOptions,cfg.fontFamily,{it}){name->vm.updateLayer(layer.common.id){it.copy(config=cfg.copy(fontFamily=name,fontAssetUri=null))}}
+                    StudioChipSelector("Font Family",fontOptions,cfg.fontFamily,{it}){name->vm.updateLayer(layer.common.id){it.copy(config = (it.config as LayerConfig.Text).copy(fontFamily=name,fontAssetUri=null))}}
                     val currentWeight=if(cfg.fontWeight in 100..900)cfg.fontWeight else if(cfg.bold)700 else 400
-                    StudioChipSelector("Font Weight",com.vexo.studio.engine.scene.StudioFonts.weights,currentWeight,{com.vexo.studio.engine.scene.StudioFonts.weightLabel(it)}){weight->vm.updateLayer(layer.common.id){it.copy(config=cfg.copy(fontWeight=weight,bold=weight>=700))}}
+                    StudioChipSelector("Font Weight",com.vexo.studio.engine.scene.StudioFonts.weights,currentWeight,{com.vexo.studio.engine.scene.StudioFonts.weightLabel(it)}){weight->vm.updateLayer(layer.common.id){it.copy(config = (it.config as LayerConfig.Text).copy(fontWeight=weight,bold=weight>=700))}}
                     StudioToggleRow("Bold", currentWeight>=700) { b ->
-                        vm.updateLayer(layer.common.id) { it.copy(config = cfg.copy(bold = b,fontWeight=if(b)700 else 400)) }
+                        vm.updateLayer(layer.common.id) { it.copy(config = (it.config as LayerConfig.Text).copy(bold = b,fontWeight=if(b)700 else 400)) }
                     }
                     StudioToggleRow("Italic", cfg.italic) { i ->
-                        vm.updateLayer(layer.common.id) { it.copy(config = cfg.copy(italic = i)) }
+                        vm.updateLayer(layer.common.id) { it.copy(config = (it.config as LayerConfig.Text).copy(italic = i)) }
                     }
                     val fontPicker = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenDocument()) { uri ->
                         if(uri!=null) vm.attachFont(layer.common.id,uri)
@@ -1243,60 +1493,93 @@ private fun PropertiesTab(
                         TextButton(onClick={fontPicker.launch(arrayOf("font/*","application/octet-stream","application/x-font-ttf","application/x-font-opentype"))}){Text("IMPORT FONT")}
                         if(cfg.fontAssetUri!=null) TextButton(onClick={vm.updateLayer(layer.common.id){it.copy(config=(it.config as LayerConfig.Text).copy(fontAssetUri=null))}}){Text("RESET FONT")}
                     }
-                    StudioChipSelector("Text Alignment", listOf(-1, 0, 1), cfg.alignment, { when(it) { -1 -> "Left"; 1 -> "Right"; else -> "Center" } }) { v -> vm.updateLayer(layer.common.id) { it.copy(config = cfg.copy(alignment = v)) } }
+                    StudioChipSelector("Text Alignment", listOf(-1, 0, 1), cfg.alignment, { when(it) { -1 -> "Left"; 1 -> "Right"; else -> "Center" } }) { v -> vm.updateLayer(layer.common.id) { it.copy(config = (it.config as LayerConfig.Text).copy(alignment = v)) } }
                     StudioSlider("Letter Spacing", cfg.letterSpacing, 0f, 0.5f, 0.04f, "", 0.01f, onValueChange = { v ->
-                        beginDrag(); vm.updateLayer(layer.common.id, false) { it.copy(config = cfg.copy(letterSpacing = v)) }
+                        beginDrag(); vm.updateLayer(layer.common.id, false) { it.copy(config = (it.config as LayerConfig.Text).copy(letterSpacing = v)) }
                     }, onCommit = ::endDrag)
                     StudioSlider("Line Spacing", cfg.lineSpacing, 0.8f, 2.5f, 1.2f, "x", 0.05f, onValueChange = { v ->
-                        beginDrag(); vm.updateLayer(layer.common.id, false) { it.copy(config = cfg.copy(lineSpacing = v)) }
+                        beginDrag(); vm.updateLayer(layer.common.id, false) { it.copy(config = (it.config as LayerConfig.Text).copy(lineSpacing = v)) }
                     }, onCommit = ::endDrag)
                 }
-                ExpandableSectionHeader("Color & effects", expandedSections["Text_Coloreffects"] == true, { toggleAccordion(expandedSections, "Text_Coloreffects") }) {
+                addSection("Color & effects", expandedSections["Text_Coloreffects"] == true, { toggleAccordion(expandedSections, "Text_Coloreffects") }) {
+                    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())){
+                        com.vexo.studio.engine.scene.TextPaintStyle.entries.forEach{style->TextButton(onClick={vm.updateLayer(layer.common.id){it.copy(config=style.apply(it.config as LayerConfig.Text))}}){Text(style.label)}}
+                    }
+                    TextButton(onClick={vm.updateLayer(layer.common.id){it.copy(config=com.vexo.studio.engine.scene.TextCreativeTools.resetPaint(it.config as LayerConfig.Text))}}){Text("RESET TEXT EFFECTS")}
+                    StudioSlider("Text Fill Opacity",cfg.fillOpacity,0f,1f,1f,"",.01f,onValueChange={v->beginDrag();vm.updateLayer(layer.common.id,false){it.copy(config=(it.config as LayerConfig.Text).copy(fillOpacity=v))}},onCommit=::endDrag)
+                    StudioToggleRow("Text Gradient",cfg.gradientEnabled){v->vm.updateLayer(layer.common.id){it.copy(config=(it.config as LayerConfig.Text).copy(gradientEnabled=v))}}
+                    if(cfg.gradientEnabled){
+                        StudioColorPickerRow("Gradient End",cfg.gradientEndArgb){v->vm.updateLayer(layer.common.id){it.copy(config=(it.config as LayerConfig.Text).copy(gradientEndArgb=v))}}
+                    StudioSlider("Gradient Angle",cfg.gradientAngle,-180f,180f,90f,"°",1f,onValueChange={v->beginDrag();vm.updateLayer(layer.common.id,false){it.copy(config=(it.config as LayerConfig.Text).copy(gradientAngle=v))}},onCommit=::endDrag)
+                    }
+                    StudioSlider("Shadow Offset X",cfg.shadowOffsetX,-48f,48f,0f,"px",.5f,onValueChange={v->beginDrag();vm.updateLayer(layer.common.id,false){it.copy(config=(it.config as LayerConfig.Text).copy(shadowOffsetX=v))}},onCommit=::endDrag)
+                    StudioSlider("Shadow Offset Y",cfg.shadowOffsetY,-48f,48f,2f,"px",.5f,onValueChange={v->beginDrag();vm.updateLayer(layer.common.id,false){it.copy(config=(it.config as LayerConfig.Text).copy(shadowOffsetY=v))}},onCommit=::endDrag)
                     StudioSlider("Stroke Width", cfg.strokeWidth, 0f, 12f, 0f, "px", 0.5f, onValueChange = { v ->
-                        beginDrag(); vm.updateLayer(layer.common.id, false) { it.copy(config = cfg.copy(strokeWidth = v)) }
+                        beginDrag(); vm.updateLayer(layer.common.id, false) { it.copy(config = (it.config as LayerConfig.Text).copy(strokeWidth = v)) }
                     }, onCommit = ::endDrag)
-                    StudioColorPickerRow("Stroke Color", cfg.strokeColorArgb) { v -> vm.updateLayer(layer.common.id) { it.copy(config = cfg.copy(strokeColorArgb = v)) } }
+                    StudioColorPickerRow("Stroke Color", cfg.strokeColorArgb) { v -> vm.updateLayer(layer.common.id) { it.copy(config = (it.config as LayerConfig.Text).copy(strokeColorArgb = v)) } }
                     StudioSlider("Shadow Radius", cfg.shadowRadius, 0f, 24f, 4f, "px", 0.5f, onValueChange = { v ->
-                        beginDrag(); vm.updateLayer(layer.common.id, false) { it.copy(config = cfg.copy(shadowRadius = v)) }
+                        beginDrag(); vm.updateLayer(layer.common.id, false) { it.copy(config = (it.config as LayerConfig.Text).copy(shadowRadius = v)) }
                     }, onCommit = ::endDrag)
                     StudioColorPickerRow("Text Color", cfg.colorArgb) { col ->
-                        vm.updateLayer(layer.common.id) { it.copy(config = cfg.copy(colorArgb = col)) }
+                        vm.updateLayer(layer.common.id) { it.copy(config = (it.config as LayerConfig.Text).copy(colorArgb = col)) }
                     }
                 }
             }
             is LayerConfig.Shape -> {
-                ExpandableSectionHeader("Shape motion",expandedSections["shape_motion"]==true,{toggleAccordion(expandedSections,"shape_motion")}){
+                addSection("Shape motion",expandedSections["shape_motion"]==true,{toggleAccordion(expandedSections,"shape_motion")}){
                     StudioSlider("Radius",cfg.radius,0.005f,0.8f,0.32f,"",0.005f,onValueChange={v->beginDrag();vm.updateLayer(layer.common.id,false){l->l.copy(config=(l.config as LayerConfig.Shape).copy(radius=v))}},onCommit=::endDrag)
                     StudioSlider("Star inner radius",cfg.starInnerRatio,0.05f,0.99f,0.48f,"",0.01f,onValueChange={v->beginDrag();vm.updateLayer(layer.common.id,false){l->l.copy(config=(l.config as LayerConfig.Shape).copy(starInnerRatio=v))}},onCommit=::endDrag)
                     StudioSlider("Spin (degrees/sec)",cfg.spin,-360.0f,360.0f,0.0f,"",1.0f,onValueChange={v->beginDrag();vm.updateLayer(layer.common.id,false){l->l.copy(config=(l.config as LayerConfig.Shape).copy(spin=v))}},onCommit=::endDrag)
                     MeasureBindingControls("Radius pulse",cfg.pulse,uiState.project.audioProviders.map{it.index},::beginDrag,::endDrag){v,undo->vm.updateLayer(layer.common.id,undo){l->l.copy(config=(l.config as LayerConfig.Shape).copy(pulse=v))}}
                     MeasureBindingControls("Stroke pulse",cfg.strokePulse,uiState.project.audioProviders.map{it.index},::beginDrag,::endDrag){v,undo->vm.updateLayer(layer.common.id,undo){l->l.copy(config=(l.config as LayerConfig.Shape).copy(strokePulse=v))}}
                 }
-                ExpandableSectionHeader("Geometry", expandedSections["Shape_Geometry"] == true, { toggleAccordion(expandedSections, "Shape_Geometry") }) {
+                addSection("Geometry", expandedSections["Shape_Geometry"] == true, { toggleAccordion(expandedSections, "Shape_Geometry") }) {
+                    StudioChipSelector("Creative Geometry",com.vexo.studio.model.ShapeCreativeGeometry.entries,cfg.creativeGeometry,{it.name}){v->vm.updateLayer(layer.common.id){it.copy(config=(it.config as LayerConfig.Shape).copy(creativeGeometry=v))}}
+                    StudioSlider("Aspect",cfg.aspect,.1f,4f,1f,"x",.05f,onValueChange={v->beginDrag();vm.updateLayer(layer.common.id,false){it.copy(config=(it.config as LayerConfig.Shape).copy(aspect=v))}},onCommit=::endDrag)
+                    if(cfg.creativeGeometry in listOf(com.vexo.studio.model.ShapeCreativeGeometry.RING,com.vexo.studio.model.ShapeCreativeGeometry.ARC)){
+                    StudioSlider("Inner Radius",cfg.innerRadius,.05f,.95f,.7f,"",.01f,onValueChange={v->beginDrag();vm.updateLayer(layer.common.id,false){it.copy(config=(it.config as LayerConfig.Shape).copy(innerRadius=v))}},onCommit=::endDrag)
+                    }
+                    if(cfg.creativeGeometry==com.vexo.studio.model.ShapeCreativeGeometry.ARC){
+                    StudioSlider("Arc Sweep",cfg.arcSweep,5f,359f,270f,"°",1f,onValueChange={v->beginDrag();vm.updateLayer(layer.common.id,false){it.copy(config=(it.config as LayerConfig.Shape).copy(arcSweep=v))}},onCommit=::endDrag)
+                    }
                     StudioChipSelector("Shape Kind", ShapeKind.entries, cfg.kind, { it.label }) { k ->
-                        vm.updateLayer(layer.common.id) { it.copy(config = cfg.copy(kind = k)) }
+                        vm.updateLayer(layer.common.id) { it.copy(config = (it.config as LayerConfig.Shape).copy(kind = k)) }
                     }
                     if(cfg.kind==ShapeKind.RECTANGLE) StudioSlider("Corner Radius",cfg.cornerRadius,0f,0.5f,0f,"",.01f,onValueChange={v->beginDrag();vm.updateLayer(layer.common.id,false){it.copy(config=(it.config as LayerConfig.Shape).copy(cornerRadius=v))}},onCommit=::endDrag)
                     StudioSlider("Sides", cfg.sides.toFloat(), 3f, 24f, 6f, "", 1f, onValueChange = { v ->
-                        beginDrag(); vm.updateLayer(layer.common.id, false) { it.copy(config = cfg.copy(sides = v.toInt())) }
+                        beginDrag(); vm.updateLayer(layer.common.id, false) { it.copy(config = (it.config as LayerConfig.Shape).copy(sides = v.toInt())) }
                     }, onCommit = ::endDrag)
                 }
-                ExpandableSectionHeader("Fill & stroke", expandedSections["Shape_Fillstroke"] == true, { toggleAccordion(expandedSections, "Shape_Fillstroke") }) {
+                addSection("Fill & stroke", expandedSections["Shape_Fillstroke"] == true, { toggleAccordion(expandedSections, "Shape_Fillstroke") }) {
+                    StudioChipSelector("Shape Fill Mode",com.vexo.studio.model.ShapeFillMode.entries,cfg.fillMode,{it.name}){v->vm.updateLayer(layer.common.id){it.copy(config=(it.config as LayerConfig.Shape).copy(fillMode=v))}}
+                    StudioSlider("Shape Fill Opacity",cfg.fillOpacity,0f,1f,1f,"",.01f,onValueChange={v->beginDrag();vm.updateLayer(layer.common.id,false){it.copy(config=(it.config as LayerConfig.Shape).copy(fillOpacity=v))}},onCommit=::endDrag)
+                    if(cfg.fillMode==com.vexo.studio.model.ShapeFillMode.LINEAR){
+                    StudioSlider("Shape Gradient Angle",cfg.gradientAngle,-180f,180f,0f,"°",1f,onValueChange={v->beginDrag();vm.updateLayer(layer.common.id,false){it.copy(config=(it.config as LayerConfig.Shape).copy(gradientAngle=v))}},onCommit=::endDrag)
+                    }
+                    StudioSlider("Border Dash Coverage",cfg.borderDashCoverage,.05f,1f,1f,"",.01f,onValueChange={v->beginDrag();vm.updateLayer(layer.common.id,false){it.copy(config=(it.config as LayerConfig.Shape).copy(borderDashCoverage=v))}},onCommit=::endDrag)
+                    if(cfg.borderDashCoverage<.999f){
+                    StudioSlider("Border Dash Count",cfg.borderDashCount.toFloat(),1f,64f,12f,"",1f,onValueChange={v->beginDrag();vm.updateLayer(layer.common.id,false){it.copy(config=(it.config as LayerConfig.Shape).copy(borderDashCount=v.toInt()))}},onCommit=::endDrag)
+                    StudioSlider("Border Dash Phase",cfg.borderDashPhase,0f,1f,0f,"",.01f,onValueChange={v->beginDrag();vm.updateLayer(layer.common.id,false){it.copy(config=(it.config as LayerConfig.Shape).copy(borderDashPhase=v))}},onCommit=::endDrag)
+                    StudioSlider("Border Dash Speed",cfg.borderDashSpeed,-4f,4f,0f,"/s",.05f,onValueChange={v->beginDrag();vm.updateLayer(layer.common.id,false){it.copy(config=(it.config as LayerConfig.Shape).copy(borderDashSpeed=v))}},onCommit=::endDrag)
+                    }
+                    TextButton(onClick={vm.updateLayer(layer.common.id){it.copy(config=com.vexo.studio.engine.scene.ShapeCreativeMesh.resetBorder(it.config as LayerConfig.Shape))}}){Text("RESET BORDER")}
                     StudioSlider("Stroke Width", cfg.strokeWidth, 0f, 32f, 3f, "px", 0.5f, onValueChange = { v ->
-                        beginDrag(); vm.updateLayer(layer.common.id, false) { it.copy(config = cfg.copy(strokeWidth = v)) }
+                        beginDrag(); vm.updateLayer(layer.common.id, false) { it.copy(config = (it.config as LayerConfig.Shape).copy(strokeWidth = v)) }
                     }, onCommit = ::endDrag)
                     StudioColorPickerRow("Stroke Color", cfg.strokeColorArgb) { col ->
-                        vm.updateLayer(layer.common.id) { it.copy(config = cfg.copy(strokeColorArgb = col)) }
+                        vm.updateLayer(layer.common.id) { it.copy(config = (it.config as LayerConfig.Shape).copy(strokeColorArgb = col)) }
                     }
-                    StudioColorPickerRow("Gradient End", cfg.gradientEndArgb) { v -> vm.updateLayer(layer.common.id) { it.copy(config = cfg.copy(gradientEndArgb = v)) } }
+                    StudioColorPickerRow("Gradient End", cfg.gradientEndArgb) { v -> vm.updateLayer(layer.common.id) { it.copy(config = (it.config as LayerConfig.Shape).copy(gradientEndArgb = v)) } }
                     StudioColorPickerRow("Fill Color", cfg.fillColorArgb) { col ->
-                        vm.updateLayer(layer.common.id) { it.copy(config = cfg.copy(fillColorArgb = col)) }
+                        vm.updateLayer(layer.common.id) { it.copy(config = (it.config as LayerConfig.Shape).copy(fillColorArgb = col)) }
                     }
                 }
             }
             is LayerConfig.Particles -> {
-                ExpandableSectionHeader("Creative emitter",expandedSections["emitter"]==true,{toggleAccordion(expandedSections,"emitter")}){
+                addSection("Creative emitter",expandedSections["emitter"]==true,{toggleAccordion(expandedSections,"emitter")}){
                     StudioChipSelector("Emitter",com.vexo.studio.model.ParticleEmitter.entries,cfg.emitter,{it.name}){v->vm.updateLayer(layer.common.id){l->l.copy(config=(l.config as LayerConfig.Particles).copy(emitter=v))}}
+                    if(cfg.emitter!=com.vexo.studio.model.ParticleEmitter.LEGACY)StudioSlider("Emitter Rotation",cfg.emitterAngle,-180f,180f,0f,"°",1f,onValueChange={v->beginDrag();vm.updateLayer(layer.common.id,false){it.copy(config=(it.config as LayerConfig.Particles).copy(emitterAngle=v))}},onCommit=::endDrag)
                     StudioSlider("Emitter X",cfg.emitterX,0.0f,1.0f,0.5f,"",0.01f,onValueChange={v->beginDrag();vm.updateLayer(layer.common.id,false){l->l.copy(config=(l.config as LayerConfig.Particles).copy(emitterX=v))}},onCommit=::endDrag)
                     StudioSlider("Emitter Y",cfg.emitterY,0.0f,1.0f,0.5f,"",0.01f,onValueChange={v->beginDrag();vm.updateLayer(layer.common.id,false){l->l.copy(config=(l.config as LayerConfig.Particles).copy(emitterY=v))}},onCommit=::endDrag)
                     StudioSlider("Emitter width",cfg.emitterWidth,0.0f,2.0f,1.0f,"",0.01f,onValueChange={v->beginDrag();vm.updateLayer(layer.common.id,false){l->l.copy(config=(l.config as LayerConfig.Particles).copy(emitterWidth=v))}},onCommit=::endDrag)
@@ -1311,90 +1594,158 @@ private fun PropertiesTab(
                     StudioSlider("Burst speed",cfg.burstSpeedMultiplier,0f,5f,1f,"x",.05f,onValueChange={v->beginDrag();vm.updateLayer(layer.common.id,false){l->l.copy(config=(l.config as LayerConfig.Particles).copy(burstSpeedMultiplier=v))}},onCommit=::endDrag)
                     StudioSlider("Reactive emission",cfg.reactiveEmission,0f,5f,0f,"x",.05f,onValueChange={v->beginDrag();vm.updateLayer(layer.common.id,false){l->l.copy(config=(l.config as LayerConfig.Particles).copy(reactiveEmission=v))}},onCommit=::endDrag)
                 }
-                ExpandableSectionHeader("Particle forces",expandedSections["particle_forces"]==true,{toggleAccordion(expandedSections,"particle_forces")}){
+                addSection("Particle forces",expandedSections["particle_forces"]==true,{toggleAccordion(expandedSections,"particle_forces")}){
+                    Text("MOTION PRESETS",style=MaterialTheme.typography.labelSmall)
+                    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())){
+                        com.vexo.studio.engine.scene.ParticleMotionStyle.entries.forEach{style->
+                            TextButton(onClick={vm.updateLayer(layer.common.id){it.copy(config=style.apply(it.config as LayerConfig.Particles))}}){Text(style.label)}
+                        }
+                    }
                     StudioSlider("Turbulence",cfg.turbulence,0f,3f,0f,"",.05f,onValueChange={v->beginDrag();vm.updateLayer(layer.common.id,false){l->l.copy(config=(l.config as LayerConfig.Particles).copy(turbulence=v))}},onCommit=::endDrag)
+                    StudioChipSelector("Boundary Mode",com.vexo.studio.model.ParticleBoundaryMode.entries,cfg.boundaryMode,{it.name}){v->vm.updateLayer(layer.common.id){it.copy(config=(it.config as LayerConfig.Particles).copy(boundaryMode=v))}}
+                    if(cfg.boundaryMode==com.vexo.studio.model.ParticleBoundaryMode.BOUNCE){
+                        StudioSlider("Boundary Restitution",cfg.boundaryRestitution,0f,1f,.8f,"x",.05f,onValueChange={v->beginDrag();vm.updateLayer(layer.common.id,false){it.copy(config=(it.config as LayerConfig.Particles).copy(boundaryRestitution=v))}},onCommit=::endDrag)
+                    }
+                    if(cfg.forceField==com.vexo.studio.model.ForceFieldType.VORTEX){
+                        StudioSlider("Vortex Center X",cfg.vortexCenterX,0f,1f,.5f,"",.01f,onValueChange={v->beginDrag();vm.updateLayer(layer.common.id,false){it.copy(config=(it.config as LayerConfig.Particles).copy(vortexCenterX=v))}},onCommit=::endDrag)
+                        StudioSlider("Vortex Center Y",cfg.vortexCenterY,0f,1f,.5f,"",.01f,onValueChange={v->beginDrag();vm.updateLayer(layer.common.id,false){it.copy(config=(it.config as LayerConfig.Particles).copy(vortexCenterY=v))}},onCommit=::endDrag)
+                        StudioSlider("Vortex Strength",cfg.vortexStrength,-3f,3f,1f,"x",.05f,onValueChange={v->beginDrag();vm.updateLayer(layer.common.id,false){it.copy(config=(it.config as LayerConfig.Particles).copy(vortexStrength=v))}},onCommit=::endDrag)
+                    }
                     StudioSlider("Attract / repel",cfg.centerForce,-3f,3f,0f,"",.05f,onValueChange={v->beginDrag();vm.updateLayer(layer.common.id,false){l->l.copy(config=(l.config as LayerConfig.Particles).copy(centerForce=v))}},onCommit=::endDrag)
                 }
-                ExpandableSectionHeader("Emission", expandedSections["Particles_Emission"] == true, { toggleAccordion(expandedSections, "Particles_Emission") }) {
+                addSection("Emission", expandedSections["Particles_Emission"] == true, { toggleAccordion(expandedSections, "Particles_Emission") }) {
                     StudioSlider("Spawn Interval", cfg.spawnTimeSec, 0.005f, 0.25f, 0.015f, "s", 0.005f, onValueChange = { v ->
-                        beginDrag(); vm.updateLayer(layer.common.id, false) { it.copy(config = cfg.copy(spawnTimeSec = v)) }
+                        beginDrag(); vm.updateLayer(layer.common.id, false) { it.copy(config = (it.config as LayerConfig.Particles).copy(spawnTimeSec = v)) }
                     }, onCommit = ::endDrag)
+                    StudioSlider("Lifetime Variation",cfg.lifetimeVariation,0f,1f,.3f,"x",.05f,onValueChange={v->beginDrag();vm.updateLayer(layer.common.id,false){it.copy(config=(it.config as LayerConfig.Particles).copy(lifetimeVariation=v))}},onCommit=::endDrag)
                     StudioSlider("Lifetime", cfg.lifetimeSec, 0.1f, 10f, 6f, "s", 0.1f, onValueChange = { v ->
-                        beginDrag(); vm.updateLayer(layer.common.id, false) { it.copy(config = cfg.copy(lifetimeSec = v)) }
+                        beginDrag(); vm.updateLayer(layer.common.id, false) { it.copy(config = (it.config as LayerConfig.Particles).copy(lifetimeSec = v)) }
                     }, onCommit = ::endDrag)
                     StudioChipSelector("Spawn Area", SpawnAreaType.entries, cfg.spawnArea, { it.label }) { s ->
-                        vm.updateLayer(layer.common.id) { it.copy(config = cfg.copy(spawnArea = s)) }
+                        vm.updateLayer(layer.common.id) { it.copy(config = (it.config as LayerConfig.Particles).copy(spawnArea = s)) }
                     }
                     RegisteredSlider("countLimit", cfg.countLimit.toFloat(), settings.showPropertyHelpHints, { v ->
-                        beginDrag(); vm.updateLayer(layer.common.id, false) { it.copy(config = cfg.copy(countLimit = v.toInt())) }
+                        beginDrag(); vm.updateLayer(layer.common.id, false) { it.copy(config = (it.config as LayerConfig.Particles).copy(countLimit = v.toInt())) }
                     }, ::endDrag)
                 }
-                ExpandableSectionHeader("Motion & forces", expandedSections["Particles_Motionforces"] == true, { toggleAccordion(expandedSections, "Particles_Motionforces") }) {
+                addSection("Motion & forces", expandedSections["Particles_Motionforces"] == true, { toggleAccordion(expandedSections, "Particles_Motionforces") }) {
                     StudioSlider("Speed Random", cfg.speedRandom, -300f, 300f, 80f, "", 1f, onValueChange = { v ->
-                        beginDrag(); vm.updateLayer(layer.common.id, false) { it.copy(config = cfg.copy(speedRandom = v)) }
+                        beginDrag(); vm.updateLayer(layer.common.id, false) { it.copy(config = (it.config as LayerConfig.Particles).copy(speedRandom = v)) }
                     }, onCommit = ::endDrag)
                     StudioSlider("Gravity X", cfg.gravityX, -300f, 300f, 0f, "", 1f, onValueChange = { v ->
-                        beginDrag(); vm.updateLayer(layer.common.id, false) { it.copy(config = cfg.copy(gravityX = v)) }
+                        beginDrag(); vm.updateLayer(layer.common.id, false) { it.copy(config = (it.config as LayerConfig.Particles).copy(gravityX = v)) }
                     }, onCommit = ::endDrag)
                     StudioSlider("Gravity Y", cfg.gravityY, -300f, 300f, 0f, "", 1f, onValueChange = { v ->
-                        beginDrag(); vm.updateLayer(layer.common.id, false) { it.copy(config = cfg.copy(gravityY = v)) }
+                        beginDrag(); vm.updateLayer(layer.common.id, false) { it.copy(config = (it.config as LayerConfig.Particles).copy(gravityY = v)) }
                     }, onCommit = ::endDrag)
                     StudioSlider("Vector Z", cfg.vectorAngleZ, -1f, 1f, 0f, "", 0.05f, onValueChange = { v ->
-                        beginDrag(); vm.updateLayer(layer.common.id, false) { it.copy(config = cfg.copy(vectorAngleZ = v)) }
+                        beginDrag(); vm.updateLayer(layer.common.id, false) { it.copy(config = (it.config as LayerConfig.Particles).copy(vectorAngleZ = v)) }
                     }, onCommit = ::endDrag)
                     StudioSlider("Side Wave Frequency", cfg.sideSineWaveFreq, 0f, 10f, 0f, "", 0.1f, onValueChange = { v ->
-                        beginDrag(); vm.updateLayer(layer.common.id, false) { it.copy(config = cfg.copy(sideSineWaveFreq = v)) }
+                        beginDrag(); vm.updateLayer(layer.common.id, false) { it.copy(config = (it.config as LayerConfig.Particles).copy(sideSineWaveFreq = v)) }
                     }, onCommit = ::endDrag)
                     StudioSlider("Side Wave Magnitude", cfg.sideSineWaveMag, 0f, 10f, 0f, "", 0.1f, onValueChange = { v ->
-                        beginDrag(); vm.updateLayer(layer.common.id, false) { it.copy(config = cfg.copy(sideSineWaveMag = v)) }
+                        beginDrag(); vm.updateLayer(layer.common.id, false) { it.copy(config = (it.config as LayerConfig.Particles).copy(sideSineWaveMag = v)) }
                     }, onCommit = ::endDrag)
                     StudioSlider("Side Wave Frequency Random",cfg.sideSineWaveFreqRandom,-10f,10f,0f,"",.05f,onValueChange={v->beginDrag();vm.updateLayer(layer.common.id,false){it.copy(config=(it.config as LayerConfig.Particles).copy(sideSineWaveFreqRandom=v))}},onCommit=::endDrag)
                     StudioSlider("Side Wave Magnitude Random",cfg.sideSineWaveMagRandom,-10f,10f,0f,"",.05f,onValueChange={v->beginDrag();vm.updateLayer(layer.common.id,false){it.copy(config=(it.config as LayerConfig.Particles).copy(sideSineWaveMagRandom=v))}},onCommit=::endDrag)
-                    StudioToggleRow("Random Vector", cfg.useRandomVectorInstead) { v -> vm.updateLayer(layer.common.id) { it.copy(config = cfg.copy(useRandomVectorInstead = v)) } }
-                    StudioToggleRow("Vector Relative To Center", cfg.vectorRelativeToCenter) { v -> vm.updateLayer(layer.common.id) { it.copy(config = cfg.copy(vectorRelativeToCenter = v)) } }
+                    StudioToggleRow("Random Vector", cfg.useRandomVectorInstead) { v -> vm.updateLayer(layer.common.id) { it.copy(config = (it.config as LayerConfig.Particles).copy(useRandomVectorInstead = v)) } }
+                    StudioToggleRow("Vector Relative To Center", cfg.vectorRelativeToCenter) { v -> vm.updateLayer(layer.common.id) { it.copy(config = (it.config as LayerConfig.Particles).copy(vectorRelativeToCenter = v)) } }
                     StudioChipSelector("Force Field", ForceFieldType.entries, cfg.forceField, { it.label }) { f ->
-                        vm.updateLayer(layer.common.id) { it.copy(config = cfg.copy(forceField = f)) }
+                        vm.updateLayer(layer.common.id) { it.copy(config = (it.config as LayerConfig.Particles).copy(forceField = f)) }
                     }
                     RegisteredSlider("speed", cfg.speed, settings.showPropertyHelpHints, { v ->
-                        beginDrag(); vm.updateLayer(layer.common.id, false) { it.copy(config = cfg.copy(speed = v)) }
+                        beginDrag(); vm.updateLayer(layer.common.id, false) { it.copy(config = (it.config as LayerConfig.Particles).copy(speed = v)) }
                     }, ::endDrag)
                     StudioSlider("Vector Angle", cfg.vectorAngleDeg, 0f, 360f, 270f, "deg", 5f, onValueChange = { v ->
-                        beginDrag(); vm.updateLayer(layer.common.id, false) { it.copy(config = cfg.copy(vectorAngleDeg = v)) }
+                        beginDrag(); vm.updateLayer(layer.common.id, false) { it.copy(config = (it.config as LayerConfig.Particles).copy(vectorAngleDeg = v)) }
                     }, onCommit = ::endDrag)
                 }
-                ExpandableSectionHeader("Size & fading", expandedSections["Particles_Sizefading"] == true, { toggleAccordion(expandedSections, "Particles_Sizefading") }) {
+                addSection("Size & fading", expandedSections["Particles_Sizefading"] == true, { toggleAccordion(expandedSections, "Particles_Sizefading") }) {
+                    Text("Audio-reactive size and opacity use the Burst provider and source selected under Creative emitter.",style=MaterialTheme.typography.labelSmall,color=palette.textSecondary)
+                    StudioSlider("Reactive Size",cfg.reactiveSize,-1f,3f,0f,"x",.05f,onValueChange={v->beginDrag();vm.updateLayer(layer.common.id,false){it.copy(config=(it.config as LayerConfig.Particles).copy(reactiveSize=v))}},onCommit=::endDrag)
+                    StudioSlider("Reactive Opacity",cfg.reactiveOpacity,-1f,1f,0f,"",.01f,onValueChange={v->beginDrag();vm.updateLayer(layer.common.id,false){it.copy(config=(it.config as LayerConfig.Particles).copy(reactiveOpacity=v))}},onCommit=::endDrag)
+                    TextButton(onClick={vm.updateLayer(layer.common.id){it.copy(config=com.vexo.studio.engine.scene.ParticleCreativeTools.resetReactivity(it.config as LayerConfig.Particles))}}){Text("RESET SIZE & OPACITY RESPONSE")}
                     StudioSlider("Fade-in Size",cfg.fadeInSize,0f,20f,3f,"",.1f,onValueChange={v->beginDrag();vm.updateLayer(layer.common.id,false){it.copy(config=(it.config as LayerConfig.Particles).copy(fadeInSize=v))}},onCommit=::endDrag)
                     StudioSlider("Start Size", cfg.startSize, 0f, 20f, 2f, "", 0.1f, onValueChange = { v ->
-                        beginDrag(); vm.updateLayer(layer.common.id, false) { it.copy(config = cfg.copy(startSize = v)) }
+                        beginDrag(); vm.updateLayer(layer.common.id, false) { it.copy(config = (it.config as LayerConfig.Particles).copy(startSize = v)) }
                     }, onCommit = ::endDrag)
                     StudioSlider("End Size", cfg.endSize, 0f, 20f, 4f, "", 0.1f, onValueChange = { v ->
-                        beginDrag(); vm.updateLayer(layer.common.id, false) { it.copy(config = cfg.copy(endSize = v)) }
+                        beginDrag(); vm.updateLayer(layer.common.id, false) { it.copy(config = (it.config as LayerConfig.Particles).copy(endSize = v)) }
                     }, onCommit = ::endDrag)
                     StudioSlider("Random End Size", cfg.endSizeRandom, 0f, 20f, 0f, "", 0.1f, onValueChange = { v ->
-                        beginDrag(); vm.updateLayer(layer.common.id, false) { it.copy(config = cfg.copy(endSizeRandom = v)) }
+                        beginDrag(); vm.updateLayer(layer.common.id, false) { it.copy(config = (it.config as LayerConfig.Particles).copy(endSizeRandom = v)) }
                     }, onCommit = ::endDrag)
                     StudioSlider("Size Aspect Ratio",cfg.sizeAspectRatio,.1f,10f,1f,"x",.05f,onValueChange={v->beginDrag();vm.updateLayer(layer.common.id,false){it.copy(config=(it.config as LayerConfig.Particles).copy(sizeAspectRatio=v))}},onCommit=::endDrag)
                     StudioSlider("Fade In / Out", cfg.fadeInAndOutTime, 0.02f, 0.49f, 0.15f, "", 0.01f, onValueChange = { v ->
-                        beginDrag(); vm.updateLayer(layer.common.id, false) { it.copy(config = cfg.copy(fadeInAndOutTime = v)) }
+                        beginDrag(); vm.updateLayer(layer.common.id, false) { it.copy(config = (it.config as LayerConfig.Particles).copy(fadeInAndOutTime = v)) }
                     }, onCommit = ::endDrag)
                     StudioSlider("Particle Scale", cfg.particleScale, 0.1f, 3f, 0.65f, "x", 0.05f, onValueChange = { v ->
-                        beginDrag(); vm.updateLayer(layer.common.id, false) { it.copy(config = cfg.copy(particleScale = v)) }
+                        beginDrag(); vm.updateLayer(layer.common.id, false) { it.copy(config = (it.config as LayerConfig.Particles).copy(particleScale = v)) }
                     }, onCommit = ::endDrag)
                 }
-                ExpandableSectionHeader("Perspective", expandedSections["Particles_Perspective"] == true, { toggleAccordion(expandedSections, "Particles_Perspective") }) {
+                addSection("Perspective", expandedSections["Particles_Perspective"] == true, { toggleAccordion(expandedSections, "Particles_Perspective") }) {
                     StudioSlider("Perspective Depth (0 = 2D)", cfg.perspectiveDepth, 0f, 2000f, 900f, "", 10f, onValueChange = { v ->
-                        beginDrag(); vm.updateLayer(layer.common.id, false) { it.copy(config = cfg.copy(perspectiveDepth = v)) }
+                        beginDrag(); vm.updateLayer(layer.common.id, false) { it.copy(config = (it.config as LayerConfig.Particles).copy(perspectiveDepth = v)) }
                     }, onCommit = ::endDrag)
                     StudioSlider("Perspective FOV", cfg.perspectiveFov, 20f, 150f, 48.75f, "deg", 0.5f, onValueChange = { v ->
-                        beginDrag(); vm.updateLayer(layer.common.id, false) { it.copy(config = cfg.copy(perspectiveFov = v)) }
+                        beginDrag(); vm.updateLayer(layer.common.id, false) { it.copy(config = (it.config as LayerConfig.Particles).copy(perspectiveFov = v)) }
                     }, onCommit = ::endDrag)
                     StudioSlider("Near Camera Fade", cfg.nearCameraFadeOutDistance, 0f, 500f, 75f, "", 1f, onValueChange = { v ->
-                        beginDrag(); vm.updateLayer(layer.common.id, false) { it.copy(config = cfg.copy(nearCameraFadeOutDistance = v)) }
+                        beginDrag(); vm.updateLayer(layer.common.id, false) { it.copy(config = (it.config as LayerConfig.Particles).copy(nearCameraFadeOutDistance = v)) }
                     }, onCommit = ::endDrag)
                 }
-                ExpandableSectionHeader("Texture, mirrors & trails",expandedSections["Particles_texture"]==true,{toggleAccordion(expandedSections,"Particles_texture")}){
+                addSection("Particle shapes & rotation",expandedSections["particle_shapes"]==true,{toggleAccordion(expandedSections,"particle_shapes")}){
+                    var showShapes by remember { mutableStateOf(false) }
+                    HoldFullscreenOverlay(showShapes)
+                    Box {
+                        TextButton(onClick = { showShapes = true }) {
+                            Text("Shape · ${cfg.particleShape.label}")
+                        }
+                        DropdownMenu(expanded = showShapes, onDismissRequest = { showShapes = false }) {
+                            com.vexo.studio.model.ParticleShape.entries.forEach { shape ->
+                                DropdownMenuItem(
+                                    text = { Text(shape.label, color = if (cfg.particleShape == shape) palette.accent else palette.textPrimary) },
+                                    onClick = {
+                                        showShapes = false
+                                        vm.updateLayer(layer.common.id) { it.copy(config = (it.config as LayerConfig.Particles).copy(particleShape = shape)) }
+                                    }
+                                )
+                            }
+                        }
+                    }
+                    fun editParticle(action: LayerConfig.Particles.() -> LayerConfig.Particles) {
+                        beginDrag()
+                        vm.updateLayer(layer.common.id, false) { it.copy(config = (it.config as LayerConfig.Particles).action()) }
+                    }
+                    StudioSlider("Size variation", cfg.particleSizeVariation * 100f, 0f, 90f, 0f, "%", 1f,
+                        onValueChange = { v -> editParticle { copy(particleSizeVariation = v / 100f) } }, onCommit = ::endDrag)
+                    if (cfg.trailLength > 0f) {
+                        Text("Rotation follows velocity while trails are active.", style = MaterialTheme.typography.labelSmall, color = palette.textSecondary)
+                    } else {
+                        StudioToggleRow("Random rotation", cfg.randomRotation) { v ->
+                            vm.updateLayer(layer.common.id) { it.copy(config = (it.config as LayerConfig.Particles).copy(randomRotation = v)) }
+                        }
+                        StudioSlider("Initial rotation", cfg.initialRotationDegrees, -180f, 180f, 0f, "°", 1f,
+                            onValueChange = { v -> editParticle { copy(initialRotationDegrees = v) } }, onCommit = ::endDrag)
+                        StudioSlider("Spin speed", cfg.spinDegreesPerSecond, -720f, 720f, 0f, "°/s", 5f,
+                            onValueChange = { v -> editParticle { copy(spinDegreesPerSecond = v) } }, onCommit = ::endDrag)
+                        StudioSlider("Spin variation", cfg.spinVariationDegreesPerSecond, 0f, 720f, 0f, "°/s", 5f,
+                            onValueChange = { v -> editParticle { copy(spinVariationDegreesPerSecond = v) } }, onCommit = ::endDrag)
+                    }
+                    TextButton(onClick = {
+                        vm.updateLayer(layer.common.id) {
+                            it.copy(config = (it.config as LayerConfig.Particles).copy(
+                                particleShape = com.vexo.studio.model.ParticleShape.TEXTURE,
+                                randomRotation = false, spinDegreesPerSecond = 0f, initialRotationDegrees = 0f,
+                                spinVariationDegreesPerSecond = 0f, particleSizeVariation = 0f
+                            ))
+                        }
+                    }) { Text("Reset particle appearance") }
+                }
+                addSection("Texture, mirrors & trails",expandedSections["Particles_texture"]==true,{toggleAccordion(expandedSections,"Particles_texture")}){
                     MediaAssetButton("IMPORT PARTICLE TEXTURE"){uri->vm.attachLayerAsset(layer.common.id,uri,"particle")}
-                    StudioChipSelector("Sprite", (listOf("internalres:particle_circle_blur4","internalres:white","internalres:flare")+cfg.customImage).distinct(),cfg.customImage,{it.substringAfterLast('/').substringAfter("internalres:")}){v->vm.updateLayer(layer.common.id){it.copy(config=(it.config as LayerConfig.Particles).copy(customImage=v))}}
+                    StudioChipSelector("Sprite", (listOf("internalres:particle_circle_blur4","internalres:white","internalres:flare")+cfg.customImage).distinct(),cfg.customImage,{it.substringAfterLast('/').substringAfter("internalres:")}){v->vm.updateLayer(layer.common.id){it.copy(config=(it.config as LayerConfig.Particles).copy(customImage=v,particleShape=com.vexo.studio.model.ParticleShape.TEXTURE))}}
                     StudioToggleRow("Mirror X",cfg.mirrorX){v->vm.updateLayer(layer.common.id){it.copy(config=(it.config as LayerConfig.Particles).copy(mirrorX=v))}}
                     StudioToggleRow("Mirror Y",cfg.mirrorY){v->vm.updateLayer(layer.common.id){it.copy(config=(it.config as LayerConfig.Particles).copy(mirrorY=v))}}
                     StudioToggleRow("Velocity Angle",cfg.velocityAngle){v->vm.updateLayer(layer.common.id){it.copy(config=(it.config as LayerConfig.Particles).copy(velocityAngle=v))}}
@@ -1402,28 +1753,44 @@ private fun PropertiesTab(
                     StudioSlider("Random Seed",cfg.seed.toFloat(),0f,10000f,42f,"",1f,onValueChange={v->beginDrag();vm.updateLayer(layer.common.id,false){it.copy(config=(it.config as LayerConfig.Particles).copy(seed=v.toInt()))}},onCommit=::endDrag)
                     MeasureBindingControls("Overall Speed",cfg.measureOverallSpeed,uiState.project.audioProviders.map{it.index},::beginDrag,::endDrag){v,undo->vm.updateLayer(layer.common.id,undo){it.copy(config=(it.config as LayerConfig.Particles).copy(measureOverallSpeed=v))}}
                 }
-                ExpandableSectionHeader("Colors", expandedSections["Particles_Colors"] == true, { toggleAccordion(expandedSections, "Particles_Colors") }) {
+                addSection("Colors", expandedSections["Particles_Colors"] == true, { toggleAccordion(expandedSections, "Particles_Colors") }) {
+                    StudioChipSelector("Particle Color Mode",com.vexo.studio.model.ParticleColorMode.entries,cfg.colorMode,{it.name.replace('_',' ')}){v->vm.updateLayer(layer.common.id){it.copy(config=(it.config as LayerConfig.Particles).copy(colorMode=v))}}
+                    if(cfg.colorMode==com.vexo.studio.model.ParticleColorMode.RAINBOW)Text("Rainbow uses per-particle hues. Tint and lifetime alpha still apply.",style=MaterialTheme.typography.labelSmall,color=palette.textSecondary)
                     StudioColorPickerRow("Particle Tint",cfg.colorArgb){v->vm.updateLayer(layer.common.id){it.copy(config=(it.config as LayerConfig.Particles).copy(colorArgb=v))}}
                     StudioColorPickerRow("Color From", cfg.colorFromArgb) { col ->
-                        vm.updateLayer(layer.common.id) { it.copy(config = cfg.copy(colorFromArgb = col)) }
+                        vm.updateLayer(layer.common.id) { it.copy(config = (it.config as LayerConfig.Particles).copy(colorFromArgb = col)) }
                     }
                     StudioColorPickerRow("Color To", cfg.colorToArgb) { col ->
-                        vm.updateLayer(layer.common.id) { it.copy(config = cfg.copy(colorToArgb = col)) }
+                        vm.updateLayer(layer.common.id) { it.copy(config = (it.config as LayerConfig.Particles).copy(colorToArgb = col)) }
                     }
                 }
             }
             is LayerConfig.BlurEffect -> {
-                ExpandableSectionHeader("Source & compositing", expandedSections["BlurEffect_Sourcecompositing"] == true, { toggleAccordion(expandedSections, "BlurEffect_Sourcecompositing") }) {
-                    StudioChipSelector("Source Composition", uiState.project.compositions.map { it.index }.filter { it != uiState.selectedCompositionIndex }, cfg.sourceCompositionIndex, { "Composition $it" }) { v -> vm.updateLayer(layer.common.id) { it.copy(config = cfg.copy(sourceCompositionIndex = v)) } }
-                    StudioToggleRow("Show Unblurred Content", cfg.showUnblurredContent) { v -> vm.updateLayer(layer.common.id) { it.copy(config = cfg.copy(showUnblurredContent = v)) } }
+                addSection("Source & compositing", expandedSections["BlurEffect_Sourcecompositing"] == true, { toggleAccordion(expandedSections, "BlurEffect_Sourcecompositing") }) {
+                    StudioChipSelector("Source Composition", uiState.project.compositions.map { it.index }.filter { it != uiState.selectedCompositionIndex }, cfg.sourceCompositionIndex, { "Composition $it" }) { v -> vm.updateLayer(layer.common.id) { it.copy(config = (it.config as LayerConfig.BlurEffect).copy(sourceCompositionIndex = v)) } }
+                    StudioToggleRow("Show Unblurred Content", cfg.showUnblurredContent) { v -> vm.updateLayer(layer.common.id) { it.copy(config = (it.config as LayerConfig.BlurEffect).copy(showUnblurredContent = v)) } }
                     StudioToggleRow("Show Unblurred Under", cfg.showUnblurredContentUnder) { s ->
-                        vm.updateLayer(layer.common.id) { it.copy(config = cfg.copy(showUnblurredContentUnder = s)) }
+                        vm.updateLayer(layer.common.id) { it.copy(config = (it.config as LayerConfig.BlurEffect).copy(showUnblurredContentUnder = s)) }
                     }
                 }
-                ExpandableSectionHeader("Blur parameters", expandedSections["BlurEffect_Blurparameters"] == true, { toggleAccordion(expandedSections, "BlurEffect_Blurparameters") }) {
+                addSection("Blur parameters", expandedSections["BlurEffect_Blurparameters"] == true, { toggleAccordion(expandedSections, "BlurEffect_Blurparameters") }) {
                     MediaAssetButton("IMPORT BLUR MASK"){uri->vm.attachLayerAsset(layer.common.id,uri,"mask")}
                     TextButton(onClick={vm.updateLayer(layer.common.id){it.copy(config=(it.config as LayerConfig.BlurEffect).copy(maskImage=""))}}){Text("CLEAR MASK")}
+                    StudioChipSelector("Mask Composition",listOf(-1)+uiState.project.compositions.map{it.index}.filter{it!=uiState.selectedCompositionIndex},cfg.maskImage.removePrefix("composition:").toIntOrNull()?:-1,{if(it<0)"NONE / FILE" else "COMPOSITION $it"}){v->vm.updateLayer(layer.common.id){l->l.copy(config=(l.config as LayerConfig.BlurEffect).copy(maskImage=if(v<0)"" else "composition:$v"))}}
+                    if(cfg.maskImage.isNotBlank()&&cfg.maskImage!="internalres:transparent"){
+                        StudioChipSelector("Blur Mask Mode",com.vexo.studio.model.MaskMode.entries,cfg.maskMode,{it.label}){v->vm.updateLayer(layer.common.id){it.copy(config=(it.config as LayerConfig.BlurEffect).copy(maskMode=v))}}
+                        StudioSlider("Mask Strength",cfg.maskStrength,0f,1f,1f,"",.01f,onValueChange={v->beginDrag();vm.updateLayer(layer.common.id,false){it.copy(config=(it.config as LayerConfig.BlurEffect).copy(maskStrength=v))}},onCommit=::endDrag)
+                        StudioSlider("Mask Contrast",cfg.maskContrast,.25f,8f,1f,"x",.05f,onValueChange={v->beginDrag();vm.updateLayer(layer.common.id,false){it.copy(config=(it.config as LayerConfig.BlurEffect).copy(maskContrast=v))}},onCommit=::endDrag)
+                        StudioToggleRow("Mask Original Content",cfg.maskOriginalContent){v->vm.updateLayer(layer.common.id){it.copy(config=(it.config as LayerConfig.BlurEffect).copy(maskOriginalContent=v))}}
+                        StudioToggleRow("Screen-space Mask",cfg.maskScreenSpace){v->vm.updateLayer(layer.common.id){it.copy(config=(it.config as LayerConfig.BlurEffect).copy(maskScreenSpace=v))}}
+                        TextButton(onClick={vm.updateLayer(layer.common.id){it.copy(config=com.vexo.studio.engine.scene.EffectPropertyTools.resetMask(it.config as LayerConfig.BlurEffect))}}){Text("RESET MASK CONTROLS")}
+                    }
                     Text("QUICK BLUR STYLES",style=MaterialTheme.typography.labelSmall)
+                    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())){
+                    TextButton(onClick={vm.updateLayer(layer.common.id){it.copy(config=com.vexo.studio.engine.scene.EffectPropertyTools.resetBlur(it.config as LayerConfig.BlurEffect))}}){Text("RESET BLUR")}
+                    TextButton(onClick={vm.updateLayer(layer.common.id){it.copy(config=com.vexo.studio.engine.scene.EffectPropertyTools.resetBloom(it.config as LayerConfig.BlurEffect))}}){Text("RESET BLOOM")}
+                    TextButton(onClick={vm.updateLayer(layer.common.id){it.copy(config=com.vexo.studio.engine.scene.EffectPropertyTools.resetGlow(it.config as LayerConfig.BlurEffect))}}){Text("RESET GLOW")}
+                    }
                     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())){
                         com.vexo.studio.engine.scene.BlurStyle.entries.forEach{style->
                             TextButton(onClick={vm.updateLayer(layer.common.id){it.copy(config=style.apply(it.config as LayerConfig.BlurEffect))}}){Text(style.label)}
@@ -1436,9 +1803,11 @@ private fun PropertiesTab(
                     StudioSlider("Radial Center X",cfg.radialCenterX,0f,1f,0.5f,"",0.01f,onValueChange={v->beginDrag();vm.updateLayer(layer.common.id,false){it.copy(config=(it.config as LayerConfig.BlurEffect).copy(radialCenterX=v))}},onCommit=::endDrag)
                     StudioSlider("Radial Center Y",cfg.radialCenterY,0f,1f,0.5f,"",0.01f,onValueChange={v->beginDrag();vm.updateLayer(layer.common.id,false){it.copy(config=(it.config as LayerConfig.BlurEffect).copy(radialCenterY=v))}},onCommit=::endDrag)
                     }
+                    StudioChipSelector("Bloom Extraction",com.vexo.studio.model.BloomExtraction.entries,cfg.bloomExtraction,{it.name.replace('_',' ')}){v->vm.updateLayer(layer.common.id){it.copy(config=(it.config as LayerConfig.BlurEffect).copy(bloomExtraction=v))}}
                     StudioSlider("Bloom Threshold",cfg.bloomThreshold,0f,1f,0f,"",0.01f,onValueChange={v->beginDrag();vm.updateLayer(layer.common.id,false){it.copy(config=(it.config as LayerConfig.BlurEffect).copy(bloomThreshold=v))}},onCommit=::endDrag)
                     StudioSlider("Bloom Soft Knee",cfg.bloomKnee,0f,0.5f,0.1f,"",0.01f,onValueChange={v->beginDrag();vm.updateLayer(layer.common.id,false){it.copy(config=(it.config as LayerConfig.BlurEffect).copy(bloomKnee=v))}},onCommit=::endDrag)
                     StudioSlider("Bloom Intensity",cfg.bloomIntensity,0f,4f,1f,"",0.05f,onValueChange={v->beginDrag();vm.updateLayer(layer.common.id,false){it.copy(config=(it.config as LayerConfig.BlurEffect).copy(bloomIntensity=v))}},onCommit=::endDrag)
+                    StudioChipSelector("Blur Edge Mode",com.vexo.studio.model.EffectEdgeMode.entries,cfg.blurEdgeMode,{it.name}){v->vm.updateLayer(layer.common.id){it.copy(config=(it.config as LayerConfig.BlurEffect).copy(blurEdgeMode=v))}}
                     StudioSlider("Blur Direction",cfg.blurAngleDeg,-180f,180f,0f,"°",1f,onValueChange={v->beginDrag();vm.updateLayer(layer.common.id,false){it.copy(config=(it.config as LayerConfig.BlurEffect).copy(blurAngleDeg=v))}},onCommit=::endDrag)
                     StudioSlider("Cross Axis Spread",cfg.blurCrossAxis,0f,2f,1f,"x",.02f,onValueChange={v->beginDrag();vm.updateLayer(layer.common.id,false){it.copy(config=(it.config as LayerConfig.BlurEffect).copy(blurCrossAxis=v))}},onCommit=::endDrag)
                     MeasureBindingControls("Blur Audio Binding",cfg.measureBlur,uiState.project.audioProviders.map{it.index},::beginDrag,::endDrag){v,undo->vm.updateLayer(layer.common.id,undo){it.copy(config=(it.config as LayerConfig.BlurEffect).copy(measureBlur=v))}}
@@ -1484,16 +1853,16 @@ private fun PropertiesTab(
                     }},onCommit=::endDrag)
                     StudioColorPickerRow("Glow 3 Color",cfg.layer3ColorArgb){v->vm.updateLayer(layer.common.id){it.copy(config=(it.config as LayerConfig.BlurEffect).copy(layer3ColorArgb=v))}}
                     RegisteredSlider("blurRadius", cfg.blurRadius, settings.showPropertyHelpHints, { v ->
-                        beginDrag(); vm.updateLayer(layer.common.id, false) { it.copy(config = cfg.copy(blurRadius = v)) }
+                        beginDrag(); vm.updateLayer(layer.common.id, false) { it.copy(config = (it.config as LayerConfig.BlurEffect).copy(blurRadius = v)) }
                     }, ::endDrag)
                     RegisteredSlider("blurMultiplier", cfg.blurMultiplier, settings.showPropertyHelpHints, { v ->
-                        beginDrag(); vm.updateLayer(layer.common.id, false) { it.copy(config = cfg.copy(blurMultiplier = v)) }
+                        beginDrag(); vm.updateLayer(layer.common.id, false) { it.copy(config = (it.config as LayerConfig.BlurEffect).copy(blurMultiplier = v)) }
                     }, ::endDrag)
                 }
             }
             is LayerConfig.RgbSplitEffect -> {
-                ExpandableSectionHeader("Source & blend", expandedSections["RgbSplitEffect_Sourceblend"] == true, { toggleAccordion(expandedSections, "RgbSplitEffect_Sourceblend") }) {
-                    StudioChipSelector("Source Composition", uiState.project.compositions.map { it.index }.filter { it != uiState.selectedCompositionIndex }, cfg.targetCompositionIndex, { "Composition $it" }) { v -> vm.updateLayer(layer.common.id) { it.copy(config = cfg.copy(targetCompositionIndex = v)) } }
+                addSection("Source & blend", expandedSections["RgbSplitEffect_Sourceblend"] == true, { toggleAccordion(expandedSections, "RgbSplitEffect_Sourceblend") }) {
+                    StudioChipSelector("Source Composition", uiState.project.compositions.map { it.index }.filter { it != uiState.selectedCompositionIndex }, cfg.targetCompositionIndex, { "Composition $it" }) { v -> vm.updateLayer(layer.common.id) { it.copy(config = (it.config as LayerConfig.RgbSplitEffect).copy(targetCompositionIndex = v)) } }
                     StudioChipSelector("Effect Blend",BlendMode.entries,cfg.effectBlendMode?:cfg.blendModeContent,{it.label}){v->vm.updateLayer(layer.common.id){l->
                         val current=l.config as LayerConfig.RgbSplitEffect
                         l.copy(config=current.copy(effectBlendMode=v,blendModeContent=if(current.effectBlendMode==null)BlendMode.ALPHA else current.blendModeContent))
@@ -1505,8 +1874,18 @@ private fun PropertiesTab(
                     StudioToggleRow("Source Under",cfg.showUnblurredContentUnder){v->vm.updateLayer(layer.common.id){it.copy(config=(it.config as LayerConfig.RgbSplitEffect).copy(showUnblurredContentUnder=v))}}
                     StudioToggleRow("Source Above",cfg.showUnblurredContent){v->vm.updateLayer(layer.common.id){it.copy(config=(it.config as LayerConfig.RgbSplitEffect).copy(showUnblurredContent=v))}}
                 }
-                ExpandableSectionHeader("Channel offsets", expandedSections["RgbSplitEffect_Channeloffsets"] == true, { toggleAccordion(expandedSections, "RgbSplitEffect_Channeloffsets") }) {
+                addSection("Channel offsets", expandedSections["RgbSplitEffect_Channeloffsets"] == true, { toggleAccordion(expandedSections, "RgbSplitEffect_Channeloffsets") }) {
+                    TextButton(onClick={vm.updateLayer(layer.common.id){it.copy(config=com.vexo.studio.engine.scene.EffectPropertyTools.resetRgb(it.config as LayerConfig.RgbSplitEffect))}}){Text("RESET OFFSETS")}
+                    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())){
+                        com.vexo.studio.engine.scene.RgbEffectStyle.entries.forEach{style->
+                            TextButton(onClick={vm.updateLayer(layer.common.id){it.copy(config=style.apply(it.config as LayerConfig.RgbSplitEffect))}}){Text(style.label)}
+                        }
+                    }
                     StudioChipSelector("Aberration Mode",com.vexo.studio.model.AberrationMode.entries,cfg.aberrationMode,{it.name.replace('_',' ')}){v->vm.updateLayer(layer.common.id){it.copy(config=(it.config as LayerConfig.RgbSplitEffect).copy(aberrationMode=v))}}
+                    StudioChipSelector("RGB Edge Mode",com.vexo.studio.model.EffectEdgeMode.entries,cfg.edgeMode,{it.name}){v->vm.updateLayer(layer.common.id){it.copy(config=(it.config as LayerConfig.RgbSplitEffect).copy(edgeMode=v))}}
+                    StudioSlider("Red Displacement",cfg.redDisplacement,-2f,2f,1f,"x",.01f,onValueChange={v->beginDrag();vm.updateLayer(layer.common.id,false){it.copy(config=(it.config as LayerConfig.RgbSplitEffect).copy(redDisplacement=v))}},onCommit=::endDrag)
+                    StudioSlider("Green Displacement",cfg.greenDisplacement,-2f,2f,0f,"x",.01f,onValueChange={v->beginDrag();vm.updateLayer(layer.common.id,false){it.copy(config=(it.config as LayerConfig.RgbSplitEffect).copy(greenDisplacement=v))}},onCommit=::endDrag)
+                    StudioSlider("Blue Displacement",cfg.blueDisplacement,-2f,2f,-1f,"x",.01f,onValueChange={v->beginDrag();vm.updateLayer(layer.common.id,false){it.copy(config=(it.config as LayerConfig.RgbSplitEffect).copy(blueDisplacement=v))}},onCommit=::endDrag)
                     StudioSlider("Effect Mix",cfg.aberrationMix,0f,1f,1f,"",0.01f,onValueChange={v->beginDrag();vm.updateLayer(layer.common.id,false){it.copy(config=(it.config as LayerConfig.RgbSplitEffect).copy(aberrationMix=v))}},onCommit=::endDrag)
                     if(cfg.aberrationMode==com.vexo.studio.model.AberrationMode.RADIAL){
                     StudioSlider("Center X",cfg.aberrationCenterX,0f,1f,0.5f,"",0.01f,onValueChange={v->beginDrag();vm.updateLayer(layer.common.id,false){it.copy(config=(it.config as LayerConfig.RgbSplitEffect).copy(aberrationCenterX=v))}},onCommit=::endDrag)
@@ -1515,31 +1894,38 @@ private fun PropertiesTab(
                     MeasureBindingControls("RGB Split Audio Binding",cfg.splitMeasure,uiState.project.audioProviders.map{it.index},::beginDrag,::endDrag){v,undo->vm.updateLayer(layer.common.id,undo){it.copy(config=(it.config as LayerConfig.RgbSplitEffect).copy(splitMeasure=v))}}
                     MeasureBindingControls("RGB Multiplier Audio Binding",cfg.splitMultiplierMeasure,uiState.project.audioProviders.map{it.index},::beginDrag,::endDrag){v,undo->vm.updateLayer(layer.common.id,undo){it.copy(config=(it.config as LayerConfig.RgbSplitEffect).copy(splitMultiplierMeasure=v))}}
                     StudioSlider("Split Y", cfg.splitAmountY, -0.1f, 0.1f, 0.008f, "", 0.002f, onValueChange = { v ->
-                        beginDrag(); vm.updateLayer(layer.common.id, false) { it.copy(config = cfg.copy(splitAmountY = v)) }
+                        beginDrag(); vm.updateLayer(layer.common.id, false) { it.copy(config = (it.config as LayerConfig.RgbSplitEffect).copy(splitAmountY = v)) }
                     }, onCommit = ::endDrag)
                     RegisteredSlider("splitMultiplier", cfg.splitMultiplier, settings.showPropertyHelpHints, { v ->
-                        beginDrag(); vm.updateLayer(layer.common.id, false) { it.copy(config = cfg.copy(splitMultiplier = v)) }
+                        beginDrag(); vm.updateLayer(layer.common.id, false) { it.copy(config = (it.config as LayerConfig.RgbSplitEffect).copy(splitMultiplier = v)) }
                     }, ::endDrag)
                     StudioSlider("Split X", cfg.splitAmountX, -0.1f, 0.1f, 0.015f, "", 0.002f, onValueChange = { v ->
-                        beginDrag(); vm.updateLayer(layer.common.id, false) { it.copy(config = cfg.copy(splitAmountX = v)) }
+                        beginDrag(); vm.updateLayer(layer.common.id, false) { it.copy(config = (it.config as LayerConfig.RgbSplitEffect).copy(splitAmountX = v)) }
                     }, onCommit = ::endDrag)
                 }
-                ExpandableSectionHeader("Channel colors", expandedSections["RgbSplitEffect_Channelcolors"] == true, { toggleAccordion(expandedSections, "RgbSplitEffect_Channelcolors") }) {
-                    StudioColorPickerRow("Green Channel", cfg.splitColor1Argb) { v -> vm.updateLayer(layer.common.id) { it.copy(config = cfg.copy(splitColor1Argb = v)) } }
-                    StudioColorPickerRow("Blue Channel", cfg.splitColor2Argb) { v -> vm.updateLayer(layer.common.id) { it.copy(config = cfg.copy(splitColor2Argb = v)) } }
+                addSection("Channel colors", expandedSections["RgbSplitEffect_Channelcolors"] == true, { toggleAccordion(expandedSections, "RgbSplitEffect_Channelcolors") }) {
+                    TextButton(onClick={vm.updateLayer(layer.common.id){it.copy(config=com.vexo.studio.engine.scene.EffectPropertyTools.resetRgbColors(it.config as LayerConfig.RgbSplitEffect))}}){Text("RESET CHANNEL COLORS")}
+                    StudioColorPickerRow("Green Channel", cfg.splitColor1Argb) { v -> vm.updateLayer(layer.common.id) { it.copy(config = (it.config as LayerConfig.RgbSplitEffect).copy(splitColor1Argb = v)) } }
+                    StudioColorPickerRow("Blue Channel", cfg.splitColor2Argb) { v -> vm.updateLayer(layer.common.id) { it.copy(config = (it.config as LayerConfig.RgbSplitEffect).copy(splitColor2Argb = v)) } }
                     StudioColorPickerRow("Channel 0", cfg.splitColor0Argb) { col ->
-                        vm.updateLayer(layer.common.id) { it.copy(config = cfg.copy(splitColor0Argb = col)) }
+                        vm.updateLayer(layer.common.id) { it.copy(config = (it.config as LayerConfig.RgbSplitEffect).copy(splitColor0Argb = col)) }
                     }
                 }
             }
             is LayerConfig.MotionBlurEffect -> {
-                ExpandableSectionHeader("Source & blend", expandedSections["MotionBlurEffect_Sourceblend"] == true, { toggleAccordion(expandedSections, "MotionBlurEffect_Sourceblend") }) {
-                    StudioChipSelector("Source Composition", uiState.project.compositions.map { it.index }.filter { it != uiState.selectedCompositionIndex }, cfg.targetCompositionIndex, { "Composition $it" }) { v -> vm.updateLayer(layer.common.id) { it.copy(config = cfg.copy(targetCompositionIndex = v)) } }
-                    StudioToggleRow("Show Source Under", cfg.showUnblurredContentUnder) { v -> vm.updateLayer(layer.common.id) { it.copy(config = cfg.copy(showUnblurredContentUnder = v)) } }
-                    StudioToggleRow("Show Source Above", cfg.showUnblurredContent) { v -> vm.updateLayer(layer.common.id) { it.copy(config = cfg.copy(showUnblurredContent = v)) } }
-                    StudioChipSelector("Content Blend", BlendMode.entries, cfg.blendModeContent, { it.label }) { v -> vm.updateLayer(layer.common.id) { it.copy(config = cfg.copy(blendModeContent = v)) } }
+                addSection("Source & blend", expandedSections["MotionBlurEffect_Sourceblend"] == true, { toggleAccordion(expandedSections, "MotionBlurEffect_Sourceblend") }) {
+                    StudioChipSelector("Source Composition", uiState.project.compositions.map { it.index }.filter { it != uiState.selectedCompositionIndex }, cfg.targetCompositionIndex, { "Composition $it" }) { v -> vm.updateLayer(layer.common.id) { it.copy(config = (it.config as LayerConfig.MotionBlurEffect).copy(targetCompositionIndex = v)) } }
+                    StudioToggleRow("Show Source Under", cfg.showUnblurredContentUnder) { v -> vm.updateLayer(layer.common.id) { it.copy(config = (it.config as LayerConfig.MotionBlurEffect).copy(showUnblurredContentUnder = v)) } }
+                    StudioToggleRow("Show Source Above", cfg.showUnblurredContent) { v -> vm.updateLayer(layer.common.id) { it.copy(config = (it.config as LayerConfig.MotionBlurEffect).copy(showUnblurredContent = v)) } }
+                    StudioChipSelector("Content Blend", BlendMode.entries, cfg.blendModeContent, { it.label }) { v -> vm.updateLayer(layer.common.id) { it.copy(config = (it.config as LayerConfig.MotionBlurEffect).copy(blendModeContent = v)) } }
                 }
-                ExpandableSectionHeader("Motion trail", expandedSections["MotionBlurEffect_Motiontrail"] == true, { toggleAccordion(expandedSections, "MotionBlurEffect_Motiontrail") }) {
+                addSection("Motion trail", expandedSections["MotionBlurEffect_Motiontrail"] == true, { toggleAccordion(expandedSections, "MotionBlurEffect_Motiontrail") }) {
+                    TextButton(onClick={vm.updateLayer(layer.common.id){it.copy(config=com.vexo.studio.engine.scene.EffectPropertyTools.resetMotion(it.config as LayerConfig.MotionBlurEffect))}}){Text("RESET MOTION")}
+                    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())){
+                        com.vexo.studio.engine.scene.MotionEffectStyle.entries.forEach{style->
+                            TextButton(onClick={vm.updateLayer(layer.common.id){it.copy(config=style.apply(it.config as LayerConfig.MotionBlurEffect))}}){Text(style.label)}
+                        }
+                    }
                     StudioChipSelector("Motion Source",com.vexo.studio.model.MotionSource.entries,cfg.motionSource,{it.label}){v->vm.updateLayer(layer.common.id){it.copy(config=(it.config as LayerConfig.MotionBlurEffect).copy(motionSource=v))}}
                     StudioToggleRow("Relative Motion",cfg.relativeMotionMode){v->vm.updateLayer(layer.common.id){it.copy(config=(it.config as LayerConfig.MotionBlurEffect).copy(relativeMotionMode=v))}}
                     if(cfg.motionSource==com.vexo.studio.model.MotionSource.MANUAL){
@@ -1550,33 +1936,41 @@ private fun PropertiesTab(
                         StudioSlider("Manual Spin",cfg.manualRotationDeg,-90f,90f,0f,"°",.5f,onValueChange={v->beginDrag();vm.updateLayer(layer.common.id,false){it.copy(config=(it.config as LayerConfig.MotionBlurEffect).copy(manualRotationDeg=v))}},onCommit=::endDrag)
                         StudioSlider("Manual Zoom Trail",cfg.manualZoom,-.5f,.5f,0f,"x",.01f,onValueChange={v->beginDrag();vm.updateLayer(layer.common.id,false){it.copy(config=(it.config as LayerConfig.MotionBlurEffect).copy(manualZoom=v))}},onCommit=::endDrag)
                     }else StudioToggleRow("Include Rotation & Zoom",cfg.includeRotationAndZoom){v->vm.updateLayer(layer.common.id){it.copy(config=(it.config as LayerConfig.MotionBlurEffect).copy(includeRotationAndZoom=v))}}
+                    StudioChipSelector("Exposure Direction",com.vexo.studio.model.MotionExposure.entries,cfg.exposureMode,{it.name}){v->vm.updateLayer(layer.common.id){it.copy(config=(it.config as LayerConfig.MotionBlurEffect).copy(exposureMode=v))}}
+                    StudioChipSelector("Motion Samples",com.vexo.studio.model.MotionSampleQuality.entries,cfg.sampleQuality,{it.name+" / "+it.samples}){v->vm.updateLayer(layer.common.id){it.copy(config=(it.config as LayerConfig.MotionBlurEffect).copy(sampleQuality=v))}}
+                    StudioChipSelector("Motion Edge Mode",com.vexo.studio.model.EffectEdgeMode.entries,cfg.edgeMode,{it.name}){v->vm.updateLayer(layer.common.id){it.copy(config=(it.config as LayerConfig.MotionBlurEffect).copy(edgeMode=v))}}
+                    StudioSlider("Shutter Angle",cfg.shutterAngle,0f,360f,180f,"°",1f,onValueChange={v->beginDrag();vm.updateLayer(layer.common.id,false){it.copy(config=(it.config as LayerConfig.MotionBlurEffect).copy(shutterAngle=v))}},onCommit=::endDrag)
+                    StudioSlider("Motion Pivot X",cfg.motionPivotX,0f,1f,.5f,"",.01f,onValueChange={v->beginDrag();vm.updateLayer(layer.common.id,false){it.copy(config=(it.config as LayerConfig.MotionBlurEffect).copy(motionPivotX=v))}},onCommit=::endDrag)
+                    StudioSlider("Motion Pivot Y",cfg.motionPivotY,0f,1f,.5f,"",.01f,onValueChange={v->beginDrag();vm.updateLayer(layer.common.id,false){it.copy(config=(it.config as LayerConfig.MotionBlurEffect).copy(motionPivotY=v))}},onCommit=::endDrag)
                     StudioSlider("Trail Persistence",cfg.trailPersistence,0f,.95f,.65f,"",.01f,onValueChange={v->beginDrag();vm.updateLayer(layer.common.id,false){it.copy(config=(it.config as LayerConfig.MotionBlurEffect).copy(trailPersistence=v))}},onCommit=::endDrag)
-                    StudioColorPickerRow("Trail Tint", cfg.colorArgb) { v -> vm.updateLayer(layer.common.id) { it.copy(config = cfg.copy(colorArgb = v)) } }
+                    StudioColorPickerRow("Trail Tint", cfg.colorArgb) { v -> vm.updateLayer(layer.common.id) { it.copy(config = (it.config as LayerConfig.MotionBlurEffect).copy(colorArgb = v)) } }
                     MeasureBindingControls("Motion Blur Audio Binding",cfg.blurAmountMeasure,uiState.project.audioProviders.map{it.index},::beginDrag,::endDrag){v,undo->vm.updateLayer(layer.common.id,undo){it.copy(config=(it.config as LayerConfig.MotionBlurEffect).copy(blurAmountMeasure=v))}}
                     StudioChipSelector("Motion Effect Blend",BlendMode.entries,cfg.effectBlendMode?:cfg.blendModeContent,{it.label}){v->vm.updateLayer(layer.common.id){it.copy(config=(it.config as LayerConfig.MotionBlurEffect).copy(effectBlendMode=v))}}
                     StudioSlider("Blur Amount", cfg.blurAmountMultiplier, 0f, 3f, 0.85f, "x", 0.05f, onValueChange = { v ->
-                        beginDrag(); vm.updateLayer(layer.common.id, false) { it.copy(config = cfg.copy(blurAmountMultiplier = v)) }
+                        beginDrag(); vm.updateLayer(layer.common.id, false) { it.copy(config = (it.config as LayerConfig.MotionBlurEffect).copy(blurAmountMultiplier = v)) }
                     }, onCommit = ::endDrag)
                 }
             }
             is LayerConfig.MirrorEffect -> {
-                ExpandableSectionHeader("Source", expandedSections["MirrorEffect_Source"] == true, { toggleAccordion(expandedSections, "MirrorEffect_Source") }) {
-                    StudioChipSelector("Source Composition", uiState.project.compositions.map { it.index }.filter { it != uiState.selectedCompositionIndex }, cfg.targetCompositionIndex, { "Composition $it" }) { v -> vm.updateLayer(layer.common.id) { it.copy(config = cfg.copy(targetCompositionIndex = v)) } }
+                addSection("Source", expandedSections["MirrorEffect_Source"] == true, { toggleAccordion(expandedSections, "MirrorEffect_Source") }) {
+                    StudioChipSelector("Source Composition", uiState.project.compositions.map { it.index }.filter { it != uiState.selectedCompositionIndex }, cfg.targetCompositionIndex, { "Composition $it" }) { v -> vm.updateLayer(layer.common.id) { it.copy(config = (it.config as LayerConfig.MirrorEffect).copy(targetCompositionIndex = v)) } }
                 }
-                ExpandableSectionHeader("Mirror geometry", expandedSections["MirrorEffect_Mirrorgeometry"] == true, { toggleAccordion(expandedSections, "MirrorEffect_Mirrorgeometry") }) {
+                addSection("Mirror geometry", expandedSections["MirrorEffect_Mirrorgeometry"] == true, { toggleAccordion(expandedSections, "MirrorEffect_Mirrorgeometry") }) {
+                    TextButton(onClick={vm.updateLayer(layer.common.id){it.copy(config=com.vexo.studio.engine.scene.EffectPropertyTools.resetMirror(it.config as LayerConfig.MirrorEffect))}}){Text("RESET MIRROR")}
                     StudioChipSelector("Mirror Mode", MirrorMode.entries, cfg.mirrorMode, { it.label }) { m ->
-                        vm.updateLayer(layer.common.id) { it.copy(config = cfg.copy(mirrorMode = m)) }
+                        vm.updateLayer(layer.common.id) { it.copy(config = (it.config as LayerConfig.MirrorEffect).copy(mirrorMode = m)) }
                     }
-                    StudioSlider("Mirror Repeats", cfg.repeatCount.toFloat(), 1f, 12f, 1f, "", 1f, onValueChange = { v -> beginDrag(); vm.updateLayer(layer.common.id, false) { it.copy(config = cfg.copy(repeatCount = v.toInt())) } }, onCommit = ::endDrag)
+                    StudioSlider("Mirror Repeats", cfg.repeatCount.toFloat(), 1f, 12f, 1f, "", 1f, onValueChange = { v -> beginDrag(); vm.updateLayer(layer.common.id, false) { it.copy(config = (it.config as LayerConfig.MirrorEffect).copy(repeatCount = v.toInt())) } }, onCommit = ::endDrag)
                     StudioToggleRow("Flip Mirror", cfg.flipMirror) { f ->
-                        vm.updateLayer(layer.common.id) { it.copy(config = cfg.copy(flipMirror = f)) }
+                        vm.updateLayer(layer.common.id) { it.copy(config = (it.config as LayerConfig.MirrorEffect).copy(flipMirror = f)) }
                     }
                 }
-                ExpandableSectionHeader("Tint", expandedSections["MirrorEffect_Tint"] == true, { toggleAccordion(expandedSections, "MirrorEffect_Tint") }) {
-                    StudioColorPickerRow("Mirror Tint", cfg.colorArgb) { v -> vm.updateLayer(layer.common.id) { it.copy(config = cfg.copy(colorArgb = v)) } }
+                addSection("Tint", expandedSections["MirrorEffect_Tint"] == true, { toggleAccordion(expandedSections, "MirrorEffect_Tint") }) {
+                    StudioColorPickerRow("Mirror Tint", cfg.colorArgb) { v -> vm.updateLayer(layer.common.id) { it.copy(config = (it.config as LayerConfig.MirrorEffect).copy(colorArgb = v)) } }
                 }
             }
         }
+        InspectorSectionGrid(sections, propertyQuery)
         Spacer(Modifier.height(16.dp))
     }
     }
@@ -1590,7 +1984,8 @@ private fun AudioProviderEditorSection(
     settings: AppSettings,
     expandedSections: MutableMap<String, Boolean>,
     onBeginDrag: () -> Unit,
-    onEndDrag: () -> Unit
+    onEndDrag: () -> Unit,
+    compactLandscape:Boolean=false
 ) {
     val palette = LocalVexoPalette.current
     val provider = uiState.project.audioProviders.firstOrNull { it.index == uiState.selectedProviderIndex }
@@ -1625,16 +2020,15 @@ private fun AudioProviderEditorSection(
         }
     }
 
-    ProviderMonitor(vm,provider)
+    ProviderMonitor(vm,provider,compact=compactLandscape)
     var providerAction by remember(provider.id){mutableStateOf("")}
+    HoldFullscreenOverlay(providerAction.isNotEmpty())
     var providerName by remember(provider.id){mutableStateOf(provider.tag)}
     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())){
-        StudioIconButton(StudioIcons.Edit, "Rename provider", { providerName = provider.tag; providerAction = "rename" })
-        StudioIconButton(StudioIcons.Copy, "Duplicate provider", { vm.duplicateAudioProvider(provider.index) },
-            enabled = uiState.project.audioProviders.size < 16)
-        StudioIconButton(StudioIcons.History, "Reset provider", { providerAction = "reset" })
-        StudioIconButton(StudioIcons.Delete, "Delete provider", { providerAction = "delete" },
-            enabled = uiState.project.audioProviders.size > 1)
+        TextButton(onClick={providerName=provider.tag;providerAction="rename"}){Text("RENAME")}
+        TextButton(enabled=uiState.project.audioProviders.size<16,onClick={vm.duplicateAudioProvider(provider.index)}){Text("DUPLICATE")}
+        TextButton(onClick={providerAction="reset"}){Text("RESET")}
+        TextButton(enabled=uiState.project.audioProviders.size>1,onClick={providerAction="delete"}){Text("DELETE")}
     }
     if(providerAction.isNotEmpty())AlertDialog(onDismissRequest={providerAction=""},title={Text(providerAction.uppercase()+" PROVIDER")},text={
         when(providerAction){
@@ -1646,7 +2040,11 @@ private fun AudioProviderEditorSection(
         when(providerAction){"rename"->vm.renameAudioProvider(provider.index,providerName);"delete"->vm.deleteAudioProvider(provider.index);"reset"->vm.resetAudioProvider(provider.index)}
         providerAction=""
     }){Text("CONFIRM")}},dismissButton={TextButton(onClick={providerAction=""}){Text("CANCEL")}})
-    ExpandableSectionHeader(
+    val sections = mutableListOf<InspectorSection>()
+    fun addSection(title: String, expanded: Boolean, onToggle: () -> Unit, content: @Composable () -> Unit) {
+        sections.add(InspectorSection(title, expanded, onToggle, content))
+    }
+    addSection(
         title = "GENERAL & SPECTRUM",
         expanded = expandedSections["provider_general"] ?: false,
         onToggle = { toggleAccordion(expandedSections, "provider_general") }
@@ -1688,7 +2086,7 @@ private fun AudioProviderEditorSection(
         }, onCommit = onEndDrag)
     }
 
-    ExpandableSectionHeader(
+    addSection(
         title = "HZ RANGE & FILTERING",
         expanded = expandedSections["provider_hz"] ?: false,
         onToggle = { toggleAccordion(expandedSections, "provider_hz") }
@@ -1713,7 +2111,7 @@ private fun AudioProviderEditorSection(
         }, onCommit = onEndDrag)
     }
 
-    ExpandableSectionHeader(
+    addSection(
         title = "RESPONSE & BEAT ENVELOPE",
         expanded = expandedSections["provider_response"] ?: false,
         onToggle = { toggleAccordion(expandedSections, "provider_response") }
@@ -1724,15 +2122,38 @@ private fun AudioProviderEditorSection(
         RegisteredSlider("releaseMs", provider.releaseMs, settings.showPropertyHelpHints, { v ->
             onBeginDrag(); vm.updateAudioProvider(provider.index, false) { it.copy(releaseMs = v) }
         }, onEndDrag)
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())){
+            com.vexo.studio.engine.audio.AudioResponseStyle.entries.forEach{style->
+                TextButton(onClick={vm.updateAudioProvider(provider.index){style.apply(it)}}){Text(style.label)}
+            }
+        }
+        StudioToggleRow("Continuous spectrum mapping",provider.continuousSpectrum){v->vm.updateAudioProvider(provider.index){it.copy(continuousSpectrum=v)}}
+        Text("Smooth fractional FFT bands, balanced mirror and repeat. Turn off for legacy mapping.",style=MaterialTheme.typography.labelSmall,color=palette.textSecondary)
+        StudioSlider("Bass Boost",provider.bassBoost,.5f,3f,1f,"x",.05f,onValueChange={v->onBeginDrag();vm.updateAudioProvider(provider.index,false){it.copy(bassBoost=v)}},onCommit=onEndDrag)
+        StudioSlider("Mid Boost",provider.midBoost,.5f,3f,1f,"x",.05f,onValueChange={v->onBeginDrag();vm.updateAudioProvider(provider.index,false){it.copy(midBoost=v)}},onCommit=onEndDrag)
+        StudioSlider("Treble Boost",provider.trebleBoost,.5f,3f,1f,"x",.05f,onValueChange={v->onBeginDrag();vm.updateAudioProvider(provider.index,false){it.copy(trebleBoost=v)}},onCommit=onEndDrag)
+        StudioSlider("Spectrum Noise Floor",provider.spectrumNoiseFloor,0f,.2f,0f,"",.002f,onValueChange={v->onBeginDrag();vm.updateAudioProvider(provider.index,false){it.copy(spectrumNoiseFloor=v)}},onCommit=onEndDrag)
+        StudioSlider("Spectrum Compression",provider.spectrumCompression,.5f,2f,1f,"",.05f,onValueChange={v->onBeginDrag();vm.updateAudioProvider(provider.index,false){it.copy(spectrumCompression=v)}},onCommit=onEndDrag)
         StudioChipSelector("FFT hop (samples)",listOf(64,128,256,512,1024,2048,4096).filter{it<=provider.fftSize},provider.hopSize,{"$it"}){v->vm.updateAudioProvider(provider.index){it.copy(hopSize=v)}}
         StudioToggleRow("Adaptive Beat Detection",provider.adaptiveBeat){v->vm.updateAudioProvider(provider.index){it.copy(adaptiveBeat=v)}}
         if(provider.adaptiveBeat){
             StudioToggleRow("Transient Beat Detection",provider.transientBeat){v->vm.updateAudioProvider(provider.index){it.copy(transientBeat=v)}}
+            if(provider.transientBeat){
+                StudioChipSelector("Onset Mode",com.vexo.studio.model.AudioOnsetMode.entries,provider.onsetMode,{it.name.replace('_',' ')}){v->vm.updateAudioProvider(provider.index){it.copy(onsetMode=v)}}
+                if(provider.onsetMode==com.vexo.studio.model.AudioOnsetMode.SPECTRAL_FLUX){
+                    StudioSlider("Onset Bass Bias",provider.onsetBassBias,0f,1f,.65f,"",.05f,onValueChange={v->onBeginDrag();vm.updateAudioProvider(provider.index,false){it.copy(onsetBassBias=v)}},onCommit=onEndDrag)
+                    StudioSlider("Onset Baseline",provider.onsetBaselineMs,80f,1500f,320f,"ms",10f,onValueChange={v->onBeginDrag();vm.updateAudioProvider(provider.index,false){it.copy(onsetBaselineMs=v)}},onCommit=onEndDrag)
+                    StudioSlider("Onset Threshold Ratio",provider.onsetThresholdRatio,1f,5f,2.1f,"x",.05f,onValueChange={v->onBeginDrag();vm.updateAudioProvider(provider.index,false){it.copy(onsetThresholdRatio=v)}},onCommit=onEndDrag)
+                    StudioSlider("Onset Noise Floor",provider.onsetNoiseFloor,0f,.2f,.015f,"",.005f,onValueChange={v->onBeginDrag();vm.updateAudioProvider(provider.index,false){it.copy(onsetNoiseFloor=v)}},onCommit=onEndDrag)
+                }
+            }
             if(provider.transientBeat)StudioSlider("Beat Cooldown",provider.beatCooldownMs.toFloat(),40f,300f,100f,"ms",5f,onValueChange={v->onBeginDrag();vm.updateAudioProvider(provider.index,false){it.copy(beatCooldownMs=v.toInt())}},onCommit=onEndDrag)
         }
         StudioSlider("Beat Pulse Duration",provider.beatPulseDurationMs.toFloat(),40f,600f,180f,"ms",5f,onValueChange={v->onBeginDrag();vm.updateAudioProvider(provider.index,false){it.copy(beatPulseDurationMs=v.toInt())}},onCommit=onEndDrag)
         StudioToggleRow("Enhanced Frequency Response",provider.enhancedBands){v->vm.updateAudioProvider(provider.index){it.copy(enhancedBands=v)}}
         if(provider.enhancedBands)StudioSlider("Band Response Gain",provider.bandResponseGain,.25f,3f,1f,"x",.05f,onValueChange={v->onBeginDrag();vm.updateAudioProvider(provider.index,false){it.copy(bandResponseGain=v)}},onCommit=onEndDrag)
+        StudioSlider("Band Attack",provider.bandAttackMs,0f,600f,0f,"ms",5f,onValueChange={v->onBeginDrag();vm.updateAudioProvider(provider.index,false){it.copy(bandAttackMs=v)}},onCommit=onEndDrag)
+        StudioSlider("Band Release",provider.bandReleaseMs,0f,600f,0f,"ms",5f,onValueChange={v->onBeginDrag();vm.updateAudioProvider(provider.index,false){it.copy(bandReleaseMs=v)}},onCommit=onEndDrag)
         StudioSlider("Beat Smooth", provider.beatSmooth, 0.1f, 1f, 0.4f, "", 0.01f, onValueChange = { v ->
             onBeginDrag(); vm.updateAudioProvider(provider.index, false) { it.copy(beatSmooth = v) }
         }, onCommit = onEndDrag)
@@ -1760,6 +2181,7 @@ private fun AudioProviderEditorSection(
             onBeginDrag(); vm.updateAudioProvider(provider.index, false) { it.copy(beatRangeBarLast = v) }
         }, onCommit = onEndDrag)
     }
+    InspectorSectionGrid(sections, LocalInspectorQuery.current)
 }
 
 internal fun toggleAccordion(sections: MutableMap<String, Boolean>, key: String) {
@@ -1782,25 +2204,27 @@ internal fun ExpandableSectionHeader(
     if(query.isNotBlank()&&!InspectorSearch.matches(title,query))return
     val opened=expanded
     val palette = LocalVexoPalette.current
+    val sectionBorder by animateColorAsState(gridTileBorder(palette, selected = opened),tween(160),label="section border")
+    val sectionBackground by animateColorAsState(if(opened)palette.panelElevated else Color.Transparent,tween(160),label="section heading")
     Column(
         modifier = Modifier
             .fillMaxWidth()
+            .border(1.dp, sectionBorder, palette.shape)
+            .background(gridTileBrush(palette, selected = opened), palette.shape)
             .clip(palette.shape)
-            .background(palette.glassPanel)
+            .animateContentSize(tween(180))
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(if(opened)palette.panelElevated else Color.Transparent)
-                .clickable(onClick = onToggle)
+                .background(sectionBackground)
+                .semantics{stateDescription=if(opened)"Expanded" else "Collapsed"}
+                .clickable(role=Role.Button,onClick = onToggle)
                 .padding(horizontal = 10.dp, vertical = 9.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(title, style = MaterialTheme.typography.bodyMedium, color = if (opened) palette.accent else palette.textPrimary, modifier = Modifier.weight(1f))
-            Icon(if (opened) StudioIcons.ChevronUp else StudioIcons.ChevronDown,
-                contentDescription = if (opened) "Collapse" else "Expand",
-                tint = palette.textSecondary, modifier = Modifier.size(20.dp))
         }
         if (opened) {
             Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)) {
@@ -1809,6 +2233,8 @@ internal fun ExpandableSectionHeader(
         }
     }
 }
+
+private enum class AssetSection { IMPORT, LINKED, TEXTURES }
 
 @UnstableApi
 @Composable
@@ -1819,64 +2245,89 @@ private fun AssetsTab(
 ) {
     val palette = LocalVexoPalette.current
     val selected = vm.currentSelectedLayer()
-    var pendingTexture by remember(uiState.project.id,selected?.common?.id){mutableStateOf<String?>(null)}
+    val hasImage = selected?.type == LayerType.IMAGE
+    val canEditTextures = hasImage && selected?.common?.locked == false
+    var section by rememberSaveable(uiState.project.id) { mutableStateOf(AssetSection.IMPORT.name) }
+    var pendingTexture by rememberSaveable(uiState.project.id, selected?.common?.id) { mutableStateOf<String?>(null) }
+    val tools = listOf(
+        Triple(AssetSection.IMPORT, "Import", "Image or video"),
+        Triple(AssetSection.LINKED, "Linked files", "Project media"),
+        Triple(AssetSection.TEXTURES, "Textures", if (hasImage) "Selected image" else "Select an image layer")
+    )
     Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(12.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
+        modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(10.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        Text("Images and textures", style = MaterialTheme.typography.labelMedium, color = palette.accent)
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(palette.accent,palette.shape)
-                .clickable(onClick = onPickImage)
-                .padding(vertical = 12.dp),
-            contentAlignment = Alignment.Center
-        ) {
-            Text(
-                if (selected?.type == LayerType.IMAGE) "Replace layer media"
-                else "Import image or video",
-                style = MaterialTheme.typography.labelMedium,
-                color = palette.accentOn
-            )
+        Text("ASSET LIBRARY", style = MaterialTheme.typography.titleMedium, color = palette.textPrimary)
+        InspectorTileGrid(tools, featured = { it.first == AssetSection.IMPORT }) { (mode, title, subtitle), modifier ->
+            InspectorTile(title, section == mode.name, onClick = {
+                section = mode.name
+                pendingTexture = null
+            }, modifier = modifier, subtitle = subtitle, featured = mode == AssetSection.IMPORT)
         }
-
-        ProjectAssetInventory(vm,uiState)
-        if (selected?.type == LayerType.IMAGE && selected.common.locked)Text("Unlock this layer before replacing its media.",style=MaterialTheme.typography.labelSmall,color=palette.danger)
-        if (selected?.type == LayerType.IMAGE && !selected.common.locked) {
-            val cfg = selected.config as LayerConfig.Image
-            Text("BUILT-IN TEXTURES", style = MaterialTheme.typography.labelSmall, color = palette.textSecondary)
-            listOf(
-                "internalres:vignette80" to "Studio Vignette 80",
-                "internalres:particle_circle_blur4" to "Soft Radial Glow",
-                "internalres:white" to "Pure White",
-                "internalres:black" to "Solid Black"
-            ).forEach { (resKey, label) ->
-                val active = cfg.sourceType == ImageSourceType.INTERNAL && cfg.internalRes == resKey
-                val pending=pendingTexture==resKey
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .border(1.dp, if (active||pending) palette.accent else palette.border, palette.shape)
-                        .background(palette.glassPanel, palette.shape)
-                        .clickable { pendingTexture=if(pending)null else resKey }
-                        .padding(10.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Text(label, style = MaterialTheme.typography.bodyMedium)
-                    Text(if(pending)"SELECTED" else if (active) "ACTIVE" else "SELECT", style = MaterialTheme.typography.labelSmall, color = palette.accent)
+        when (section) {
+            AssetSection.IMPORT.name -> {
+                Text("Choose a file from your device.", style = MaterialTheme.typography.bodySmall, color = palette.textSecondary)
+                if (hasImage && !canEditTextures) {
+                    Text("Unlock the selected image layer before replacing its media.", color = palette.danger,
+                        style = MaterialTheme.typography.bodySmall)
+                } else {
+                    InspectorTile(
+                        if (hasImage) "IMPORT TO SELECTED IMAGE" else "IMPORT AS NEW LAYER",
+                        active = false, onClick = onPickImage, modifier = Modifier.fillMaxWidth(),
+                        subtitle = "Image or video", featured = true
+                    )
                 }
             }
-            pendingTexture?.let{key->
-                Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.End){
-                    TextButton(onClick={pendingTexture=null}){Text("CANCEL")}
-                    TextButton(onClick={vm.updateLayer(selected.common.id){l->if(l.common.locked)l else l.copy(config=(l.config as LayerConfig.Image).copy(sourceType=ImageSourceType.INTERNAL,internalRes=key,videoEnabled=false,customUri=null))};pendingTexture=null}){Text("APPLY")}
+            AssetSection.LINKED.name -> ProjectAssetInventory(vm, uiState)
+            AssetSection.TEXTURES.name -> {
+                if (!hasImage || selected == null) {
+                    Text("Select an image layer in Layers to use textures and album artwork.", color = palette.textSecondary,
+                        style = MaterialTheme.typography.bodySmall)
+                } else if (!canEditTextures) {
+                    Text("Unlock this layer before replacing its media.", color = palette.danger,
+                        style = MaterialTheme.typography.bodySmall)
+                } else {
+                    val cfg = selected.config as LayerConfig.Image
+                    Text("BUILT-IN TEXTURES", style = MaterialTheme.typography.labelMedium, color = palette.accent)
+                    InspectorTileGrid(listOf(
+                        "internalres:vignette80" to "Studio Vignette 80",
+                        "internalres:particle_circle_blur4" to "Soft Radial Glow",
+                        "internalres:white" to "Pure White",
+                        "internalres:black" to "Solid Black"
+                    )) { (resKey, title), modifier ->
+                        val active = cfg.sourceType == ImageSourceType.INTERNAL && cfg.internalRes == resKey
+                        val pending = pendingTexture == resKey
+                        InspectorTile(
+                            title, active || pending, onClick = { pendingTexture = if (pending) null else resKey },
+                            modifier = modifier, subtitle = if (pending) "Ready to apply" else if (active) "In use" else null
+                        )
+                    }
+                    pendingTexture?.let { key ->
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                            TextButton(onClick = { pendingTexture = null }) { Text("CANCEL") }
+                            TextButton(onClick = {
+                                vm.updateLayer(selected.common.id) { layer ->
+                                    val image = layer.config as? LayerConfig.Image
+                                    if (layer.common.locked || image == null) layer else layer.copy(
+                                        config = image.copy(sourceType = ImageSourceType.INTERNAL, internalRes = key, videoEnabled = false, customUri = null)
+                                    )
+                                }
+                                pendingTexture = null
+                            }) { Text("APPLY") }
+                        }
+                    }
+                    TextButton(onClick = {
+                        vm.updateLayer(selected.common.id) { layer ->
+                            val image = layer.config as? LayerConfig.Image
+                            if (layer.common.locked || image == null) layer else layer.copy(
+                                config = image.copy(sourceType = ImageSourceType.ALBUM_ART, customUri = null, videoEnabled = false)
+                            )
+                        }
+                        pendingTexture = null
+                    }) { Text("RESTORE ALBUM ART") }
                 }
             }
-            TextButton(onClick={vm.updateLayer(selected.common.id){l->if(l.common.locked)l else l.copy(config=(l.config as LayerConfig.Image).copy(sourceType=ImageSourceType.ALBUM_ART,customUri=null,videoEnabled=false))};pendingTexture=null}){Text("RESTORE ALBUM ART")}
         }
     }
 }
@@ -1889,22 +2340,26 @@ private fun PresetsTab(
     onExportPreset: () -> Unit
 ) {
     val palette = LocalVexoPalette.current
+    var showDefaults by rememberSaveable { mutableStateOf(false) }
+    var showLayerRecipes by rememberSaveable { mutableStateOf(false) }
+    if (showDefaults) DefaultPresetPicker(vm, onDismiss = { showDefaults = false })
     Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(12.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 8.dp, vertical = 5.dp),
+        verticalArrangement = Arrangement.spacedBy(5.dp)
     ) {
-        LayerPresetLibrary(vm)
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text("VEX projects", Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
-            StudioIconButton(StudioIcons.Import, "Open VEX project", onImportPreset, tint = palette.accent)
-            StudioIconButton(StudioIcons.Export, "Save VEX project to file", onExportPreset)
+        Text("PRESET STUDIO", style = MaterialTheme.typography.titleSmall, color = palette.textPrimary)
+        PresetWorkspaceAction(
+            "Default presets", StudioIcons.Grid, Modifier.fillMaxWidth().testTag("open_default_presets"),
+            featured = true
+        ) { showDefaults = true }
+        SavedPresetLibraryPanel(vm)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+            PresetWorkspaceAction("Import .VEX", StudioIcons.Import, Modifier.weight(1f), onClick = onImportPreset)
+            PresetWorkspaceAction("Export .VEX", StudioIcons.Export, Modifier.weight(1f), onClick = onExportPreset)
         }
-
-        CreativePresetBrowser(vm)
-
+        PresetWorkspaceAction(if (showLayerRecipes) "Hide layer presets" else "Layer presets",
+            StudioIcons.Layers, Modifier.fillMaxWidth()) { showLayerRecipes = !showLayerRecipes }
+        if (showLayerRecipes) LayerPresetLibrary(vm)
     }
 }
 
@@ -1916,6 +2371,7 @@ fun formatDuration(ms: Long): String {
 @Composable
 private fun MediaAssetButton(label:String,onPicked:(android.net.Uri)->Unit){
     var pending by remember{mutableStateOf<android.net.Uri?>(null)}
+    HoldFullscreenOverlay(pending != null)
     val picker=androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenDocument()){uri->pending=uri}
     TextButton(onClick={picker.launch(arrayOf("image/*"))}){Text(label)}
     pending?.let{uri->AlertDialog(onDismissRequest={pending=null},title={Text("Apply asset?")},text={Text("Use selected image for this property?")},confirmButton={TextButton(onClick={onPicked(uri);pending=null}){Text("APPLY")}},dismissButton={TextButton(onClick={pending=null}){Text("CANCEL")}})}
@@ -1962,6 +2418,7 @@ private fun TransformKeyframePanel(vm:StudioViewModel,ui:StudioUiState,layer:Lay
     val frames=track?.keyframes.orEmpty().sortedBy{it.timeMs}
     val palette=LocalVexoPalette.current
     var editTime by remember(layer.common.id,key){mutableStateOf<Long?>(null)}
+    HoldFullscreenOverlay(editTime != null)
     var timeDraft by remember{mutableStateOf("")}
     val duration=maxOf(1000L,playback.durationMs,frames.lastOrNull()?.timeMs?:0L)
     var draggedTime by remember(layer.common.id,key,track){mutableStateOf<Long?>(null)}
@@ -1982,7 +2439,9 @@ private fun TransformKeyframePanel(vm:StudioViewModel,ui:StudioUiState,layer:Lay
     Text("Playhead: "+formatDuration(playback.positionMs),style=MaterialTheme.typography.labelMedium)
     StudioSlider("Timeline zoom",zoom,1f,16f,1f,"x",1f,onValueChange={zoom=it;scroll=com.vexo.studio.engine.scene.TimelineWindow.centerFraction(duration,it,playback.positionMs)})
     if(zoom>1f)StudioSlider("Timeline scroll",scroll,0f,1f,0f,"",.01f,onValueChange={scroll=it})
-    TextButton(onClick={scroll=com.vexo.studio.engine.scene.TimelineWindow.centerFraction(duration,zoom,playback.positionMs)}){Text("CENTER PLAYHEAD")}
+    StudioIconButton(StudioIcons.Center, "Center playhead", {
+        scroll = com.vexo.studio.engine.scene.TimelineWindow.centerFraction(duration, zoom, playback.positionMs)
+    })
     Text("Drag a diamond to move it. Tap a diamond to edit or ruler to seek.",style=MaterialTheme.typography.labelSmall)
     Canvas(Modifier.fillMaxWidth().height(44.dp).background(palette.panelElevated,palette.shape).pointerInput(window,track,playback.durationMs){
         detectTapGestures{p->
@@ -1992,7 +2451,8 @@ private fun TransformKeyframePanel(vm:StudioViewModel,ui:StudioUiState,layer:Lay
             else selectedFrame=null
             if(playback.durationMs>0)vm.playbackController.seekTo((hit?.timeMs?:window.timeAt(p.x/size.width.coerceAtLeast(1))).coerceIn(0L,playback.durationMs))
         }
-    }.pointerInput(window,track,snap,ui.project.exportSettings.fps){
+    }.pointerInput(window,track,snap,ui.project.exportSettings.fps,layer.common.locked){
+        if (layer.common.locked) return@pointerInput
         detectHorizontalDragGestures(onDragStart={p->
             val closest=visibleFrames.minByOrNull{kotlin.math.abs(window.fraction(it.timeMs)*size.width-p.x)}
             if(closest!=null&&kotlin.math.abs(window.fraction(closest.timeMs)*size.width-p.x)<=18.dp.toPx()){
@@ -2000,10 +2460,10 @@ private fun TransformKeyframePanel(vm:StudioViewModel,ui:StudioUiState,layer:Lay
             }
         },onDragEnd={
             val old=draggedTime;val next=dragTarget
-            if(old!=null&&next!=null&&old!=next&&vm.moveTransformKeyframe(layer.common.id,key,old,snapTime(next))){selectedFrame=snapTime(next)}
+            if(old!=null&&next!=null&&old!=next&&vm.moveTransformKeyframe(layer.common.id,key,old,next)){selectedFrame=next}
             draggedTime=null;dragTarget=null
         },onDragCancel={draggedTime=null;dragTarget=null}){change,_->
-            if(draggedTime!=null){change.consume();dragTarget=window.timeAt((change.position.x-dragStartX)/size.width.coerceAtLeast(1))}
+            if(draggedTime!=null){change.consume();dragTarget=snapTime(window.timeAt((change.position.x-dragStartX)/size.width.coerceAtLeast(1))).coerceAtMost(duration)}
         }
     }){
         val y=size.height*.5f
@@ -2024,6 +2484,15 @@ private fun TransformKeyframePanel(vm:StudioViewModel,ui:StudioUiState,layer:Lay
         TextButton(onClick={draft=com.vexo.studio.engine.scene.KeyframeEvaluator.evaluate(track,selectedFrame?:playback.positionMs,com.vexo.studio.engine.scene.LayerPropertyAnimation.value(layer,key)).toString()}){Text("READ VALUE")}
     }
     val editingTime=selectedFrame?.takeIf{t->frames.any{it.timeMs==t}}
+    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())){
+        TextButton(enabled=editingTime!=null,onClick={vm.copyKeyframes(layer.common.id,key,editingTime)}){Text("COPY KEY")}
+        TextButton(enabled=frames.isNotEmpty(),onClick={vm.copyKeyframes(layer.common.id,key,null)}){Text("COPY TRACK")}
+        TextButton(enabled=!layer.common.locked,onClick={vm.editKeyframeTrack(layer.common.id,key,"paste",snapTime(playback.positionMs))}){Text("PASTE AT PLAYHEAD")}
+        TextButton(enabled=editingTime!=null&&!layer.common.locked,onClick={vm.copyKeyframes(layer.common.id,key,editingTime);vm.editKeyframeTrack(layer.common.id,key,"paste",snapTime(playback.positionMs))}){Text("DUPLICATE AT PLAYHEAD")}
+        TextButton(enabled=frames.size>1&&!layer.common.locked,onClick={vm.editKeyframeTrack(layer.common.id,key,"reverse");selectedFrame=null}){Text("REVERSE")}
+        TextButton(enabled=frames.size>1&&!layer.common.locked,onClick={vm.editKeyframeTrack(layer.common.id,key,"retime",factor=.5f);selectedFrame=null}){Text("2X SPEED")}
+        TextButton(enabled=frames.size>1&&!layer.common.locked,onClick={vm.editKeyframeTrack(layer.common.id,key,"retime",factor=2f);selectedFrame=null}){Text("0.5X SPEED")}
+    }
     if(editingTime!=null){
         Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
             Text("EDITING KEY: "+formatDuration(editingTime),color=palette.accent,style=MaterialTheme.typography.labelSmall,modifier=Modifier.weight(1f))
@@ -2098,6 +2567,7 @@ private fun MotionPresetPanel(vm:StudioViewModel,layer:LayerNode){
     var selectedSaved by remember{mutableStateOf("")}
     var name by remember{mutableStateOf("")}
     var confirm by remember{mutableStateOf(false)}
+    HoldFullscreenOverlay(confirm)
     var useSaved by remember{mutableStateOf(false)}
     StudioChipSelector("Motion preset",com.vexo.studio.engine.scene.MotionRecipe.entries,recipe,{it.label}){recipe=it}
     StudioSlider("Preset duration",duration,.1f,10f,1f,"s",.1f,onValueChange={duration=it})
@@ -2119,10 +2589,11 @@ private fun MotionPresetPanel(vm:StudioViewModel,layer:LayerNode){
 @Composable
 private fun LayerPresetSavePanel(vm:StudioViewModel,layer:LayerNode){
     var open by remember(layer.common.id){mutableStateOf(false)}
+    HoldFullscreenOverlay(open)
     var name by remember(layer.common.id){mutableStateOf(layer.common.name)}
     val supported=com.vexo.studio.engine.scene.SceneGraph.referencesOf(layer.config).isEmpty()
     TextButton(enabled=supported,onClick={open=true}){Text("SAVE LAYER PRESET")}
-    if(!supported)Text("Composition-dependent layers can be saved in a VEX project instead.",style=MaterialTheme.typography.labelSmall)
+    if(!supported)Text("Composition-dependent layers can be saved in a VEXO project instead.",style=MaterialTheme.typography.labelSmall)
     if(open)AlertDialog(onDismissRequest={open=false},title={Text("SAVE LAYER STYLE")},text={
         Column{
             OutlinedTextField(name,{name=it.take(60)},label={Text("Preset name")},singleLine=true)
@@ -2137,7 +2608,8 @@ private fun LayerPresetLibrary(vm:StudioViewModel){
     val presets by vm.layerPresets.collectAsState()
     var query by rememberSaveable{mutableStateOf("")}
     var remove by remember{mutableStateOf<String?>(null)}
-    Text("My layer presets · "+presets.size+"/32",style=MaterialTheme.typography.labelMedium,color=palette.accent)
+    HoldFullscreenOverlay(remove != null)
+    Text("MY LAYER PRESETS · "+presets.size+"/32",style=MaterialTheme.typography.labelMedium,color=palette.accent)
     vm.currentSelectedLayer()?.let{LayerPresetSavePanel(vm,it)}
     if(presets.isEmpty())Text("Save a selected layer to reuse its style in another project.",style=MaterialTheme.typography.labelSmall)
     else {
@@ -2148,8 +2620,8 @@ private fun LayerPresetLibrary(vm:StudioViewModel){
                     Text(p.name,maxLines=1,overflow=TextOverflow.Ellipsis,style=MaterialTheme.typography.bodyMedium)
                     Text(p.layer.type.label+" · "+p.tracks.sumOf{it.keyframes.size}+" keys",style=MaterialTheme.typography.labelSmall,color=palette.textSecondary)
                 }
-                StudioIconButton(StudioIcons.Add, "Add preset layer", { vm.addSavedLayerPreset(p.id) }, tint = palette.accent)
-                StudioIconButton(StudioIcons.Delete, "Delete preset", { remove = p.id })
+                TextButton(onClick={vm.addSavedLayerPreset(p.id)}){Text("ADD")}
+                IconButton(onClick={remove=p.id},modifier=Modifier.size(32.dp)){Icon(Icons.Outlined.Delete,"Delete preset",tint=palette.danger,modifier=Modifier.size(16.dp))}
             }
         }
     }

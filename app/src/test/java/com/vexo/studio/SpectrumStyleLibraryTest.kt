@@ -5,9 +5,9 @@ import kotlin.random.Random
 import org.junit.Assert.*
 import org.junit.Test
 class SpectrumStyleLibraryTest {
- @Test fun catalogHas26DistinctStyles(){
+ @Test fun catalogHas30DistinctStyles(){
     val all=SpectrumStyleLibrary.recipes
-    assertEquals(54,all.size);assertEquals(26,all.map{it.style}.distinct().size);assertEquals(all.size,all.map{it.name}.distinct().size)
+    assertEquals(60,all.size);assertEquals(30,all.map{it.style}.distinct().size);assertEquals(all.size,all.map{it.name}.distinct().size)
     assertTrue(all.map{it.path}.distinct().size>=14)
  }
  @Test fun shuffleDoesNotRepeatInFirstCycle(){

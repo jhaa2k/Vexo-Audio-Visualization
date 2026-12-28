@@ -32,8 +32,38 @@ data class AudioProviderSnapshot(
  * - Time-based FPS-independent Attack/Release/PeakHold/PeakDecay
  * - Beat energy over bar range with hysteresis and sensitivity
  */
+/** Invalid imported numeric settings must not contaminate the persistent audio envelopes. */
+private fun AudioProviderConfig.finiteInputs(): AudioProviderConfig {
+    fun clean(v:Float, fallback:Float)=v.takeIf{it.isFinite()}?:fallback
+    return copy(
+        smooth=clean(smooth,.75f),
+        preSmooth=clean(preSmooth,.5f),
+        filterStrength=clean(filterStrength,.62f),
+        aWeight=clean(aWeight,.2f),
+        outputMultiplier=clean(outputMultiplier,4f),
+        lowerHz=clean(lowerHz,32f),
+        higherHz=clean(higherHz,16000f),
+        hzLinearFactor=clean(hzLinearFactor,.15f),
+        freqShift=clean(freqShift,0f),
+        attackMs=clean(attackMs,8f),
+        releaseMs=clean(releaseMs,75f),
+        peakHoldMs=clean(peakHoldMs,180f),
+        peakDecay=clean(peakDecay,.85f),
+        beatSmooth=clean(beatSmooth,.4f),
+        beatRangeBarFirst=clean(beatRangeBarFirst,0f),
+        beatRangeBarLast=clean(beatRangeBarLast,.2f),
+        beatRangeValueLower=clean(beatRangeValueLower,.7f),
+        beatRangeValueHigher=clean(beatRangeValueHigher,35f),
+        beatSensitivity=clean(beatSensitivity,1.2f),
+        bandResponseGain=clean(bandResponseGain,1f),
+        onsetBassBias=clean(onsetBassBias,.65f),onsetNoiseFloor=clean(onsetNoiseFloor,.015f),
+        spectrumNoiseFloor=clean(spectrumNoiseFloor,0f),spectrumCompression=clean(spectrumCompression,1f),bassBoost=clean(bassBoost,1f),
+        midBoost=clean(midBoost,1f),trebleBoost=clean(trebleBoost,1f),onsetBaselineMs=clean(onsetBaselineMs,320f),onsetThresholdRatio=clean(onsetThresholdRatio,2.1f),bandAttackMs=clean(bandAttackMs,0f),bandReleaseMs=clean(bandReleaseMs,0f)
+    )
+}
+
 class AudioProviderEngine(initialConfig: AudioProviderConfig) {
-    private var config: AudioProviderConfig = initialConfig
+    private var config: AudioProviderConfig = initialConfig.finiteInputs()
     private var fft = FftProcessor(sanitizeFftSize(initialConfig.fftSize), initialConfig.window)
     private var linearSpectrum = FloatArray(fft.size / 2)
     private var rawSampleWindow = FloatArray(fft.size)
@@ -45,10 +75,12 @@ class AudioProviderEngine(initialConfig: AudioProviderConfig) {
     private var peakHoldTimersMs = FloatArray(mappedBars.size)
     private var outputBars = FloatArray(mappedBars.size)
     private var outputWaveform = FloatArray(mappedBars.size)
+    private var waveformGeometryScratch = FloatArray(mappedBars.size)
 
     private var beatEnvelope = 0f
     private var beatBaseline = 0f
     private val transientDetector=TransientBeatDetector()
+    private val spectralOnset=SpectralOnsetDetector()
     private var analysisElapsedMs=0f
     private var beatPulseState = 0f
     private var prevBeatTriggered = false
@@ -66,17 +98,21 @@ class AudioProviderEngine(initialConfig: AudioProviderConfig) {
     private var staleMs=0f
     private var lastInputFrame=-1L
 
+    private var idleSnapshot:AudioProviderSnapshot?=null
+
     fun updateConfig(newConfig: AudioProviderConfig) {
-        if(newConfig==config)return
+        val cleanConfig=newConfig.finiteInputs()
+        if(cleanConfig==config)return
+        idleSnapshot=null
         configChanged=true
-        if(newConfig.channelMode!=config.channelMode || newConfig.enabled!=config.enabled || newConfig.sampleProvider!=config.sampleProvider)resetState()
-        val cleanSize = sanitizeFftSize(newConfig.fftSize)
-        if (cleanSize != fft.size || newConfig.window != fft.windowType) {
-            fft = FftProcessor(cleanSize, newConfig.window)
+        if(cleanConfig.channelMode!=config.channelMode || cleanConfig.enabled!=config.enabled || cleanConfig.sampleProvider!=config.sampleProvider)resetState()
+        val cleanSize = sanitizeFftSize(cleanConfig.fftSize)
+        if (cleanSize != fft.size || cleanConfig.window != fft.windowType) {
+            fft = FftProcessor(cleanSize, cleanConfig.window)
             linearSpectrum = FloatArray(cleanSize / 2)
             rawSampleWindow = FloatArray(cleanSize)
         }
-        val outCount = newConfig.sampleOutCount.coerceIn(1, 512)
+        val outCount = cleanConfig.sampleOutCount.coerceIn(1, 512)
         if (outCount != outputBars.size) {
             mappedBars = FloatArray(outCount)
             filteredBars = FloatArray(outCount)
@@ -85,12 +121,14 @@ class AudioProviderEngine(initialConfig: AudioProviderConfig) {
             peakHoldTimersMs = FloatArray(outCount)
             outputBars = FloatArray(outCount)
             outputWaveform = FloatArray(outCount)
+            waveformGeometryScratch = FloatArray(outCount)
         }
-        if(newConfig.transientBeat!=config.transientBeat||newConfig.adaptiveBeat!=config.adaptiveBeat||newConfig.fftSize!=config.fftSize||newConfig.window!=config.window){transientDetector.reset();analysisElapsedMs=0f}
-        config = newConfig
+        if(cleanConfig.transientBeat!=config.transientBeat||cleanConfig.adaptiveBeat!=config.adaptiveBeat||cleanConfig.fftSize!=config.fftSize||cleanConfig.window!=config.window||cleanConfig.onsetMode!=config.onsetMode){transientDetector.reset();spectralOnset.reset();analysisElapsedMs=0f}
+        config = cleanConfig
     }
 
     fun resetState() {
+        idleSnapshot=null
         lastAnalysisFrame=-1L;lastInputFrame=-1L;lastAnalysisRate=-1;staleMs=0f;configChanged=true
         linearSpectrum.fill(0f)
         mappedBars.fill(0f)
@@ -102,7 +140,7 @@ class AudioProviderEngine(initialConfig: AudioProviderConfig) {
         outputWaveform.fill(0f)
         beatEnvelope = 0f
         beatBaseline = 0f
-        transientDetector.reset();analysisElapsedMs=0f
+        transientDetector.reset();spectralOnset.reset();analysisElapsedMs=0f
         beatPulseState = 0f
         prevBeatTriggered = false
         bassEnergy = 0f
@@ -128,10 +166,15 @@ class AudioProviderEngine(initialConfig: AudioProviderConfig) {
             resetState()
         }
 
-        if(!config.enabled) { resetState();return snapshot() }
-        if (!isPlaying && freezeOnPause) {
-            return snapshot()
+        if(!config.enabled) {
+            idleSnapshot?.let{return it}
+            resetState()
+            return snapshot().also{idleSnapshot=it}
         }
+        if (!isPlaying && freezeOnPause) {
+            return idleSnapshot?:snapshot().also{idleSnapshot=it}
+        }
+        idleSnapshot=null
 
         val dtMs = if(deltaMs.isFinite())deltaMs.coerceIn(1f,250f) else 16.6667f
         val validLength = if (samples == null) 0 else sampleLength.coerceIn(0, samples.size)
@@ -148,8 +191,15 @@ class AudioProviderEngine(initialConfig: AudioProviderConfig) {
             lastInputFrame=sampleEndFrame
             if(staleMs>250f){decayEnvelopes(dtMs);configChanged=true;return snapshot()}
         }
+        if(lastAnalysisRate>=0&&(lastAnalysisRate!=sampleRate||(sampleEndFrame>=0&&lastAnalysisFrame>=0&&sampleEndFrame<lastAnalysisFrame))){
+            resetState()
+        }
         val fresh=configChanged||lastAnalysisRate!=sampleRate||sampleEndFrame<0||lastAnalysisFrame<0||sampleEndFrame<lastAnalysisFrame||sampleEndFrame-lastAnalysisFrame>=config.hopSize.coerceIn(1,fft.size)
         analysisElapsedMs=(analysisElapsedMs+dtMs).coerceAtMost(250f)
+        // Use PCM elapsed time for fresh windows where a sample clock exists.
+        val onsetDt=if(sampleEndFrame>=0&&lastAnalysisFrame>=0&&sampleEndFrame>lastAnalysisFrame&&sampleRate>0)
+            ((sampleEndFrame-lastAnalysisFrame).toDouble()*1000.0/sampleRate).toFloat().coerceIn(1f,250f)
+            else analysisElapsedMs
         if(fresh){
         val copyCount = minOf(validLength, rawSampleWindow.size)
         if (copyCount < rawSampleWindow.size) {
@@ -174,14 +224,28 @@ class AudioProviderEngine(initialConfig: AudioProviderConfig) {
 
         // Resample waveform for waveform layer/mode
         val nOut = outputBars.size
-        SpectrumDynamics.resampleWaveform(rawSampleWindow,outputWaveform)
+        if (config.continuousSpectrum) {
+            // Signed Wave layers consume waveform, not bars. Both visual streams must
+            // follow the same provider geometry when the modern mapping is enabled.
+            SpectrumDynamics.resampleWaveform(rawSampleWindow, waveformGeometryScratch)
+            ContinuousSpectrum.remapWaveform(
+                waveformGeometryScratch, outputWaveform,
+                config.startAndEndGap, config.repeatSamples, config.mirrorSamples
+            )
+        } else {
+            SpectrumDynamics.resampleWaveform(rawSampleWindow, outputWaveform)
+        }
 
         fft.computeLinearMagnitudes(rawSampleWindow, linearSpectrum)
         if (config.sampleProvider == SampleProviderType.WAVEFORM) {
             for (i in 0 until nOut) {
-                mappedBars[i] = abs(outputWaveform[i]) * config.outputMultiplier
+                mappedBars[i] = abs(outputWaveform[i]) * config.outputMultiplier.coerceIn(0f,100f)
             }
-            expandWaveform()
+            if (config.continuousSpectrum) {
+                mappedBars.copyInto(filteredBars)
+            } else {
+                expandWaveform()
+            }
         } else {
             mapFrequencyBins(sampleRate.coerceAtLeast(8000))
         }
@@ -191,7 +255,7 @@ class AudioProviderEngine(initialConfig: AudioProviderConfig) {
         for(i in 0 until gap){mappedBars[i]=0f;mappedBars[mappedBars.lastIndex-i]=0f}
         }
         applyGeometryAndEnvelopes(dtMs)
-        computeBandsAndBeat(sampleRate.coerceAtLeast(8000), dtMs,fresh,analysisElapsedMs)
+        computeBandsAndBeat(sampleRate.coerceAtLeast(8000), dtMs,fresh,onsetDt)
         if(fresh)analysisElapsedMs=0f
 
         return snapshot()
@@ -245,7 +309,9 @@ class AudioProviderEngine(initialConfig: AudioProviderConfig) {
             val bin1 = (hz1 / hzPerBin).toInt().coerceIn(bin0, numBins - 1)
 
             var agg = 0f
-            if (config.sampleProvider == SampleProviderType.SPECTRUM2) {
+            if(config.continuousSpectrum){
+                agg=ContinuousSpectrum.band(linearSpectrum,hz0/hzPerBin,hz1/hzPerBin,config.sampleProvider==SampleProviderType.SPECTRUM2)
+            } else if (config.sampleProvider == SampleProviderType.SPECTRUM2) {
                 var sqSum = 0f
                 for (b in bin0..bin1) {
                     val v = linearSpectrum[b]
@@ -270,8 +336,7 @@ class AudioProviderEngine(initialConfig: AudioProviderConfig) {
                 1f + config.aWeight * (aWeightLinear(centerHz) - 1f)
             } else 1f
 
-            val compressed = ln(1.0 + agg * weight * 12.0).toFloat()
-            mappedBars[i] = compressed * config.outputMultiplier
+            mappedBars[i] = AudioResponseTools.mapAmplitude(agg*weight,centerHz,config)
         }
 
         // Expand unique bars -> full active region with repeat + mirror + gap
@@ -280,7 +345,7 @@ class AudioProviderEngine(initialConfig: AudioProviderConfig) {
             val slot = if (config.mirrorSamples && i >= activeCount / 2) {
                 activeCount - 1 - i
             } else i
-            val srcIdx = (slot % uniqueCount).coerceIn(0, uniqueCount - 1)
+            val srcIdx = if(config.continuousSpectrum) ContinuousSpectrum.sourceIndex(i,activeCount,uniqueCount,repeat,config.mirrorSamples) else (slot % uniqueCount).coerceIn(0, uniqueCount - 1)
             filteredBars[gap + i] = mappedBars[srcIdx]
         }
     }
@@ -293,11 +358,13 @@ class AudioProviderEngine(initialConfig: AudioProviderConfig) {
             System.arraycopy(filteredBars, 0, mappedBars, 0, n)
             return
         }
+        val gap=if(config.continuousSpectrum)config.startAndEndGap.coerceIn(0,n/3) else 0
         for (i in 0 until n) {
+            if(i<gap||i>=n-gap){mappedBars[i]=0f;continue}
             var sum = 0f
             var wSum = 0f
             for (k in -radius..radius) {
-                val idx = (i + k).coerceIn(0, n - 1)
+                val idx = (i + k).coerceIn(gap, n - 1-gap)
                 val w = (radius + 1 - abs(k)).toFloat()
                 sum += filteredBars[idx] * w
                 wSum += w
@@ -340,7 +407,7 @@ class AudioProviderEngine(initialConfig: AudioProviderConfig) {
     }
 
     private fun decayEnvelopes(dtMs: Float) {
-        val releaseCoeff = if (config.releaseMs <= 0.5f) 1f else 1f - exp(-dtMs / config.releaseMs)
+        val releaseCoeff = SpectrumDynamics.responseCoefficient(SpectrumDynamics.referenceCoefficient(config.releaseMs),0f,dtMs)
         for (i in outputBars.indices) {
             envelopeBars[i] *= (1f - releaseCoeff)
             outputBars[i] = envelopeBars[i]
@@ -351,7 +418,7 @@ class AudioProviderEngine(initialConfig: AudioProviderConfig) {
         beatEnvelope *= (1f - releaseCoeff)
         beatPulseState=(beatPulseState-dtMs/config.beatPulseDurationMs.coerceIn(40,600)).coerceAtLeast(0f)
         beatBaseline*=exp(-dtMs/650f)
-        transientDetector.reset();analysisElapsedMs=0f
+        transientDetector.reset();spectralOnset.reset();analysisElapsedMs=0f
         if(beatEnvelope<.4f)prevBeatTriggered=false
         val decay=.9f.pow(dtMs/16.6667f)
         bassEnergy *= decay
@@ -396,9 +463,13 @@ class AudioProviderEngine(initialConfig: AudioProviderConfig) {
         val useTransient=config.adaptiveBeat&&config.transientBeat
         var onset=false
         if(useTransient&&fresh){
-            var energy=0f
-            for(i in idx0..idx1)energy+=mappedBars[i]
-            onset=transientDetector.update(energy/(idx1-idx0+1),analysisDt,config.beatSensitivity,config.beatCooldownMs)
+            if(config.onsetMode==com.vexo.studio.model.AudioOnsetMode.SPECTRAL_FLUX){
+                onset=spectralOnset.update(linearSpectrum,sampleRate*.5f/linearSpectrum.size,analysisDt,config)
+            }else{
+                var energy=0f
+                for(i in idx0..idx1)energy+=mappedBars[i]
+                onset=transientDetector.update(energy/(idx1-idx0+1),analysisDt,config.beatSensitivity,config.beatCooldownMs)
+            }
         }
         val duration=config.beatPulseDurationMs.coerceIn(40,600).toFloat()
         if(if(useTransient)onset else triggered&&!prevBeatTriggered){
@@ -425,10 +496,9 @@ class AudioProviderEngine(initialConfig: AudioProviderConfig) {
             bandTargets[1]=bandAvg(250f,4000f)
             bandTargets[2]=bandAvg(4000f,16000f)
         }
-        val retention=.4f.pow(dtMs/16.6667f)
-        bassEnergy = bassEnergy*retention+bandTargets[0]*(1f-retention)
-        midEnergy = midEnergy*retention+bandTargets[1]*(1f-retention)
-        trebleEnergy = trebleEnergy*retention+bandTargets[2]*(1f-retention)
+        bassEnergy=AudioResponseTools.followBand(bassEnergy,bandTargets[0],dtMs,config)
+        midEnergy=AudioResponseTools.followBand(midEnergy,bandTargets[1],dtMs,config)
+        trebleEnergy=AudioResponseTools.followBand(trebleEnergy,bandTargets[2],dtMs,config)
     }
 
     private fun snapshot(): AudioProviderSnapshot = AudioProviderSnapshot(
