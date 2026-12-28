@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
-dir=docs/orion-store
-adb shell wm size 1080x1920
+dir=docs/orion-android-20x9
+mkdir -p "$dir"
+adb shell wm size 1080x2400
 adb shell wm density 420
 adb shell settings put system font_scale 1.0
 adb shell settings put system accelerometer_rotation 0
@@ -67,10 +68,10 @@ python3 - <<'PY'
 from pathlib import Path
 from PIL import Image
 import hashlib
-files=sorted(Path('docs/orion-store').glob('[0-9]*.png'))
+files=sorted(Path('docs/orion-android-20x9').glob('[0-9]*.png'))
 assert len(files)==7
 assert len({hashlib.sha256(p.read_bytes()).hexdigest() for p in files})==7
 for p in files:
-    with Image.open(p) as im: assert im.size==(1080,1920), (p,im.size); im.verify()
+    with Image.open(p) as im: assert im.size==(1080,2400), (p,im.size); im.verify()
 print("Verified 7 real Android screenshots")
 PY

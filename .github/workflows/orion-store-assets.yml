@@ -1,11 +1,11 @@
 name: Vexo Orion Store screenshots
 on:
   push:
-    branches: ["store/vexo-orion"]
+    branches: ["store/vexo-android-20x9"]
     paths: [".github/workflows/orion-store-assets.yml", ".github/scripts/capture-orion-store.sh"]
   workflow_dispatch:
 permissions:
-  contents: write
+  contents: read
 jobs:
   screenshot:
     runs-on: ubuntu-latest
@@ -35,13 +35,5 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: vexo-orion-store-assets
-          path: docs/orion-store/
-      - name: Commit verified gallery to the store-only branch
-        if: github.ref == 'refs/heads/store/vexo-orion'
-        run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add docs/orion-store/
-          git commit -m "Publish 7 real Vexo 3.0.0 screenshots for Orion Store"
-          git push origin HEAD:store/vexo-orion
+          name: vexo-android-20x9-assets
+          path: docs/orion-android-20x9/
