@@ -186,6 +186,49 @@ class Mp4ExportDeviceTest {
         }finally{published?.let{context.contentResolver.delete(it,null,null)};wav.delete();output.delete()}
     }
 
+    @Test fun allEightExifOrientationsSurviveRealMp4Encoding(): Unit = runBlocking {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        org.junit.Assume.assumeTrue("MediaStore test requires API 29+", Build.VERSION.SDK_INT >= 29)
+        val wav = File.createTempFile("orientation_audio_", ".wav", context.cacheDir)
+        val output = File.createTempFile("orientation_video_", ".mp4", context.cacheDir)
+        val files = mutableListOf<File>()
+        var published: Uri? = null
+        try {
+            for (orientation in 1..8) files.add(PhotoOrientationFixtures.create(context, orientation))
+            val before = files.map { it.readBytes() }
+            published = createDestination(context)
+            writeTone(wav, 44100, 2)
+            val base = PhotoOrientationFixtures.project(files)
+            val project = base.copy(exportSettings = base.exportSettings.copy(
+                resolution = VideoResolution.HD_720, fps = 24, videoBitrateMbps = 4,
+                audioBitrateKbps = 128, trimEndMs = 1000L, customOutputUri = published.toString(),
+                smoothEdges = false, offscreenSmoothEdges = false, highResolutionTextures = false))
+            withTimeout(180_000L) {
+                VexoVideoExporter(context).export(project, Uri.fromFile(wav).toString(),
+                    TrackMetadataSnapshot(title = "Orientation test", durationMs = 2000L)) {}
+            }
+            copyPublished(context, checkNotNull(published), output)
+            assertEquals(24, inspectTrack(output, "video/").samples)
+            assertTrue(inspectTrack(output, "audio/").samples > 20)
+            val retriever = MediaMetadataRetriever()
+            try {
+                retriever.setDataSource(output.absolutePath)
+                val frame = checkNotNull(retriever.getFrameAtTime(500_000L, MediaMetadataRetriever.OPTION_CLOSEST))
+                try {
+                    PhotoOrientationFixtures.assertTiles("MP4", frame.width, frame.height, 65) { x, y ->
+                        frame.getPixel(x, y)
+                    }
+                } finally { frame.recycle() }
+            } finally { retriever.release() }
+            files.forEachIndexed { i, file -> assertArrayEquals(before[i], file.readBytes()) }
+        } finally {
+            published?.let { context.contentResolver.delete(it, null, null) }
+            files.forEach { it.delete() }
+            wav.delete()
+            output.delete()
+        }
+    }
+
     /** Use an actual writable content URI, not a file:// path forbidden by production policy. */
     private fun createDestination(context:Context):Uri {
         val values=ContentValues().apply{

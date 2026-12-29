@@ -3,15 +3,12 @@ package com.vexo.studio.engine.gl
 import com.vexo.studio.engine.scene.ParticleShapeSelection
 import android.content.Context
 import android.graphics.Bitmap
-import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Color
-import android.graphics.Matrix as AndroidMatrix
 import android.graphics.Paint
 import android.graphics.RadialGradient
 import android.graphics.Shader
 import android.graphics.Typeface
-import android.media.ExifInterface
 import android.net.Uri
 import android.opengl.GLES20
 import android.opengl.GLSurfaceView
@@ -1818,40 +1815,8 @@ class VexoGlRenderer(
         return id
     }
 
-    private fun decodeBoundedBitmap(uriStr: String): Bitmap? {
-        return runCatching {
-            val uri = Uri.parse(uriStr)
-            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-            context.contentResolver.openInputStream(uri)?.use {
-                BitmapFactory.decodeStream(it, null, bounds)
-            }
-            if(bounds.outWidth<=0||bounds.outHeight<=0)return null
-            val sample=com.vexo.studio.engine.gl.TextureDecodePolicy.sampleSize(bounds.outWidth,bounds.outHeight,imageDecodeLimit)
-            val opts = BitmapFactory.Options().apply { inSampleSize = sample }
-            val raw = context.contentResolver.openInputStream(uri)?.use {
-                BitmapFactory.decodeStream(it, null, opts)
-            } ?: return null
-
-            val rotation = runCatching { context.contentResolver.openInputStream(uri)?.use { stream ->
-                when (ExifInterface(stream).getAttributeInt(
-                    ExifInterface.TAG_ORIENTATION,
-                    ExifInterface.ORIENTATION_NORMAL
-                )) {
-                    ExifInterface.ORIENTATION_ROTATE_90 -> 90f
-                    ExifInterface.ORIENTATION_ROTATE_180 -> 180f
-                    ExifInterface.ORIENTATION_ROTATE_270 -> 270f
-                    else -> 0f
-                }
-            } ?: 0f }.getOrDefault(0f)
-
-            if (rotation == 0f) raw else {
-                val m = AndroidMatrix().apply { postRotate(rotation) }
-                Bitmap.createBitmap(raw, 0, 0, raw.width, raw.height, m, true).also {
-                    if (it !== raw) raw.recycle()
-                }
-            }
-        }.getOrNull()
-    }
+    private fun decodeBoundedBitmap(uriStr: String): Bitmap? =
+        ImportedImageDecoder.decode(context.contentResolver, Uri.parse(uriStr), imageDecodeLimit)
 
     private fun resolveTypeface(uri: String?): Typeface {
         if(uri.isNullOrBlank()) return Typeface.SANS_SERIF
