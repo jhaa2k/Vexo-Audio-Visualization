@@ -998,7 +998,7 @@ internal fun DeveloperPanel(){
             Spacer(Modifier.width(10.dp))
             Column(Modifier.weight(1f)){
                 Text("TELEGRAM / FREE PRESETS",style=MaterialTheme.typography.labelLarge,color=p.accent)
-                Text("@VexoStudioOfficial · Download presets",style=MaterialTheme.typography.bodySmall,color=p.textSecondary)
+                Text("@VexoStudioOfficial · Presets & templates",style=MaterialTheme.typography.bodySmall,color=p.textSecondary)
             }
         }
     }
