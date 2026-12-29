@@ -1,0 +1,103 @@
+name: Publish verified VEXO 3.0.1
+on:
+  push:
+    branches: ["release/v3.0.1-publish"]
+    paths: [".github/workflows/publish-v3.0.1.yml"]
+permissions:
+  contents: write
+  actions: read
+concurrency:
+  group: vexo-3.0.1-publication
+  cancel-in-progress: false
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      GH_TOKEN: ${{ github.token }}
+      EXPECTED_SHA: 3ffcebf7e8e4f1fc62b4d61eed60fbf5a7740f73
+      CI_RUN: "52463449559"
+      DEVICE_RUN: "52463449572"
+      PACKAGE_RUN: "52463449521"
+      TAG: v3.0.1
+    steps:
+      - name: Wait for all exact main commit validation gates
+        shell: bash
+        run: |
+          set -euo pipefail
+          for iteration in $(seq 1 75); do
+            waiting=0
+            for id in "$CI_RUN" "$DEVICE_RUN" "$PACKAGE_RUN"; do
+              run=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$id")
+              jq -e --arg sha "$EXPECTED_SHA" '.head_sha==$sha and .head_branch=="main" and .event=="push"' <<< "$run" >/dev/null
+              state=$(jq -r '.status' <<< "$run")
+              result=$(jq -r '.conclusion // ""' <<< "$run")
+              echo "Run $id: $state $result"
+              if [ "$state" = completed ]; then
+                test "$result" = success
+              else
+                waiting=1
+              fi
+            done
+            if [ "$waiting" = 0 ]; then exit 0; fi
+            sleep 20
+          done
+          echo "Validation did not complete in time"; exit 1
+      - name: Download the exact accepted main artifact
+        shell: bash
+        run: |
+          set -euo pipefail
+          gh run download "$PACKAGE_RUN" --repo "$GITHUB_REPOSITORY" -n vexo-release-candidate-signed -D dist
+          gh run download "$PACKAGE_RUN" --repo "$GITHUB_REPOSITORY" -n vexo-signed-upgrade-evidence -D evidence
+          grep -F "Signed v3.0.0 -> v3.0.1 install-over; same UID and firstInstallTime" evidence/PASS.txt
+          grep -F "cold UI reopen; orientation 5 preview, real signed MP4 export" evidence/PASS.txt
+          jq -e '.same_uid_and_first_install_time and .old.versionCode=="3" and .new.versionCode=="4"' evidence/install-over.json >/dev/null
+          (cd dist && sha256sum -c SHA256SUMS.txt && grep -Fx "Commit: $EXPECTED_SHA" BUILD_INFO.txt && grep -Fx 'Signing: signed' BUILD_INFO.txt)
+          test "$(gh api "repos/$GITHUB_REPOSITORY/branches/main" --jq '.commit.sha')" = "$EXPECTED_SHA"
+          sdk="${ANDROID_SDK_ROOT:-$ANDROID_HOME}"
+          signer="$(find "$sdk/build-tools" -name apksigner -type f | sort -V | tail -1)"
+          aapt="$(find "$sdk/build-tools" -name aapt -type f | sort -V | tail -1)"
+          apk=dist/vexo-3.0.1-signed.apk
+          "$signer" verify --verbose --print-certs "$apk" | tee dist/signer-verification.txt
+          grep -F 'certificate SHA-256 digest: e76e7276126a1a39750d6cfab9193dd884ce25a184aebc4446d5a3a403525e65' dist/signer-verification.txt
+          "$aapt" dump badging "$apk" | grep -F "name='com.vexo.studio' versionCode='4' versionName='3.0.1'"
+          unzip -t "$apk" > /dev/null
+          (cd dist && sha256sum vexo-3.0.1-signed.apk > SHA256SUMS.apk.txt)
+      - name: Create and verify draft before publication
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(gh api "repos/$GITHUB_REPOSITORY/branches/main" --jq '.commit.sha')" = "$EXPECTED_SHA"
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "Release already exists; refusing to modify it"; exit 1
+          fi
+          if gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG" >/dev/null 2>&1; then
+            echo "Tag already exists; refusing to replace it"; exit 1
+          fi
+          cat > release-notes.md <<'NOTES'
+          ## VEXO v3.0.1
+          A focused photo-import correctness update.
+
+          - Correct all eight camera EXIF rotations and reflections, including mirrored selfies and transposed photos.
+          - Keep imported image orientation and aspect ratio consistent in the preview and rendered MP4.
+          - Leave the original source media and saved editable layer properties unchanged.
+          - Verified upgrade from the signed 3.0.0 on Android 11, including preserved project, cold reopen and a playable MP4 with audio.
+          - 463 unit tests and 25 device tests on each of Android 11 and Android 15 passed.
+
+          Install the signed universal APK over the previous official release. The application ID and signing certificate are unchanged. Back up important projects; if you previously compensated manually for a mirrored photo, adjust that layer's flip or rotation after the update.
+          NOTES
+          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --target "$EXPECTED_SHA" --draft \
+            --title "VEXO Android 3.0.1" --notes-file release-notes.md \
+            dist/vexo-3.0.1-signed.apk dist/SHA256SUMS.apk.txt
+          gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json isDraft,assets,tagName | tee draft-metadata.json
+          jq -e --arg tag "$TAG" --argjson size "$(stat -c%s dist/vexo-3.0.1-signed.apk)" \
+            '.isDraft and .tagName==$tag and any(.assets[]; .name=="vexo-3.0.1-signed.apk" and .size==$size) and any(.assets[]; .name=="SHA256SUMS.apk.txt")' draft-metadata.json >/dev/null
+          mkdir -p redownload
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern 'vexo-3.0.1-signed.apk' --pattern 'SHA256SUMS.apk.txt' --dir redownload
+          (cd redownload && sha256sum -c SHA256SUMS.apk.txt)
+          cmp dist/vexo-3.0.1-signed.apk redownload/vexo-3.0.1-signed.apk
+          test "$(gh api "repos/$GITHUB_REPOSITORY/branches/main" --jq '.commit.sha')" = "$EXPECTED_SHA"
+          gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --draft=false --latest
+          gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json isDraft,isLatest,tagName,url,assets
+          gh api "repos/$GITHUB_REPOSITORY/commits/$TAG" --jq '.sha' | grep -Fx "$EXPECTED_SHA"
+          echo "VEXO 3.0.1 public release verified."
