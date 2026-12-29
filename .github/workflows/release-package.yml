@@ -66,7 +66,7 @@ jobs:
       - name: Build signed release candidate
         if: steps.signing.outputs.signed == 'true'
         env:
-          VEXO_BUILD_UPGRADE_TEST: ${{ github.ref_name == 'main' || github.ref_name == 'fix/v3.0.1-release' }}
+          VEXO_BUILD_UPGRADE_TEST: ${{ github.ref_name == 'main' || github.ref_name == 'fix/v3.0.2-release' }}
           KEYSTORE_BASE64: ${{ secrets.VEXO_RELEASE_KEYSTORE_BASE64 }}
           VEXO_RELEASE_STORE_PASSWORD: ${{ secrets.VEXO_RELEASE_STORE_PASSWORD }}
           VEXO_RELEASE_KEY_ALIAS: ${{ secrets.VEXO_RELEASE_KEY_ALIAS }}
@@ -95,33 +95,34 @@ jobs:
             sdk="${ANDROID_SDK_ROOT:-$ANDROID_HOME}"
             apksigner="$(find "$sdk/build-tools" -name apksigner -type f | sort -V | tail -1)"
             test -n "$apksigner"
-            "$apksigner" verify --verbose --print-certs "$apk"
+            "$apksigner" verify --verbose --print-certs "$apk" | tee "$RUNNER_TEMP/apk-signature.txt"
+            grep -Fq 'certificate SHA-256 digest: e76e7276126a1a39750d6cfab9193dd884ce25a184aebc4446d5a3a403525e65' "$RUNNER_TEMP/apk-signature.txt"
             jarsigner -J-Duser.language=en -J-Duser.country=US -verify "$aab" > "$RUNNER_TEMP/aab-signature.txt"
             cat "$RUNNER_TEMP/aab-signature.txt"
             grep -Fq 'jar verified.' "$RUNNER_TEMP/aab-signature.txt"
           fi
-          cp "$apk" "release-output/vexo-3.0.1-$label.apk"
-          cp "$aab" "release-output/vexo-3.0.1-$label.aab"
+          cp "$apk" "release-output/vexo-3.0.2-$label.apk"
+          cp "$aab" "release-output/vexo-3.0.2-$label.aab"
           (cd release-output && sha256sum *.apk *.aab > SHA256SUMS.txt)
           printf 'Commit: %s\nSigning: %s\nNot published. Device validation remains a separate gate.\n' "$GITHUB_SHA" "$label" > release-output/BUILD_INFO.txt
       - name: Verify known previous APK and candidate
-        if: steps.signing.outputs.signed == 'true' && (github.ref_name == 'main' || github.ref_name == 'fix/v3.0.1-release')
+        if: steps.signing.outputs.signed == 'true' && (github.ref_name == 'main' || github.ref_name == 'fix/v3.0.2-release')
         shell: bash
         run: |
           set -euo pipefail
           mkdir -p upgrade-evidence
-          curl --fail --silent --show-error --location --retry 3 https://github.com/jhaa2k/Vexo-Audio-Visualization/releases/download/v3.0.0/vexo-3.0.0-signed.apk -o "$RUNNER_TEMP/vexo-3.0.0-signed.apk"
-          echo "e10a12da7374e23c1850bf29875e9645f5fa372a3f32c24db0767ad368ed81d9  $RUNNER_TEMP/vexo-3.0.0-signed.apk" | sha256sum -c -
+          curl --fail --silent --show-error --location --retry 3 https://github.com/jhaa2k/Vexo-Audio-Visualization/releases/download/v3.0.1/vexo-3.0.1-signed.apk -o "$RUNNER_TEMP/vexo-3.0.1-signed.apk"
+          echo "3b09f7e9fffe23fc764cf38ecd69e5b795955c5c5b9dde92c8cb9f6af014f051  $RUNNER_TEMP/vexo-3.0.1-signed.apk" | sha256sum -c -
           (cd release-output && sha256sum -c SHA256SUMS.txt && grep -Fx "Commit: $GITHUB_SHA" BUILD_INFO.txt)
           SDK="${ANDROID_SDK_ROOT:-$ANDROID_HOME}"
           apksigner="$(find "$SDK/build-tools" -name apksigner -type f | sort -V | tail -1)"
           aapt="$(find "$SDK/build-tools" -name aapt -type f | sort -V | tail -1)"
-          for apk in "$RUNNER_TEMP/vexo-3.0.0-signed.apk" release-output/vexo-3.0.1-signed.apk "$RUNNER_TEMP/vexo-signed-upgrade-test.apk"; do
+          for apk in "$RUNNER_TEMP/vexo-3.0.1-signed.apk" release-output/vexo-3.0.2-signed.apk "$RUNNER_TEMP/vexo-signed-upgrade-test.apk"; do
             "$apksigner" verify --print-certs "$apk" | tee -a upgrade-evidence/signers.txt
             "$apksigner" verify --print-certs "$apk" | grep -F 'certificate SHA-256 digest: e76e7276126a1a39750d6cfab9193dd884ce25a184aebc4446d5a3a403525e65'
           done
-          "$aapt" dump badging "$RUNNER_TEMP/vexo-3.0.0-signed.apk" | grep -F "name='com.vexo.studio' versionCode='3' versionName='3.0.0'"
-          "$aapt" dump badging release-output/vexo-3.0.1-signed.apk | grep -F "name='com.vexo.studio' versionCode='4' versionName='3.0.1'"
+          "$aapt" dump badging "$RUNNER_TEMP/vexo-3.0.1-signed.apk" | grep -F "name='com.vexo.studio' versionCode='4' versionName='3.0.1'"
+          "$aapt" dump badging release-output/vexo-3.0.2-signed.apk | grep -F "name='com.vexo.studio' versionCode='5' versionName='3.0.2'"
           python3 -m pip install Pillow
           if ! command -v ffmpeg >/dev/null || ! command -v ffprobe >/dev/null; then
             sudo apt-get update -qq
@@ -134,7 +135,7 @@ jobs:
           sudo udevadm trigger --name-match=kvm
           test -e /dev/kvm
       - name: Upgrade authentic signed installations and verify saved photo/video
-        if: steps.signing.outputs.signed == 'true' && (github.ref_name == 'main' || github.ref_name == 'fix/v3.0.1-release')
+        if: steps.signing.outputs.signed == 'true' && (github.ref_name == 'main' || github.ref_name == 'fix/v3.0.2-release')
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 30
@@ -145,7 +146,7 @@ jobs:
           emulator-options: -no-window -no-snapshot -noaudio -no-boot-anim -gpu swiftshader_indirect
           script: python3 .github/scripts/verify-upgrade-301.py
       - name: Preserve upgrade proof and diagnostics
-        if: always() && steps.signing.outputs.signed == 'true' && (github.ref_name == 'main' || github.ref_name == 'fix/v3.0.1-release')
+        if: always() && steps.signing.outputs.signed == 'true' && (github.ref_name == 'main' || github.ref_name == 'fix/v3.0.2-release')
         uses: actions/upload-artifact@v4
         with:
           name: vexo-signed-upgrade-evidence
