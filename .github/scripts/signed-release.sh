@@ -53,12 +53,19 @@ bash .github/scripts/gradle-ci.sh testDebugUnitTest lintRelease assembleRelease 
 # Sign it with the same key while the temporary keystore is still available, without
 # exposing the key or including the harness in the public APK/AAB artifact.
 if [ "${VEXO_BUILD_UPGRADE_TEST:-}" = "true" ]; then
-  bash .github/scripts/gradle-ci.sh assembleDebugAndroidTest -PvexoUpgradeHarness=true
+  seed_source=app/src/androidTest/java/com/vexo/studio/SignedUpgradeAcceptanceDeviceTest.kt
+  test ! -e "$seed_source"
+  cp app/src/upgradeTest/java/com/vexo/studio/SignedUpgradeAcceptanceDeviceTest.kt "$seed_source"
+  trap 'rm -f "$VEXO_RELEASE_KEYSTORE" "$csr" "$seed_source"' EXIT
+  bash .github/scripts/gradle-ci.sh assembleDebugAndroidTest
+  rm -f "$seed_source"
   sdk="${ANDROID_SDK_ROOT:-$ANDROID_HOME}"
   apksigner="$(find "$sdk/build-tools" -name apksigner -type f | sort -V | tail -1)"
   test -n "$apksigner"
   input=app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
   test -s "$input"
+  unzip -p "$input" 'classes*.dex' | strings > "$RUNNER_TEMP/upgrade-harness-classes.txt"
+  grep -Fx 'Lcom/vexo/studio/SignedUpgradeAcceptanceDeviceTest;' "$RUNNER_TEMP/upgrade-harness-classes.txt"
   out="$RUNNER_TEMP/vexo-signed-upgrade-test.apk"
   "$apksigner" sign --ks "$VEXO_RELEASE_KEYSTORE" --ks-key-alias "$VEXO_RELEASE_KEY_ALIAS" \
     --ks-pass env:VEXO_RELEASE_STORE_PASSWORD --key-pass env:VEXO_RELEASE_KEY_PASSWORD --out "$out" "$input"

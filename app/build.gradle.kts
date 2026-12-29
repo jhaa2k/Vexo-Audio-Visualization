@@ -20,10 +20,6 @@ require(hasReleaseSigning || releaseSigningEnv.values.all { it.isNullOrBlank() }
 
 android {
     namespace = "com.vexo.studio"
-    // The production-keyed upgrade harness is a test-only source set, not part of the app.
-    if (providers.gradleProperty("vexoUpgradeHarness").orNull == "true") {
-        sourceSets.getByName("androidTest").java.srcDir("src/upgradeTest/java")
-    }
 
     sourceSets.getByName("main").res.srcDir(layout.buildDirectory.dir("generated/studioFonts/res").get().asFile)
     sourceSets.getByName("main").assets.srcDir(layout.buildDirectory.dir("generated/studioFonts/assets").get().asFile)
