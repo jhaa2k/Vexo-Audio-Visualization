@@ -65,7 +65,10 @@ if [ "${VEXO_BUILD_UPGRADE_TEST:-}" = "true" ]; then
   input=app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
   test -s "$input"
   unzip -p "$input" 'classes*.dex' | strings > "$RUNNER_TEMP/upgrade-harness-classes.txt"
-  grep -Fx 'Lcom/vexo/studio/SignedUpgradeAcceptanceDeviceTest;' "$RUNNER_TEMP/upgrade-harness-classes.txt"
+  # DEX string_data starts with a ULEB128 length byte, which strings can print
+  # as a prefix; search for the descriptor instead of assuming whole-line text.
+  grep -F 'Lcom/vexo/studio/SignedUpgradeAcceptanceDeviceTest;' "$RUNNER_TEMP/upgrade-harness-classes.txt"
+  find app/build -name 'SignedUpgradeAcceptanceDeviceTest.class' -print
   out="$RUNNER_TEMP/vexo-signed-upgrade-test.apk"
   "$apksigner" sign --ks "$VEXO_RELEASE_KEYSTORE" --ks-key-alias "$VEXO_RELEASE_KEY_ALIAS" \
     --ks-pass env:VEXO_RELEASE_STORE_PASSWORD --key-pass env:VEXO_RELEASE_KEY_PASSWORD --out "$out" "$input"
