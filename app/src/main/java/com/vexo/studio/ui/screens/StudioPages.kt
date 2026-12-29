@@ -6,6 +6,8 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -824,11 +826,11 @@ private fun SettingsDashboard(settings: AppSettings, onOpen: (StudioSettingsSect
         val rows = remember(columns) { LibraryWorkspaceGrid.settingsRows(order, columns) { it.featured } }
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             for (row in rows) {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     for (tile in row) {
                         val width = LibraryWorkspaceGrid.settingsSpan(columns, tile.featured)
                         Column(
-                            Modifier.weight(width.toFloat()).heightIn(min = if (tile.featured) 106.dp else 98.dp)
+                            Modifier.weight(width.toFloat()).fillMaxHeight().heightIn(min = if (tile.featured) 106.dp else 98.dp)
                                 .then(if (tile == StudioSettingsSection.APPEARANCE) Modifier.testTag("appearance_category") else Modifier)
                                 .clip(palette.shape)
                                 .background(gridTileBrush(palette, featured = tile.featured))
@@ -849,8 +851,7 @@ private fun SettingsDashboard(settings: AppSettings, onOpen: (StudioSettingsSect
                             Text(tile.detail(settings), style = MaterialTheme.typography.labelSmall, color = palette.textSecondary)
                         }
                     }
-                    val unused = columns - row.sumOf { LibraryWorkspaceGrid.settingsSpan(columns, it.featured) }
-                    if (unused > 0) Spacer(Modifier.weight(unused.toFloat()))
+
                 }
             }
         }
@@ -967,9 +968,10 @@ private fun WallpaperSettings(vm:StudioViewModel,settings:AppSettings){
     Text("Wallpaper affects the interface only, never the exported video.",style=MaterialTheme.typography.labelSmall,color=p.textSecondary)
 }
 @Composable
-private fun DeveloperPanel(){
+internal fun DeveloperPanel(){
     val p=LocalVexoPalette.current
     val links=androidx.compose.ui.platform.LocalUriHandler.current
+    val context=androidx.compose.ui.platform.LocalContext.current
     ExportPanel("DEVELOPER"){
         Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)){
             Box(Modifier.size(52.dp).background(p.accent,p.shape),contentAlignment=Alignment.Center){Text("J",style=MaterialTheme.typography.headlineMedium,color=p.accentOn)}
@@ -979,10 +981,27 @@ private fun DeveloperPanel(){
             }
         }
         Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(6.dp)){
-            TextButton(onClick={links.openUri("https://github.com/jhaa2k")}){Text("PROFILE")}
-            TextButton(onClick={links.openUri("https://github.com/jhaa2k/Vexo-Audio-Visualization")}){Text("REPOSITORY")}
+            TextButton(onClick={links.openUri("https://github.com/jhaa2k")},modifier=Modifier.weight(1f),contentPadding=PaddingValues(horizontal=6.dp)){Text("PROFILE")}
+            TextButton(onClick={links.openUri("https://github.com/jhaa2k/Vexo-Audio-Visualization")},modifier=Modifier.weight(1f),contentPadding=PaddingValues(horizontal=6.dp)){Text("REPOSITORY")}
         }
         TextButton(onClick={links.openUri("https://github.com/jhaa2k/Vexo-Audio-Visualization/releases")}){Text("LATEST APP / RELEASES")}
+        TextButton(
+            onClick={
+                try {
+                    links.openUri("https://t.me/VexoStudioOfficial")
+                } catch (_: IllegalArgumentException) {
+                    android.widget.Toast.makeText(context,"Open @VexoStudioOfficial in Telegram or a browser.",android.widget.Toast.LENGTH_LONG).show()
+                }
+            },
+            modifier=Modifier.fillMaxWidth().testTag("developer_telegram_presets")
+        ){
+            Icon(StudioIcons.Import,contentDescription=null,modifier=Modifier.size(20.dp))
+            Spacer(Modifier.width(10.dp))
+            Column(Modifier.weight(1f)){
+                Text("TELEGRAM / FREE PRESETS",style=MaterialTheme.typography.labelLarge,color=p.accent)
+                Text("@VexoStudioOfficial · Presets & templates",style=MaterialTheme.typography.bodySmall,color=p.textSecondary)
+            }
+        }
     }
 }
 
