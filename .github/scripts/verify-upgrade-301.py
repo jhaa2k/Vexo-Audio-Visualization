@@ -48,7 +48,8 @@ def shot(name):
 
 
 def tree():
-    shell("uiautomator","dump","/sdcard/vexo-upgrade-window.xml",check=False,timeout=25)
+    shell("rm","-f","/sdcard/vexo-upgrade-window.xml")
+    shell("uiautomator","dump","/sdcard/vexo-upgrade-window.xml",timeout=25)
     raw=adb("exec-out","cat","/sdcard/vexo-upgrade-window.xml")
     (OUT/"last-window.xml").write_text(raw)
     return ET.fromstring(raw)
@@ -104,13 +105,14 @@ def menu(label):
 
 
 def file_picker(filename):
+    # Exact filename text avoids clicking the distinct "Preview the file" action.
     # Recent may list the file; if not, explicitly navigate to Downloads.
-    if not tap(filename,partial=True,timeout=7,required=False):
+    if not tap(filename,kind="text",timeout=8,required=False):
         if tap(["Show roots","Open navigation drawer","Show root navigation"],kind="desc",timeout=8,required=False):
             tap(["Downloads","Download"],kind="text",timeout=15)
         else:
             tap(["Downloads","Download"],kind="text",timeout=10)
-        tap(filename,partial=True,timeout=30)
+        tap(filename,kind="text",timeout=30)
     # OpenMultipleDocuments can return immediately, or require an Open button.
     tap(["Open","Select"],kind="text",timeout=4,required=False)
 
@@ -209,6 +211,7 @@ def main():
         scroll_inspector();tap("IMPORT AS NEW LAYER",kind="text")
     shot("02-old-photo-picker-open")
     file_picker(PHOTO)
+    shot("02b-photo-selected")
     tap("APPLY",kind="text");time.sleep(3)
     tap("Studio Layers",kind="desc")
     if not locate("Imported Image",kind="text",timeout=7,required=False):
