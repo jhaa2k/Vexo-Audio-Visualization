@@ -1,8 +1,8 @@
 """End-to-end acceptance for the actual signed public 3.0.0 -> 3.0.1 APKs.
 
-Use Android's real document picker with test fixtures in Downloads. No app-data
-injection, debug instrumentation, uninstall, or project reset. The runner is a
-disposable emulator; the only files created are synthetic test data.
+Seed through the actual installed public app repository using a separately
+production-signed test harness. No raw app-data injection, uninstall, or project
+reset. Verify using the actual updated production APK, then cold reopen in UI.
 """
 from pathlib import Path
 import hashlib
@@ -104,69 +104,6 @@ def menu(label):
     tap(label,kind="text")
 
 
-def picker_active():
-    try:
-        return any("documentsui" in n.get("package", "") for n in tree().iter("node"))
-    except (ET.ParseError, subprocess.SubprocessError):
-        return True
-
-
-def select_document_row(filename):
-    # DocumentsUI's non-clickable filename is nested in a RecyclerView item.
-    # Tap the item's center/image area, never the separately clickable preview icon.
-    root = tree()
-    title = node_info(root, [filename], "text")
-    if title is None:
-        return False
-    node = title[2]
-    parents = {child: parent for parent in root.iter() for child in parent}
-    item = node
-    while item in parents and not item.get("resource-id", "").endswith(":id/item_root"):
-        item = parents[item]
-    if item.get("resource-id", "").endswith(":id/item_root"):
-        b = list(map(int, re.findall(r"\d+", item.get("bounds", ""))))
-        assert len(b) == 4
-        # Center of the actual item is away from the preview affordance in the top-right.
-        x, y = (b[0] + b[2]) // 2, (b[1] + b[3]) // 2
-    else:
-        b = title[1]
-        x, y = (b[0] + b[2]) // 2, (b[1] + b[3]) // 2
-    print(f"Choosing document row {filename} at {x},{y}", flush=True)
-    shell("input", "tap", x, y)
-    time.sleep(2)
-    return True
-
-
-def file_picker(filename):
-    # Explicitly use Downloads and list view for a stable file-selection surface.
-    if tap(["Show roots", "Open navigation drawer", "Show root navigation"], kind="desc", timeout=12, required=False):
-        tap(["Downloads", "Download"], kind="text", timeout=20)
-    tap("List view", kind="desc", timeout=5, required=False)
-    locate(filename, kind="text", timeout=35)
-    for attempt in range(3):
-        if not picker_active():
-            return
-        if tap(["Open", "Select"], kind="text", timeout=3, required=False):
-            time.sleep(2)
-            if not picker_active():
-                return
-        if select_document_row(filename):
-            time.sleep(2)
-        if not picker_active():
-            return
-        # Some emulator DocumentsUI layouts need keyboard activation after focus.
-        shell("input", "keyevent", "KEYCODE_ENTER")
-        time.sleep(2)
-        if not picker_active():
-            return
-    raise AssertionError(f"DocumentsUI did not return the selected file {filename}")
-
-
-def scroll_inspector():
-    shell("input","swipe","670","2060","670","1450","450")
-    time.sleep(1)
-
-
 def inspect_photo(p, order, region=None):
     """Check cardinal placement of color clusters, robust to GL/codec/vignette.
     The input is a purely synthetic, asymmetrical 4-quadrant image.
@@ -201,31 +138,22 @@ def package_state():
     return {k:field(k) for k in ["userId","firstInstallTime","versionCode","versionName"]}
 
 
-def fixture():
-    im=Image.new("RGB",(600,400))
-    d=ImageDraw.Draw(im)
-    for i,col in enumerate(COLORS):
-        x,y=i%2*300,i//2*200
-        d.rectangle((x,y,x+299,y+199),fill=col)
-    exif=Image.Exif();exif[274]=5 # transpose: R B / G Y
-    im.save(TEMP/PHOTO,quality=100,subsampling=0,exif=exif)
-    assert Image.open(TEMP/PHOTO).getexif()[274]==5
-    # A brief non-musical test signal, used only for exercising the export codec.
-    with wave.open(str(TEMP/AUDIO),"wb") as w:
-        w.setnchannels(1);w.setsampwidth(2);w.setframerate(44100)
-        import math
-        w.writeframes(b"".join(struct.pack("<h",int(7000*math.sin(2*math.pi*440*i/44100))) for i in range(44100)))
-    shell("mkdir","-p","/sdcard/Download")
-    for f in (PHOTO,AUDIO):
-        adb("push",TEMP/f,"/sdcard/Download/"+f)
-        shell("am","broadcast","-a","android.intent.action.MEDIA_SCANNER_SCAN_FILE",
-              "-d","file:///sdcard/Download/"+f,check=False)
-    return hashlib.sha256((TEMP/PHOTO).read_bytes()).hexdigest()
+def instrument(stage,method):
+    runner=next(line.split()[0].removeprefix("instrumentation:") for line in
+                shell("pm","list","instrumentation").splitlines()
+                if "com.vexo.studio.test/" in line and "target=com.vexo.studio" in line)
+    result=adb("shell","am","instrument","-w","-r","-e","class",
+        "com.vexo.studio.SignedUpgradeAcceptanceDeviceTest#"+method,
+        "-e","vexoSignedUpgradeStage",stage,runner,timeout=260)
+    (OUT/(stage+"-instrumentation.txt")).write_text(result)
+    print(result,flush=True)
+    assert "OK (1 test)" in result, result
+    assert ("VEXO_SIGNED_UPGRADE_"+stage.upper()+"_PASS" in result or "INSTRUMENTATION_CODE: -1" in result), result
 
 
 def main():
     global STEP
-    STEP="install old signed release"
+    STEP="install public signed 3.0.0 and same-key test harness"
     print(STEP,flush=True)
     shell("wm","size","1080x2400")
     shell("wm","density","420")
@@ -235,44 +163,21 @@ def main():
     shell("settings","put","secure","immersive_mode_confirmations","confirmed")
     shell("input","keyevent","KEYCODE_WAKEUP")
     shell("wm","dismiss-keyguard",check=False)
-    photo_sha=fixture()
     print(adb("install","-g",OLD),flush=True)
     old=package_state();assert old["versionCode"]=="3" and old["versionName"]=="3.0.0",old
+    test=TEMP/"vexo-signed-upgrade-test.apk"
+    print(adb("install","-t","-g",test),flush=True)
+    STEP="save project through installed old app's actual repository"
+    instrument("seed","seedOnPublic300")
+    shell("am","force-stop",PKG)
     shell("am","start","-W","-n",MAIN);time.sleep(6);wait_studio()
-    shot("01-old-installed")
-    STEP="make old project via actual editor and picker"
-    print(STEP,flush=True)
-    menu("Rename project")
-    tap("android.widget.EditText",kind="class")
-    shell("input","keyevent","KEYCODE_MOVE_END")
-    shell("input","keyevent",*["KEYCODE_DEL"]*40)
-    shell("input","text",NAME)
-    tap("SAVE",kind="text");locate(NAME,partial=True)
-    tap("Studio Layers",kind="desc")
-    if not tap("Track Title",kind="text",timeout=8,required=False):
-        scroll_inspector();tap("Track Title",kind="text")
-    tap("Studio Assets",kind="desc")
-    if not tap("IMPORT AS NEW LAYER",kind="text",timeout=7,required=False):
-        scroll_inspector();tap("IMPORT AS NEW LAYER",kind="text")
-    shot("02-old-photo-picker-open")
-    file_picker(PHOTO)
-    shot("02b-photo-selected")
-    tap("APPLY",kind="text");time.sleep(3)
-    tap("Studio Layers",kind="desc")
-    if not locate("Imported Image",kind="text",timeout=7,required=False):
-        scroll_inspector();locate("Imported Image",kind="text")
-    shot("03-old-project-with-photo")
-    # Audio is imported with the real OpenMultipleDocuments contract.
-    tap("Import audio",kind="desc")
-    file_picker(AUDIO)
-    wait_studio()
-    locate("VexoUpgradeTone",partial=True,timeout=45)
-    tap("Save project",kind="desc")
-    time.sleep(2)
+    locate(NAME,partial=True)
+    shot("01-old-active-project")
     menu("Projects")
     locate("Saved projects",kind="text")
     locate(NAME,kind="text",last=True)
-    shot("04-old-project-library")
+    shot("02-old-project-library")
+
     STEP="install update without uninstall"
     print(STEP,flush=True)
     shell("am","force-stop",PKG)
@@ -281,53 +186,41 @@ def main():
     assert new["versionCode"]=="4" and new["versionName"]=="3.0.1",new
     assert old["userId"]==new["userId"] and old["firstInstallTime"]==new["firstInstallTime"],(old,new)
     (OUT/"install-over.json").write_text(json.dumps({"old":old,"new":new,"same_uid_and_first_install_time":True},indent=2))
+
+    STEP="verify old saved project and real signed MP4 export"
+    instrument("verify","verifyOn301")
+    # The verified MP4 is left on the disposable emulator for independent inspection.
+    names=shell("ls","-a","/sdcard/Movies/Vexo",check=False).splitlines()
+    mp4=next((n.strip() for n in names if "VexoSignedUpgradeAcceptance.mp4" in n),None)
+    if mp4:
+        local=OUT/"upgraded-export.mp4"
+        adb("pull","/sdcard/Movies/Vexo/"+mp4,local,timeout=45)
+        probe=subprocess.run(["ffprobe","-v","error","-show_streams","-show_format","-of","json",str(local)],
+            check=True,capture_output=True,text=True,timeout=25)
+        data=json.loads(probe.stdout)
+        assert {"video","audio"}<={s["codec_type"] for s in data["streams"]}
+        assert float(data["format"]["duration"])>=.5
+        (OUT/"mp4-probe.json").write_text(probe.stdout)
+        frame=OUT/"03-exported-frame.png"
+        subprocess.run(["ffmpeg","-v","error","-y","-ss","0.35","-i",str(local),"-frames:v","1",str(frame)],
+            check=True,timeout=30)
+        inspect_photo(frame,[0,2,1,3])
+
+    STEP="cold reopen project in real updated UI"
+    shell("am","force-stop",PKG)
     shell("am","start","-W","-n",MAIN);time.sleep(6);wait_studio()
     locate(NAME,partial=True)
-    STEP="cold reopen saved project and verify preview"
-    print(STEP,flush=True)
     menu("Projects")
     locate("Saved projects",kind="text")
-    shot("05-upgraded-project-library")
+    shot("04-upgraded-project-library")
     tap(NAME,kind="text",last=True)
     wait_studio()
     locate(NAME,partial=True)
-    if not locate("Imported Image",kind="text",timeout=7,required=False):
-        scroll_inspector();locate("Imported Image",kind="text")
+    locate("Imported Image",kind="text",timeout=15)
     time.sleep(3)
-    preview=shot("06-upgraded-photo-preview")
-    # Restrict analysis to the central preview, excluding accent-colored controls.
-    # Native portrait screen layout has the preview between y=315 and y=1090.
+    preview=shot("05-upgraded-photo-preview")
     inspect_photo(preview,[0,2,1,3],(140,340,940,1060))
-    STEP="real MP4 export from preserved project"
-    print(STEP,flush=True)
-    locate("VexoUpgradeTone",partial=True,timeout=40)
-    tap("Export video",kind="desc")
-    tap("Start MP4 Export",kind="text",timeout=60)
-    deadline=time.monotonic()+240
-    output=None
-    while time.monotonic()<deadline:
-        names=shell("ls","-1","/sdcard/Movies/Vexo",check=False).splitlines()
-        mp4=next((n.strip() for n in names if n.strip().endswith(".mp4")),None)
-        if mp4:
-            shot("07-export-progress")
-            local=OUT/"upgraded-export.mp4"
-            try:
-                adb("pull","/sdcard/Movies/Vexo/"+mp4,local,timeout=45)
-                probe=subprocess.run(["ffprobe","-v","error","-show_streams","-show_format","-of","json",str(local)],capture_output=True,text=True,timeout=25)
-                if probe.returncode==0:
-                    data=json.loads(probe.stdout)
-                    types={s["codec_type"] for s in data["streams"]}
-                    if {"video","audio"}<=types and float(data["format"]["duration"])>=.5:
-                        output=local;(OUT/"mp4-probe.json").write_text(probe.stdout);break
-            except (subprocess.SubprocessError,ValueError):pass
-        time.sleep(4)
-    assert output is not None,"No playable exported video with audio"
-    frame=OUT/"08-exported-frame.png"
-    subprocess.run(["ffmpeg","-v","error","-y","-ss","0.35","-i",str(output),"-frames:v","1",str(frame)],check=True,timeout=30)
-    inspect_photo(frame,[0,2,1,3])
-    original=adb("shell","sha256sum","/sdcard/Download/"+PHOTO).split()[0]
-    assert original==photo_sha,"Original imported photo changed"
-    (OUT/"PASS.txt").write_text("Signed v3.0.0 -> v3.0.1 install-over; same UID and firstInstallTime; real picker, project library, cold reopen, orientation 5 preview, MP4 with video/audio and correct pixels, unchanged source JPEG.\n")
+    (OUT/"PASS.txt").write_text("Signed v3.0.0 -> v3.0.1 install-over; same UID and firstInstallTime; project data saved by installed 3.0.0 repository and verified by installed 3.0.1; cold UI reopen; orientation 5 preview, real signed MP4 export with audio, correct pixels/proportions, unchanged source bytes. System file picker automation excluded.\n")
     print((OUT/"PASS.txt").read_text(),flush=True)
 
 

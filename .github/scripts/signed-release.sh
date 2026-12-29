@@ -48,3 +48,19 @@ if ! key_ok; then
 fi
 echo "Signing preflight passed: store, alias and private key verified."
 bash .github/scripts/gradle-ci.sh testDebugUnitTest lintRelease assembleRelease bundleRelease
+
+# The separately packaged instrumentation harness runs only on a disposable emulator.
+# Sign it with the same key while the temporary keystore is still available, without
+# exposing the key or including the harness in the public APK/AAB artifact.
+if [ "${VEXO_BUILD_UPGRADE_TEST:-}" = "true" ]; then
+  bash .github/scripts/gradle-ci.sh assembleDebugAndroidTest -PvexoUpgradeHarness=true
+  sdk="${ANDROID_SDK_ROOT:-$ANDROID_HOME}"
+  apksigner="$(find "$sdk/build-tools" -name apksigner -type f | sort -V | tail -1)"
+  test -n "$apksigner"
+  input=app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+  test -s "$input"
+  out="$RUNNER_TEMP/vexo-signed-upgrade-test.apk"
+  "$apksigner" sign --ks "$VEXO_RELEASE_KEYSTORE" --ks-key-alias "$VEXO_RELEASE_KEY_ALIAS" \
+    --ks-pass env:VEXO_RELEASE_STORE_PASSWORD --key-pass env:VEXO_RELEASE_KEY_PASSWORD --out "$out" "$input"
+  "$apksigner" verify --print-certs "$out" | grep -F 'certificate SHA-256 digest: e76e7276126a1a39750d6cfab9193dd884ce25a184aebc4446d5a3a403525e65'
+fi

@@ -24,7 +24,7 @@ permissions:
 jobs:
   package:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -66,6 +66,7 @@ jobs:
       - name: Build signed release candidate
         if: steps.signing.outputs.signed == 'true'
         env:
+          VEXO_BUILD_UPGRADE_TEST: ${{ github.ref_name == 'main' || github.ref_name == 'fix/v3.0.1-release' }}
           KEYSTORE_BASE64: ${{ secrets.VEXO_RELEASE_KEYSTORE_BASE64 }}
           VEXO_RELEASE_STORE_PASSWORD: ${{ secrets.VEXO_RELEASE_STORE_PASSWORD }}
           VEXO_RELEASE_KEY_ALIAS: ${{ secrets.VEXO_RELEASE_KEY_ALIAS }}
@@ -103,6 +104,51 @@ jobs:
           cp "$aab" "release-output/vexo-3.0.1-$label.aab"
           (cd release-output && sha256sum *.apk *.aab > SHA256SUMS.txt)
           printf 'Commit: %s\nSigning: %s\nNot published. Device validation remains a separate gate.\n' "$GITHUB_SHA" "$label" > release-output/BUILD_INFO.txt
+      - name: Verify known previous APK and candidate
+        if: steps.signing.outputs.signed == 'true' && (github.ref_name == 'main' || github.ref_name == 'fix/v3.0.1-release')
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p upgrade-evidence
+          curl --fail --silent --show-error --location --retry 3 https://github.com/jhaa2k/Vexo-Audio-Visualization/releases/download/v3.0.0/vexo-3.0.0-signed.apk -o "$RUNNER_TEMP/vexo-3.0.0-signed.apk"
+          echo "e10a12da7374e23c1850bf29875e9645f5fa372a3f32c24db0767ad368ed81d9  $RUNNER_TEMP/vexo-3.0.0-signed.apk" | sha256sum -c -
+          (cd release-output && sha256sum -c SHA256SUMS.txt && grep -Fx "Commit: $GITHUB_SHA" BUILD_INFO.txt)
+          SDK="${ANDROID_SDK_ROOT:-$ANDROID_HOME}"
+          apksigner="$(find "$SDK/build-tools" -name apksigner -type f | sort -V | tail -1)"
+          aapt="$(find "$SDK/build-tools" -name aapt -type f | sort -V | tail -1)"
+          for apk in "$RUNNER_TEMP/vexo-3.0.0-signed.apk" release-output/vexo-3.0.1-signed.apk "$RUNNER_TEMP/vexo-signed-upgrade-test.apk"; do
+            "$apksigner" verify --print-certs "$apk" | tee -a upgrade-evidence/signers.txt
+            "$apksigner" verify --print-certs "$apk" | grep -F 'certificate SHA-256 digest: e76e7276126a1a39750d6cfab9193dd884ce25a184aebc4446d5a3a403525e65'
+          done
+          "$aapt" dump badging "$RUNNER_TEMP/vexo-3.0.0-signed.apk" | grep -F "name='com.vexo.studio' versionCode='3' versionName='3.0.0'"
+          "$aapt" dump badging release-output/vexo-3.0.1-signed.apk | grep -F "name='com.vexo.studio' versionCode='4' versionName='3.0.1'"
+          python3 -m pip install Pillow
+          command -v ffmpeg && command -v ffprobe
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          test -e /dev/kvm
+      - name: Upgrade authentic signed installations and verify saved photo/video
+        if: steps.signing.outputs.signed == 'true' && (github.ref_name == 'main' || github.ref_name == 'fix/v3.0.1-release')
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 30
+          target: google_apis
+          arch: x86_64
+          profile: pixel_2
+          disable-animations: true
+          emulator-options: -no-window -no-snapshot -noaudio -no-boot-anim -gpu swiftshader_indirect
+          script: python3 .github/scripts/verify-upgrade-301.py
+      - name: Preserve upgrade proof and diagnostics
+        if: always() && steps.signing.outputs.signed == 'true' && (github.ref_name == 'main' || github.ref_name == 'fix/v3.0.1-release')
+        uses: actions/upload-artifact@v4
+        with:
+          name: vexo-signed-upgrade-evidence
+          path: upgrade-evidence/
+          if-no-files-found: error
+      - name: Delete temporary signed instrumentation harness
+        if: always()
+        run: rm -f "$RUNNER_TEMP/vexo-signed-upgrade-test.apk" "$RUNNER_TEMP/vexo-signed-upgrade-test.apk.idsig"
       - name: Upload candidate packages
         uses: actions/upload-artifact@v4
         with:
@@ -118,56 +164,3 @@ jobs:
             app/build/reports/lint-results-release.*
             app/build/test-results/testDebugUnitTest/
           if-no-files-found: ignore
-
-  upgrade-from-300:
-    name: Signed v3.0.0 to v3.0.1 upgrade (Android 11)
-    needs: package
-    if: github.ref_name == 'main' || github.ref_name == 'fix/v3.0.1-release'
-    runs-on: ubuntu-latest
-    timeout-minutes: 25
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
-        with:
-          name: vexo-release-candidate-signed
-          path: release-output
-      - name: Verify known previous APK and candidate
-        shell: bash
-        run: |
-          set -euo pipefail
-          mkdir -p upgrade-evidence
-          curl --fail --silent --show-error --location --retry 3 https://github.com/jhaa2k/Vexo-Audio-Visualization/releases/download/v3.0.0/vexo-3.0.0-signed.apk -o "$RUNNER_TEMP/vexo-3.0.0-signed.apk"
-          echo "e10a12da7374e23c1850bf29875e9645f5fa372a3f32c24db0767ad368ed81d9  $RUNNER_TEMP/vexo-3.0.0-signed.apk" | sha256sum -c -
-          (cd release-output && sha256sum -c SHA256SUMS.txt && grep -Fx "Commit: $GITHUB_SHA" BUILD_INFO.txt)
-          SDK="${ANDROID_SDK_ROOT:-$ANDROID_HOME}"
-          apksigner="$(find "$SDK/build-tools" -name apksigner -type f | sort -V | tail -1)"
-          aapt="$(find "$SDK/build-tools" -name aapt -type f | sort -V | tail -1)"
-          for apk in "$RUNNER_TEMP/vexo-3.0.0-signed.apk" release-output/vexo-3.0.1-signed.apk; do
-            "$apksigner" verify --print-certs "$apk" | tee -a upgrade-evidence/signers.txt
-            "$apksigner" verify --print-certs "$apk" | grep -F 'certificate SHA-256 digest: e76e7276126a1a39750d6cfab9193dd884ce25a184aebc4446d5a3a403525e65'
-          done
-          "$aapt" dump badging "$RUNNER_TEMP/vexo-3.0.0-signed.apk" | grep -F "name='com.vexo.studio' versionCode='3' versionName='3.0.0'"
-          "$aapt" dump badging release-output/vexo-3.0.1-signed.apk | grep -F "name='com.vexo.studio' versionCode='4' versionName='3.0.1'"
-          python3 -m pip install Pillow
-          command -v ffmpeg && command -v ffprobe
-          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
-          sudo udevadm control --reload-rules
-          sudo udevadm trigger --name-match=kvm
-          test -e /dev/kvm
-      - name: Upgrade authentic signed installations and verify saved photo/video
-        uses: reactivecircus/android-emulator-runner@v2
-        with:
-          api-level: 30
-          target: google_apis
-          arch: x86_64
-          profile: pixel_2
-          disable-animations: true
-          emulator-options: -no-window -no-snapshot -noaudio -no-boot-anim -gpu swiftshader_indirect
-          script: python3 .github/scripts/verify-upgrade-301.py
-      - name: Preserve upgrade proof and diagnostics
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: vexo-signed-upgrade-evidence
-          path: upgrade-evidence/
-          if-no-files-found: error
