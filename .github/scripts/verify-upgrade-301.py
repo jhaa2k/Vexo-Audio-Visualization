@@ -1,4 +1,4 @@
-"""End-to-end acceptance for the actual signed public 3.0.0 -> 3.0.1 APKs.
+"""End-to-end acceptance for the actual signed public 3.0.1 -> 3.0.2 APKs.
 
 Seed through the actual installed public app repository using a separately
 production-signed test harness. No raw app-data injection, uninstall, or project
@@ -21,8 +21,8 @@ MAIN = PKG + "/.MainActivity"
 OUT = Path("upgrade-evidence")
 OUT.mkdir(exist_ok=True)
 TEMP = Path(os.environ["RUNNER_TEMP"])
-OLD = TEMP / "vexo-3.0.0-signed.apk"
-NEW = Path("release-output/vexo-3.0.1-signed.apk")
+OLD = TEMP / "vexo-3.0.1-signed.apk"
+NEW = Path("release-output/vexo-3.0.2-signed.apk")
 NAME = "VexoUpgradeCheck"
 PHOTO = "VexoUpgradePhoto.jpg"
 AUDIO = "VexoUpgradeTone.wav"
@@ -153,7 +153,7 @@ def instrument(stage,method):
 
 def main():
     global STEP
-    STEP="install public signed 3.0.0 and same-key test harness"
+    STEP="install public signed 3.0.1 and same-key test harness"
     print(STEP,flush=True)
     shell("wm","size","1080x2400")
     shell("wm","density","420")
@@ -164,11 +164,11 @@ def main():
     shell("input","keyevent","KEYCODE_WAKEUP")
     shell("wm","dismiss-keyguard",check=False)
     print(adb("install","-g",OLD),flush=True)
-    old=package_state();assert old["versionCode"]=="3" and old["versionName"]=="3.0.0",old
+    old=package_state();assert old["versionCode"]=="4" and old["versionName"]=="3.0.1",old
     test=TEMP/"vexo-signed-upgrade-test.apk"
     print(adb("install","-t","-g",test),flush=True)
     STEP="save project through installed old app's actual repository"
-    instrument("seed","seedOnPublic300")
+    instrument("seed","seedOnPreviousRelease")
     shell("am","force-stop",PKG)
     shell("am","start","-W","-n",MAIN);time.sleep(6);wait_studio()
     locate(NAME,partial=True)
@@ -183,12 +183,12 @@ def main():
     shell("am","force-stop",PKG)
     print(adb("install","-r",NEW),flush=True)
     new=package_state()
-    assert new["versionCode"]=="4" and new["versionName"]=="3.0.1",new
+    assert new["versionCode"]=="5" and new["versionName"]=="3.0.2",new
     assert old["userId"]==new["userId"] and old["firstInstallTime"]==new["firstInstallTime"],(old,new)
     (OUT/"install-over.json").write_text(json.dumps({"old":old,"new":new,"same_uid_and_first_install_time":True},indent=2))
 
     STEP="verify old saved project and real signed MP4 export"
-    instrument("verify","verifyOn301")
+    instrument("verify","verifyOnUpdatedRelease")
     # The verified MP4 is left on the disposable emulator for independent inspection.
     names=shell("ls","-a","/sdcard/Movies/Vexo",check=False).splitlines()
     mp4=next((n.strip() for n in names if "VexoSignedUpgradeAcceptance.mp4" in n),None)
@@ -220,7 +220,7 @@ def main():
     time.sleep(3)
     preview=shot("05-upgraded-photo-preview")
     inspect_photo(preview,[0,2,1,3],(140,340,940,1060))
-    (OUT/"PASS.txt").write_text("Signed v3.0.0 -> v3.0.1 install-over; same UID and firstInstallTime; project data saved by installed 3.0.0 repository and verified by installed 3.0.1; cold UI reopen; orientation 5 preview, real signed MP4 export with audio, correct pixels/proportions, unchanged source bytes. System file picker automation excluded.\n")
+    (OUT/"PASS.txt").write_text("Signed v3.0.1 -> v3.0.2 install-over; same UID and firstInstallTime; project data saved by installed 3.0.1 repository and verified by installed 3.0.2; cold UI reopen; orientation 5 preview, real signed MP4 export with audio, correct pixels/proportions, unchanged source bytes. System file picker automation excluded.\n")
     print((OUT/"PASS.txt").read_text(),flush=True)
 
 
