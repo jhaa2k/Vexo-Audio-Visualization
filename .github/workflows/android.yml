@@ -42,8 +42,11 @@ jobs:
           if-no-files-found: ignore
       - name: Build Debug APK
         run: bash .github/scripts/gradle-ci.sh assembleDebug assembleDebugAndroidTest
-      - name: Upload APK
+      - name: Warn about debug APK signing
+        run: |
+          echo 'Developer-only Debug APK: temporary test signer; not compatible with production VEXO updates. Install the signed APK from GitHub Releases instead.' >> "$GITHUB_STEP_SUMMARY"
+      - name: Upload developer-only Debug APK (not a release)
         uses: actions/upload-artifact@v4
         with:
-          name: vexo-debug-apk
+          name: vexo-DEVELOPER-ONLY-debug-apk-NOT-FOR-UPDATES
           path: app/build/outputs/apk/debug/app-debug.apk
