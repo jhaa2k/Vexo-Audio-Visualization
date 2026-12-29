@@ -967,9 +967,10 @@ private fun WallpaperSettings(vm:StudioViewModel,settings:AppSettings){
     Text("Wallpaper affects the interface only, never the exported video.",style=MaterialTheme.typography.labelSmall,color=p.textSecondary)
 }
 @Composable
-private fun DeveloperPanel(){
+internal fun DeveloperPanel(){
     val p=LocalVexoPalette.current
     val links=androidx.compose.ui.platform.LocalUriHandler.current
+    val context=androidx.compose.ui.platform.LocalContext.current
     ExportPanel("DEVELOPER"){
         Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)){
             Box(Modifier.size(52.dp).background(p.accent,p.shape),contentAlignment=Alignment.Center){Text("J",style=MaterialTheme.typography.headlineMedium,color=p.accentOn)}
@@ -983,6 +984,23 @@ private fun DeveloperPanel(){
             TextButton(onClick={links.openUri("https://github.com/jhaa2k/Vexo-Audio-Visualization")}){Text("REPOSITORY")}
         }
         TextButton(onClick={links.openUri("https://github.com/jhaa2k/Vexo-Audio-Visualization/releases")}){Text("LATEST APP / RELEASES")}
+        TextButton(
+            onClick={
+                try {
+                    links.openUri("https://t.me/VexoStudioOfficial")
+                } catch (_: IllegalArgumentException) {
+                    android.widget.Toast.makeText(context,"Open @VexoStudioOfficial in Telegram or a browser.",android.widget.Toast.LENGTH_LONG).show()
+                }
+            },
+            modifier=Modifier.fillMaxWidth().testTag("developer_telegram_presets")
+        ){
+            Icon(StudioIcons.Import,contentDescription=null,modifier=Modifier.size(20.dp))
+            Spacer(Modifier.width(10.dp))
+            Column(Modifier.weight(1f)){
+                Text("TELEGRAM / FREE PRESETS",style=MaterialTheme.typography.labelLarge,color=p.accent)
+                Text("@VexoStudioOfficial · Download presets",style=MaterialTheme.typography.bodySmall,color=p.textSecondary)
+            }
+        }
     }
 }
 
