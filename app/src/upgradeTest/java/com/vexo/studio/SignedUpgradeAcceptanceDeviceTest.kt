@@ -32,7 +32,7 @@ import org.junit.runner.RunWith
 
 /**
  * Signed, separate test APK targeting the genuine public install. The seed
- * uses the installed 3.0.0 app's actual ProjectRepository and serialization,
+ * uses the installed 3.0.1 app's actual ProjectRepository and serialization,
  * not injected raw app data. Verify uses the updated signed app's own repository
  * and real MediaCodec/EGL MP4 exporter. Runs only when explicitly targeted.
  */
@@ -57,8 +57,8 @@ class SignedUpgradeAcceptanceDeviceTest {
         .joinToString("") { "%02x".format(it.toInt() and 255) }
 
     @Suppress("DEPRECATION")
-    @Test fun seedOnPublic300() {
-        requireStage("seed", "3.0.0", 3)
+    @Test fun seedOnPreviousRelease() {
+        requireStage("seed", "3.0.1", 4)
         val repo = ProjectRepository(ctx)
         assertTrue("Disposable fresh emulator required", repo.listProjects().none { it.name == name })
         assertTrue(fixtureDir.mkdirs())
@@ -76,7 +76,7 @@ class SignedUpgradeAcceptanceDeviceTest {
             }
             photo.outputStream().use { assertTrue(bitmap.compress(Bitmap.CompressFormat.JPEG, 100, it)) }
         } finally { bitmap.recycle() }
-        // API30 platform writer is available on the old APK, independent of AndroidX added by 3.0.1.
+        // API30 platform writer is available on the old APK, independent of the bundled AndroidX decoder.
         ExifInterface(photo.absolutePath).apply {
             setAttribute(ExifInterface.TAG_ORIENTATION, "5")
             saveAttributes()
@@ -106,8 +106,8 @@ class SignedUpgradeAcceptanceDeviceTest {
         println("VEXO_SIGNED_UPGRADE_SEED_PASS project=${project.id}")
     }
 
-    @Test fun verifyOn301(): Unit = runBlocking {
-        requireStage("verify", "3.0.1", 4)
+    @Test fun verifyOnUpdatedRelease(): Unit = runBlocking {
+        requireStage("verify", "3.0.2", 5)
         val repo = ProjectRepository(ctx)
         val id = File(fixtureDir, "project-id.txt").readText()
         val summary = repo.listProjects().single { it.id == id }
