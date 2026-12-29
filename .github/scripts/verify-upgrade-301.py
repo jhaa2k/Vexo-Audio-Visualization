@@ -104,17 +104,62 @@ def menu(label):
     tap(label,kind="text")
 
 
+def picker_active():
+    try:
+        return any("documentsui" in n.get("package", "") for n in tree().iter("node"))
+    except (ET.ParseError, subprocess.SubprocessError):
+        return True
+
+
+def select_document_row(filename):
+    # DocumentsUI's non-clickable filename is nested in a RecyclerView item.
+    # Tap the item's center/image area, never the separately clickable preview icon.
+    root = tree()
+    title = node_info(root, [filename], "text")
+    if title is None:
+        return False
+    node = title[2]
+    parents = {child: parent for parent in root.iter() for child in parent}
+    item = node
+    while item in parents and not item.get("resource-id", "").endswith(":id/item_root"):
+        item = parents[item]
+    if item.get("resource-id", "").endswith(":id/item_root"):
+        b = list(map(int, re.findall(r"\d+", item.get("bounds", ""))))
+        assert len(b) == 4
+        # Center of the actual item is away from the preview affordance in the top-right.
+        x, y = (b[0] + b[2]) // 2, (b[1] + b[3]) // 2
+    else:
+        b = title[1]
+        x, y = (b[0] + b[2]) // 2, (b[1] + b[3]) // 2
+    print(f"Choosing document row {filename} at {x},{y}", flush=True)
+    shell("input", "tap", x, y)
+    time.sleep(2)
+    return True
+
+
 def file_picker(filename):
-    # Exact filename text avoids clicking the distinct "Preview the file" action.
-    # Recent may list the file; if not, explicitly navigate to Downloads.
-    if not tap(filename,kind="text",timeout=8,required=False):
-        if tap(["Show roots","Open navigation drawer","Show root navigation"],kind="desc",timeout=8,required=False):
-            tap(["Downloads","Download"],kind="text",timeout=15)
-        else:
-            tap(["Downloads","Download"],kind="text",timeout=10)
-        tap(filename,kind="text",timeout=30)
-    # OpenMultipleDocuments can return immediately, or require an Open button.
-    tap(["Open","Select"],kind="text",timeout=4,required=False)
+    # Explicitly use Downloads and list view for a stable file-selection surface.
+    if tap(["Show roots", "Open navigation drawer", "Show root navigation"], kind="desc", timeout=12, required=False):
+        tap(["Downloads", "Download"], kind="text", timeout=20)
+    tap("List view", kind="desc", timeout=5, required=False)
+    locate(filename, kind="text", timeout=35)
+    for attempt in range(3):
+        if not picker_active():
+            return
+        if tap(["Open", "Select"], kind="text", timeout=3, required=False):
+            time.sleep(2)
+            if not picker_active():
+                return
+        if select_document_row(filename):
+            time.sleep(2)
+        if not picker_active():
+            return
+        # Some emulator DocumentsUI layouts need keyboard activation after focus.
+        shell("input", "keyevent", "KEYCODE_ENTER")
+        time.sleep(2)
+        if not picker_active():
+            return
+    raise AssertionError(f"DocumentsUI did not return the selected file {filename}")
 
 
 def scroll_inspector():
