@@ -1,0 +1,3 @@
+Fix photo orientation using all eight camera EXIF rotation and reflection values.
+Imported photo proportions and orientation now match in the editor and MP4 export.
+Preserve original files, editable layer settings, and the existing release signing key.
