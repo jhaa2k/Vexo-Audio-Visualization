@@ -49,6 +49,8 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.outlined.CropFree
+import androidx.compose.material.icons.outlined.ContentPaste
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Fullscreen
 import androidx.compose.material.icons.outlined.GridOn
@@ -541,11 +543,14 @@ private fun LayersTab(
                     if(activeComp.index!=0)DropdownMenuItem(text={Text("Delete composition",color=palette.danger)},onClick={compositionMenu=false;deleteComp=true})
                 }
             }
-            TextButton(onClick = { searchOpen = !searchOpen; if (!searchOpen) layerQuery = "" }) {
-                PanelText(if (searchOpen) "Close" else "Find", color = palette.textSecondary)
+            IconButton(onClick = { searchOpen = !searchOpen; if (!searchOpen) layerQuery = "" }, modifier=Modifier.size(44.dp)) {
+                Icon(if(searchOpen) Icons.Default.Close else StudioIcons.Search, if(searchOpen) "Close" else "Find",
+                    tint=if(searchOpen) palette.accent else palette.textSecondary, modifier=Modifier.size(20.dp))
             }
             if (uiState.clipboardLayerType != null) {
-                TextButton(onClick = vm::pasteLayer) { PanelText("Paste", color = palette.textSecondary) }
+                IconButton(onClick=vm::pasteLayer,modifier=Modifier.size(44.dp)) {
+                    Icon(Icons.Outlined.ContentPaste,"Paste",tint=palette.textSecondary,modifier=Modifier.size(20.dp))
+                }
             }
             TextButton(onClick = { showAddLayerDialog = true }) {
                 Icon(Icons.Default.Add, null, tint = palette.accent, modifier = Modifier.size(18.dp))
@@ -924,10 +929,10 @@ private fun PropertiesTab(
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(6.dp),
-        verticalArrangement = Arrangement.spacedBy(5.dp)
+            .padding(if(compactLandscape) 6.dp else 8.dp),
+        verticalArrangement = Arrangement.spacedBy(if(compactLandscape) 5.dp else 6.dp)
     ) {
-        Row(Modifier.fillMaxWidth(),horizontalArrangement = Arrangement.spacedBy(4.dp),verticalAlignment=Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth(),horizontalArrangement = Arrangement.spacedBy(6.dp),verticalAlignment=Alignment.CenterVertically) {
             listOf("LAYER", "PROVIDER").forEach { mode ->
                 val active = editTarget == mode
                 Box(
